@@ -31,6 +31,7 @@ import {
   isTradeOverLimit,
   getEffectiveTradeMistakes,
   getRecentTradedPairs,
+  calculateTradeR,
 } from '../utils/calculations';
 import { formatCurrency, formatRMultiple } from '../utils/formatters';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
@@ -113,11 +114,8 @@ const TradeRowCard: React.FC<TradeRowCardProps> = React.memo(
         : trade.session === 'NY'
           ? 'NY'
           : 'Outside';
-    const tradeR =
-      trade.riskAmount > 0
-        ? Math.round((trade.outcome / trade.riskAmount) * 10) / 10
-        : 0;
-    const rString = tradeR > 0 ? `+${tradeR}R` : `${tradeR}R`;
+    const tradeR = calculateTradeR(trade);
+    const rString = formatRMultiple(tradeR);
     const chartsCount = trade.charts?.length || 0;
 
     return (

@@ -596,6 +596,22 @@ export function calculateDailyDisciplineScore(
   return evaluateDayDiscipline(day, settings).score;
 }
 
+export function calculateTradeR(
+  trade: Pick<TradeEntry, 'outcome' | 'riskAmount'>
+): number {
+  const risk = Number(trade.riskAmount) || 0;
+  if (risk <= 0) return 0;
+  const outcome = Number(trade.outcome) || 0;
+  return Math.round((outcome / risk) * 100) / 100;
+}
+
+export function calculateTradesTotalR(
+  trades: Array<Pick<TradeEntry, 'outcome' | 'riskAmount'>>
+): number {
+  const sum = (trades || []).reduce((acc, t) => acc + calculateTradeR(t), 0);
+  return Math.round(sum * 100) / 100;
+}
+
 export function calculateDayTotals(day: DayRecord) {
   const trades = day.trades || [];
   const totalPnl = trades.reduce((sum, t) => sum + (Number(t.outcome) || 0), 0);
@@ -603,16 +619,12 @@ export function calculateDayTotals(day: DayRecord) {
     (sum, t) => sum + (Number(t.riskAmount) || 0),
     0
   );
-  const totalR = trades.reduce((sum, t) => {
-    const risk = Number(t.riskAmount) || 0;
-    if (risk <= 0) return sum;
-    return sum + (Number(t.outcome) || 0) / risk;
-  }, 0);
+  const totalR = calculateTradesTotalR(trades);
 
   return {
     totalPnl: Math.round(totalPnl * 100) / 100,
     totalRiskDollar: Math.round(totalRiskDollar * 100) / 100,
-    totalR: Math.round(totalR * 100) / 100,
+    totalR,
   };
 }
 
@@ -800,10 +812,8 @@ export function computeRulesVsResults(
         day,
         settings
       );
-      const risk = Number(trade.riskAmount) || 0;
       const outcome = Number(trade.outcome) || 0;
-      const rMultiple =
-        risk > 0 ? Math.round((outcome / risk) * 100) / 100 : 0;
+      const rMultiple = calculateTradeR(trade);
 
       const bucket = groups[classification];
       bucket.tradesCount += 1;
@@ -1537,8 +1547,7 @@ function computeSingleWeekRaw(
     trades.forEach((trade, idx) => {
       tradesCount += 1;
       const outcome = Number(trade.outcome) || 0;
-      const risk = Number(trade.riskAmount) || 0;
-      const rMult = risk > 0 ? Math.round((outcome / risk) * 100) / 100 : 0;
+      const rMult = calculateTradeR(trade);
 
       if (outcome > 0) wins += 1;
       else if (outcome < 0) losses += 1;

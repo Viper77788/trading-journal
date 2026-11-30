@@ -57,6 +57,7 @@ import {
   getEffectiveAuditAnswers,
   evaluateDayDiscipline,
   calculateDayTotals,
+  calculateTradeR,
   isMinorMistake,
   WEEKDAY_SHORT_NAMES,
 } from '../utils/calculations';
@@ -984,11 +985,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                       settings
                     );
                     const isWin = trade.outcome >= 0;
-                    const risk = Number(trade.riskAmount) || 0;
-                    const rMult =
-                      risk > 0
-                        ? Math.round((trade.outcome / risk) * 100) / 100
-                        : 0;
+                    const rMult = calculateTradeR(trade);
                     const orderedCharts = [...(trade.charts || [])].sort(
                       (a, b) =>
                         a.slot === 'entry' ? -1 : b.slot === 'entry' ? 1 : 0
