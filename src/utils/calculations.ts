@@ -1,4 +1,4 @@
-﻿import { DayRecord } from '../types/day';
+import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
 import { TradeEntry, MistakeTag, TradeChartAttachment } from '../types/trade';
 import {
@@ -77,7 +77,7 @@ export function getDayMaxTradesLimit(
 
 /**
  * Trade number N (1-based, i.e. tradeIndexZeroBased + 1) counts as an over-trade
- * when N is greater than the day's max trades limit (Â§1: derived only).
+ * when N is greater than the day's max trades limit (§1: derived only).
  */
 export function isTradeOverLimit(
   tradeIndexZeroBased: number,
@@ -106,7 +106,7 @@ export function getOverTradingPenalty(extraTradesCount: number): number {
 }
 
 /**
- * Returns the effective mistake tags for a trade at `tradeIndexZeroBased` (Â§1):
+ * Returns the effective mistake tags for a trade at `tradeIndexZeroBased` (§1):
  * - "Over Trading" is AUTOMATIC ONLY (derived from trade order > maxTradesLimit, never read from stored `trade.mistakes`).
  * - Trades #1 to #maxLimit can never have "Over Trading".
  */
@@ -205,7 +205,7 @@ export function isDayEmpty(day: DayRecord | undefined): boolean {
 export type DayDisciplineStatus = 'green' | 'yellow' | 'red' | 'empty';
 
 /**
- * Â§4: SCORE BREAKDOWN (tap to open)
+ * §4: SCORE BREAKDOWN (tap to open)
  * The shared discipline score function returns a breakdown:
  * { total, rawTotal, base, items: [{ key, label, points, count, detail }] }
  * where `rawTotal` always equals `base` plus the sum of `items[i].points`,
@@ -241,7 +241,7 @@ export interface DayDisciplineEvaluation {
 }
 
 /**
- * SINGLE SHARED SOURCE OF TRUTH FOR DISCIPLINE, SCORE BREAKDOWN & OVER-TRADING RULES (Â§1 & Â§4):
+ * SINGLE SHARED SOURCE OF TRUTH FOR DISCIPLINE, SCORE BREAKDOWN & OVER-TRADING RULES (§1 & §4):
  * - Over-trading is derived only: Trade N > maxTradesLimit is an over-trade.
  *   First over-trade subtracts 20 points; each additional over-trade subtracts 10 more points.
  * - Every rule and cap is represented explicitly in `breakdown.items` so `base + sum(items.points) === rawTotal`,
@@ -550,14 +550,14 @@ export function evaluateDayDiscipline(
   if (starPoints < 0) {
     items.push({
       key: 'discipline_stars',
-      label: `Trade discipline rating: ${avgDisciplineStars.toFixed(1)} / 5â˜…`,
+      label: `Trade discipline rating: ${avgDisciplineStars.toFixed(1)} / 5★`,
       points: starPoints,
       count: trades.length,
       detail: 'Self-rated discipline stars across trades',
     });
   }
 
-  // Sort largest deduction (most negative points) first (Â§4)
+  // Sort largest deduction (most negative points) first (§4)
   items.sort((a, b) => a.points - b.points);
 
   let status: DayDisciplineStatus = 'green';
@@ -596,27 +596,6 @@ export function calculateDailyDisciplineScore(
   return evaluateDayDiscipline(day, settings).score;
 }
 
-/**
- * Â§1: Single shared source of truth for an individual trade's R multiple (rounded to 2 decimal places).
- * Every day, week, and last-week R total is strictly the sum of each trade's own `calculateTradeR(trade)`.
- */
-export function calculateTradeR(
-  trade: Pick<TradeEntry, 'outcome' | 'riskAmount'>
-): number {
-  const risk = Number(trade.riskAmount) || 0;
-  if (risk <= 0) return 0;
-  const outcome = Number(trade.outcome) || 0;
-  return Math.round((outcome / risk) * 100) / 100;
-}
-
-export function calculateTradesTotalR(
-  trades: Array<Pick<TradeEntry, 'outcome' | 'riskAmount'>>
-): number {
-  if (!trades || trades.length === 0) return 0;
-  const sum = trades.reduce((acc, t) => acc + calculateTradeR(t), 0);
-  return Math.round(sum * 100) / 100;
-}
-
 export function calculateDayTotals(day: DayRecord) {
   const trades = day.trades || [];
   const totalPnl = trades.reduce((sum, t) => sum + (Number(t.outcome) || 0), 0);
@@ -624,17 +603,21 @@ export function calculateDayTotals(day: DayRecord) {
     (sum, t) => sum + (Number(t.riskAmount) || 0),
     0
   );
-  const totalR = calculateTradesTotalR(trades);
+  const totalR = trades.reduce((sum, t) => {
+    const risk = Number(t.riskAmount) || 0;
+    if (risk <= 0) return sum;
+    return sum + (Number(t.outcome) || 0) / risk;
+  }, 0);
 
   return {
     totalPnl: Math.round(totalPnl * 100) / 100,
     totalRiskDollar: Math.round(totalRiskDollar * 100) / 100,
-    totalR,
+    totalR: Math.round(totalR * 100) / 100,
   };
 }
 
 /**
- * Â§5: Returns the most recent non-empty "Lesson for tomorrow" (`audit.keyLesson`)
+ * §5: Returns the most recent non-empty "Lesson for tomorrow" (`audit.keyLesson`)
  * from a date strictly BEFORE `currentDateIso` (not only yesterday).
  */
 export function getLatestEarlierLesson(
@@ -656,7 +639,7 @@ export function getLatestEarlierLesson(
 }
 
 /**
- * Â§6: CLEAN vs RULE-BROKEN TRADES P&L (History)
+ * §6: CLEAN vs RULE-BROKEN TRADES P&L (History)
  * Shared trade classifier:
  * - 'rule-broken': has any major mistake tag (Broke Rules, Revenge Trade, FOMO, Moved Stop Loss, Overleveraged,
  *   and automatic Over Trading) OR its risk is above the risk cap (percent or dollars) OR outside allowed session.
@@ -817,8 +800,10 @@ export function computeRulesVsResults(
         day,
         settings
       );
+      const risk = Number(trade.riskAmount) || 0;
       const outcome = Number(trade.outcome) || 0;
-      const rMultiple = calculateTradeR(trade);
+      const rMultiple =
+        risk > 0 ? Math.round((outcome / risk) * 100) / 100 : 0;
 
       const bucket = groups[classification];
       bucket.tradesCount += 1;
@@ -876,7 +861,7 @@ export function computeRulesVsResults(
       ruleBroken.wins === 1 ? 'win' : 'wins'
     } in ${ruleBroken.tradesCount} trades) vs ${formatWholeDollarsSigned(
       clean.totalPnl
-    )} on clean trades â€” short-term variance can reward bad habits.`;
+    )} on clean trades — short-term variance can reward bad habits.`;
   } else {
     summarySentence = `Clean trades made ${formatWholeDollarsSigned(
       clean.totalPnl
@@ -1028,7 +1013,7 @@ export function computeDashboardAnalytics(
     const evalResult = evaluateDayDiscipline(day, settings);
     const { totalPnl } = calculateDayTotals(day);
 
-    // Â§2c: Count of trades taken without full 3 of 3 pre-trade checks
+    // §2c: Count of trades taken without full 3 of 3 pre-trade checks
     const currentChecklistCount = [
       day.checklist?.checkedEconomicCalendar,
       day.checklist?.confirmedAllowedWindows,
@@ -1043,7 +1028,7 @@ export function computeDashboardAnalytics(
       tradesWithoutFullChecksCount += trades.length;
     }
 
-    // Â§1: Over-trading count is strictly derived from trade order > maxTradesLimit
+    // §1: Over-trading count is strictly derived from trade order > maxTradesLimit
     const dayOverTradeInstances = evalResult.overTradesCount;
     const dayHasOverTrading = dayOverTradeInstances > 0;
 
@@ -1225,7 +1210,7 @@ export function computeDashboardAnalytics(
 }
 
 // ============================================================================
-// WEEKLY REVIEW ANALYTICS (Â§2 - Â§12: Shared Discipline, Over-Trading & Compliance)
+// WEEKLY REVIEW ANALYTICS (§2 - §12: Shared Discipline, Over-Trading & Compliance)
 // ============================================================================
 
 export const WEEKDAY_SHORT_NAMES = [
@@ -1282,15 +1267,12 @@ export interface WeekMistakeRow {
   deltaVsLastWeek: number;
   daysOccurred: WeekdayShortName[];
   dayIndices: number[];
-  lostAmount: number; // <= 0, sum of losing trades with this tag (Â§4)
-  lostAbs: number; // >= 0, magnitude of losing trades with this tag (Â§4)
-  wonAmount: number; // >= 0, sum of winning trades with this tag (Â§4)
-  totalPnl: number; // Net P&L = lostAmount + wonAmount
+  totalPnl: number;
   totalR: number;
   isRepeated: boolean; // >= 2 trades
   isDailyHabit: boolean; // >= 3 different days
   isMostRepeated: boolean;
-  isMostCostly: boolean; // highest lostAbs > 0 (Â§4)
+  isMostCostly: boolean; // lost the most money (totalPnl < 0)
   trades: WeekTradeInstance[];
   chartsCount: number;
 }
@@ -1409,8 +1391,6 @@ export interface WeekAnalytics {
     label: string;
     tradeLabel: string;
     date: string;
-    weekdayShort: WeekdayShortName;
-    isFirstTradeOfDay: boolean;
     pnl: number;
     cumulativePnl: number;
   }>;
@@ -1440,16 +1420,6 @@ export interface WeekAnalytics {
   allWeekChartGroups: WeekChartReviewGroup[];
   totalChartsInWeek: number;
   quickPickNextWeekRules: string[];
-  suggestedFocusForNextWeek: {
-    tag: MistakeTag;
-    lostAbs: number;
-    tradesCount: number;
-    suggestedRule: string;
-    isMinor: boolean;
-    lostAmount: number;
-    wonAmount: number;
-    netPnl: number;
-  } | null;
 }
 
 export function getWeekDatesFromMonday(weekStartMondayIso: string): string[] {
@@ -1470,7 +1440,7 @@ export function getLatestWeekWithTradesISO(
 }
 
 /**
- * Â§11: "THIS WEEK'S FOCUS" on TODAY:
+ * §11: "THIS WEEK'S FOCUS" on TODAY:
  * Returns the "ONE rule for next week" written in the PREVIOUS week relative to `selectedDateIso`'s week.
  */
 export function getThisWeeksFocusFromPrevWeek(
@@ -1567,7 +1537,8 @@ function computeSingleWeekRaw(
     trades.forEach((trade, idx) => {
       tradesCount += 1;
       const outcome = Number(trade.outcome) || 0;
-      const rMult = calculateTradeR(trade);
+      const risk = Number(trade.riskAmount) || 0;
+      const rMult = risk > 0 ? Math.round((outcome / risk) * 100) / 100 : 0;
 
       if (outcome > 0) wins += 1;
       else if (outcome < 0) losses += 1;
@@ -1667,7 +1638,7 @@ function computeSingleWeekRaw(
     });
   });
 
-  // Mark Best day and Worst day on days with trades (Â§5)
+  // Mark Best day and Worst day on days with trades (§5)
   const tradeDaysInStrip = daysStrip.filter((d) => d.hasTrades);
   if (tradeDaysInStrip.length >= 1) {
     let bestDay = tradeDaysInStrip[0];
@@ -1750,7 +1721,7 @@ export function computeWeekAnalytics(
   const hasPrevWeekData =
     prevRaw.summary.tradesCount > 0 || prevRaw.summary.activeDaysCount > 0;
 
-  // Â§4: MISTAKES TAB â€” Honest Costs (LOST, WON, NET), sorted by LOST (most money lost first)
+  // §6: REPEATED MISTAKES sorted by count descending, then by cost (most negative P&L first)
   const rawMistakeRows: WeekMistakeRow[] = Object.keys(
     currentRaw.mistakeCountMap
   ).map((tagStr) => {
@@ -1762,17 +1733,11 @@ export function computeWeekAnalytics(
       (a, b) => a - b
     );
     const daysOccurred = dayIndices.map((idx) => WEEKDAY_SHORT_NAMES[idx]);
-    let lostSum = 0;
-    let wonSum = 0;
-    for (const inst of tagTrades) {
-      const outcome = Number(inst.trade.outcome) || 0;
-      if (outcome < 0) lostSum += outcome;
-      else if (outcome > 0) wonSum += outcome;
-    }
-    const lostAmount = Math.round(lostSum * 100) / 100;
-    const lostAbs = Math.round(Math.abs(lostAmount) * 100) / 100;
-    const wonAmount = Math.round(wonSum * 100) / 100;
-    const totalPnl = Math.round((lostAmount + wonAmount) * 100) / 100;
+    const totalPnl =
+      Math.round(
+        tagTrades.reduce((s, inst) => s + (Number(inst.trade.outcome) || 0), 0) *
+          100
+      ) / 100;
     const totalR =
       Math.round(
         tagTrades.reduce((s, inst) => s + inst.rMultiple, 0) * 100
@@ -1790,9 +1755,6 @@ export function computeWeekAnalytics(
       deltaVsLastWeek: count - prevCount,
       daysOccurred,
       dayIndices,
-      lostAmount,
-      lostAbs,
-      wonAmount,
       totalPnl,
       totalR,
       isRepeated: count >= 2,
@@ -1804,29 +1766,22 @@ export function computeWeekAnalytics(
     };
   });
 
-  // Sort by LOST money descending (highest lostAbs first), tie-break by count DESC, then more negative totalPnl
+  // Sort by count DESC, then by cost (more negative totalPnl first)
   rawMistakeRows.sort((a, b) => {
-    if (b.lostAbs !== a.lostAbs) return b.lostAbs - a.lostAbs;
     if (b.tradesCount !== a.tradesCount) return b.tradesCount - a.tradesCount;
     return a.totalPnl - b.totalPnl;
   });
 
   if (rawMistakeRows.length > 0) {
     // Most repeated mistake highlight on the tag with the highest count
-    let mostRepeatedIdx = 0;
-    for (let i = 1; i < rawMistakeRows.length; i++) {
-      if (rawMistakeRows[i].tradesCount > rawMistakeRows[mostRepeatedIdx].tradesCount) {
-        mostRepeatedIdx = i;
-      }
-    }
-    rawMistakeRows[mostRepeatedIdx].isMostRepeated = true;
+    rawMistakeRows[0].isMostRepeated = true;
 
-    // Most costly mistake highlight uses LOST money (highest lostAbs > 0)
+    // Most costly mistake highlight on the tag whose trades lost the most money (totalPnl < 0)
     let mostCostlyIdx = -1;
-    let highestLostAbs = 0;
+    let lowestPnl = 0;
     rawMistakeRows.forEach((row, idx) => {
-      if (row.lostAbs > highestLostAbs) {
-        highestLostAbs = row.lostAbs;
+      if (row.totalPnl < lowestPnl) {
+        lowestPnl = row.totalPnl;
         mostCostlyIdx = idx;
       }
     });
@@ -1835,18 +1790,21 @@ export function computeWeekAnalytics(
     }
   }
 
-  // Â§4: MISTAKE CHARTS â€” Sorted by LOST money descending (same order as rawMistakeRows)
-  const alignedMistakeChartRows = [...rawMistakeRows].map((r) => ({
-    name: r.tag,
-    rowLabel: `${r.tag} (${r.tradesCount})`,
-    count: r.tradesCount,
-    lostAmount: r.lostAmount,
-    lostAbs: r.lostAbs,
-    wonAmount: r.wonAmount,
-    totalPnl: r.totalPnl,
-    wholeDollarPnl: Math.round(r.totalPnl),
-    isMinor: r.isMinor,
-  }));
+  // §1 & §7: MISTAKE CHARTS — Use the SAME row order for both Mistake Counts and Cost of Mistakes
+  // (sorted by total cost, worst first; tie-break by count descending), with rowLabel "Tag (count)"
+  const alignedMistakeChartRows = [...rawMistakeRows]
+    .sort((a, b) => {
+      if (a.totalPnl !== b.totalPnl) return a.totalPnl - b.totalPnl;
+      return b.tradesCount - a.tradesCount;
+    })
+    .map((r) => ({
+      name: r.tag,
+      rowLabel: `${r.tag} (${r.tradesCount})`,
+      count: r.tradesCount,
+      totalPnl: r.totalPnl,
+      wholeDollarPnl: Math.round(r.totalPnl),
+      isMinor: r.isMinor,
+    }));
 
   const mistakeCountChartData = alignedMistakeChartRows;
   const mistakeCostChartData = alignedMistakeChartRows;
@@ -1871,7 +1829,7 @@ export function computeWeekAnalytics(
     };
   });
 
-  // Chart 4: Mistakes by session (London vs New York, plus Outside if any â€” Â§5: includes winRate & top 2 mistakes)
+  // Chart 4: Mistakes by session (London vs New York, plus Outside if any — §5: includes winRate & top 2 mistakes)
   const sessionMap: Record<'London' | 'NY' | 'Outside', WeekSessionBreakdown> = {
     London: {
       session: 'London',
@@ -1963,7 +1921,7 @@ export function computeWeekAnalytics(
     ...(sessionMap.Outside.tradesCount > 0 ? [sessionMap.Outside] : []),
   ];
 
-  // Â§8: WEEK RESULTS VIEW
+  // §8: WEEK RESULTS VIEW
   // Reuse computeRulesVsResults on the week's days subset with 'all-time' so it covers strictly the 7 days of this week
   const rulesVsResults = computeRulesVsResults(
     currentRaw.weekDaysRecordSubset,
@@ -1977,15 +1935,10 @@ export function computeWeekAnalytics(
     (inst, idx) => {
       const outcome = Number(inst.trade.outcome) || 0;
       runningTradeCum = Math.round((runningTradeCum + outcome) * 100) / 100;
-      const isFirstTradeOfDay =
-        idx === 0 ||
-        inst.date !== currentRaw.allTradesChronological[idx - 1].date;
       return {
         label: `#${idx + 1}`,
         tradeLabel: `${inst.weekdayShort} #${inst.tradeIndex + 1} ${inst.trade.asset}`,
         date: inst.date,
-        weekdayShort: inst.weekdayShort,
-        isFirstTradeOfDay,
         pnl: Math.round(outcome * 100) / 100,
         cumulativePnl: runningTradeCum,
       };
@@ -2014,7 +1967,7 @@ export function computeWeekAnalytics(
       status: d.status,
     }));
 
-  // Worst losing sequence & post-loss rule-break tracking (Â§8)
+  // Worst losing sequence & post-loss rule-break tracking (§8)
   let maxConsecutiveLosses = 0;
   let currentLossRun = 0;
   let lossesWithNextTrade = 0;
@@ -2058,7 +2011,7 @@ export function computeWeekAnalytics(
     }
   }
 
-  // Â§9: FEELINGS THIS WEEK
+  // §9: FEELINGS THIS WEEK
   const emotionAgg: Record<
     string,
     { daysCount: number; pnlSum: number; scoreSum: number }
@@ -2094,7 +2047,7 @@ export function computeWeekAnalytics(
     }))
     .sort((a, b) => b.daysCount - a.daysCount);
 
-  // Â§10: AUTO INSIGHTS (3 to 5 bullets, generated from the data, skip any bullet that does not apply)
+  // §10: AUTO INSIGHTS (3 to 5 bullets, generated from the data, skip any bullet that does not apply)
   const autoInsights: WeekInsightBullet[] = [];
 
   if (hasAnyTrades) {
@@ -2213,7 +2166,7 @@ export function computeWeekAnalytics(
 
   const trimmedInsights = autoInsights.slice(0, 5);
 
-  // Â§10: LESSONS WRITTEN THIS WEEK (Newest first)
+  // §10: LESSONS WRITTEN THIS WEEK (Newest first)
   const lessonsAndNotes: WeekLessonNoteItem[] = [];
   for (let i = currentRaw.daysStrip.length - 1; i >= 0; i--) {
     const d = currentRaw.daysStrip[i];
@@ -2275,7 +2228,7 @@ export function computeWeekAnalytics(
     }
   }
 
-  // Â§10: CHARTS TO REVIEW (charts from rule-broken or losing trades this week, plus all week charts toggle)
+  // §10: CHARTS TO REVIEW (charts from rule-broken or losing trades this week, plus all week charts toggle)
   const allWeekChartGroups: WeekChartReviewGroup[] = [];
   let totalChartsInWeek = 0;
 
@@ -2304,45 +2257,18 @@ export function computeWeekAnalytics(
     (g) => g.isPriorityReview
   );
 
-  // Â§5: SUGGESTED FOCUS FOR NEXT WEEK (takes the mistake with the highest LOST money; skip if no mistake)
-  const suggestedFocusByMistake: Record<MistakeTag, string> = {
-    'Broke Rules': 'Before every entry, read my 3 rules out loud.',
-    'Revenge Trade':
-      'After a loss, stand up and wait 20 minutes before the next trade.',
-    FOMO: 'Only enter at my planned level. If I missed it, I skip it.',
-    'Moved Stop Loss': 'Never touch my stop loss after entry.',
-    Overleveraged: 'Risk exactly 1% ($250) maximum on every trade.',
-    'Over Trading': 'Hard stop at 3 trades per day, never take trade #4.',
-    'Early Exit': 'Hold winners until target or planned structure.',
-    'Late Entry': 'If I miss my entry candle, I skip the trade.',
-    None: 'Before every entry, read my 3 rules out loud.',
+  // §11: Quick-pick chips above the "One rule" box, taken from the top 3 mistakes of the week
+  const mistakeToRuleSuggestion: Record<MistakeTag, string> = {
+    'Over Trading': `Hard stop at ${settings.maxTradesPerDay} trades per day`,
+    'Moved Stop Loss': 'Never widen or move my stop loss once in a trade',
+    'Revenge Trade': 'Step away for 20 minutes after any losing trade',
+    FOMO: 'Wait for candle close and retest — never chase price',
+    'Broke Rules': 'Tick all 3 pre-trade checks before every entry',
+    Overleveraged: `Keep risk at or under ${settings.maxRiskPercent}% per trade`,
+    'Early Exit': 'Let winning trades reach target or planned structure',
+    'Late Entry': 'Skip setups that have already left the entry zone',
+    None: 'Follow my 3 pre-trade checks on every session',
   };
-
-  let suggestedFocusForNextWeek: WeekAnalytics['suggestedFocusForNextWeek'] =
-    null;
-  if (rawMistakeRows.length > 0) {
-    // rawMistakeRows is already sorted by lostAbs descending, then tradesCount descending
-    const topMistakeRow =
-      rawMistakeRows.find((r) => r.lostAbs > 0) || rawMistakeRows[0];
-    if (topMistakeRow) {
-      suggestedFocusForNextWeek = {
-        tag: topMistakeRow.tag,
-        isMinor: topMistakeRow.isMinor,
-        lostAmount: topMistakeRow.lostAmount,
-        lostAbs: topMistakeRow.lostAbs,
-        wonAmount: topMistakeRow.wonAmount,
-        netPnl: topMistakeRow.totalPnl,
-        tradesCount: topMistakeRow.tradesCount,
-        suggestedRule:
-          suggestedFocusByMistake[topMistakeRow.tag] ||
-          'Before every entry, read my 3 rules out loud.',
-      };
-    }
-  }
-
-  // Â§11: Quick-pick chips above the "One rule" box, taken from the top 3 mistakes of the week
-  const mistakeToRuleSuggestion: Record<MistakeTag, string> =
-    suggestedFocusByMistake;
 
   const quickPickNextWeekRules: string[] = [];
   for (const row of rawMistakeRows.slice(0, 3)) {
@@ -2352,9 +2278,9 @@ export function computeWeekAnalytics(
     }
   }
   const fallbackRules = [
-    'Hard stop at 3 trades per day, never take trade #4.',
-    'After a loss, stand up and wait 20 minutes before the next trade.',
-    'Never touch my stop loss after entry.',
+    `Max ${settings.maxTradesPerDay} trades per day`,
+    'No re-entry immediately after a loss',
+    'No moving the stop loss',
   ];
   for (const fb of fallbackRules) {
     if (quickPickNextWeekRules.length >= 3) break;
@@ -2397,6 +2323,5 @@ export function computeWeekAnalytics(
     allWeekChartGroups,
     totalChartsInWeek,
     quickPickNextWeekRules,
-    suggestedFocusForNextWeek,
   };
 }
