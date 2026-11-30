@@ -3,6 +3,7 @@ import { DayRecord, SessionChecklistState, DailyAuditState } from '../types/day'
 import {
   AccountSettings,
   DEFAULT_ACCOUNT_SETTINGS,
+  WeeklyReflectionEntry,
 } from '../types/settings';
 import { TradeEntry } from '../types/trade';
 import {
@@ -802,14 +803,107 @@ export function useTrades(
     [scheduleSave]
   );
 
+  /**
+   * §11: Saves a weekly reflection entry inside `settings.weeklyReviews[weekStartDate]`.
+   */
+  const updateWeeklyReview = useCallback(
+    (
+      weekStartIso: string,
+      patch: Partial<Omit<WeeklyReflectionEntry, 'updatedAt'>>
+    ) => {
+      setSettings((prev) => {
+        const existingMap = prev.weeklyReviews || {};
+        const currentEntry: WeeklyReflectionEntry = existingMap[
+          weekStartIso
+        ] || {
+          wentWell: '',
+          lesson: '',
+          nextRule: '',
+          updatedAt: new Date().toISOString(),
+        };
+        const nextEntry: WeeklyReflectionEntry = {
+          wentWell:
+            patch.wentWell !== undefined
+              ? patch.wentWell
+              : currentEntry.wentWell,
+          lesson:
+            patch.lesson !== undefined ? patch.lesson : currentEntry.lesson,
+          nextRule:
+            patch.nextRule !== undefined
+              ? patch.nextRule.slice(0, 140)
+              : currentEntry.nextRule,
+          updatedAt: new Date().toISOString(),
+        };
+        const next: AccountSettings = {
+          ...prev,
+          weeklyReviews: {
+            ...existingMap,
+            [weekStartIso]: nextEntry,
+          },
+        };
+        settingsRef.current = next;
+        return next;
+      });
+      dirtySettingsRef.current = true;
+      scheduleSave();
+    },
+    [scheduleSave]
+  );
+
+  /**
+   * §12: Ensures days for a date range (e.g., selected week + previous week) are loaded from Supabase in one query and cached.
+   */
+  const fetchedRangesRef = useRef<Set<string>>(new Set());
+
+  const ensureDateRangeLoaded = useCallback(
+    async (startDateIso: string, endDateIso: string) => {
+      if (!userId || !isSupabaseConfigured) return;
+      const rangeKey = `${userId}:${startDateIso}..${endDateIso}`;
+      if (fetchedRangesRef.current.has(rangeKey)) return;
+      fetchedRangesRef.current.add(rangeKey);
+
+      try {
+        const { data, error } = await supabase
+          .from('days')
+          .select('date, data')
+          .eq('user_id', userId)
+          .gte('date', startDateIso)
+          .lte('date', endDateIso);
+
+        if (error || !data || data.length === 0) return;
+
+        setDaysMap((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const row of data) {
+            if (row.date && row.data && !next[row.date]) {
+              next[row.date] = row.data as DayRecord;
+              changed = true;
+            }
+          }
+          if (!changed) return prev;
+          daysMapRef.current = next;
+          return next;
+        });
+      } catch {
+        // Ignore network error; already cached days remain intact
+      }
+    },
+    [userId]
+  );
+
   const exportBackupJson = useCallback((): string => {
     return JSON.stringify(
       {
-        version: '1.1.0',
+        version: '1.2.0',
         exportedAt: new Date().toISOString(),
         chartStorageNotice:
-          'Chart metadata (TradingView snapshot links and Supabase storage paths) is included in this backup. Uploaded screenshot files are not embedded in the JSON; use "Download all chart images (ZIP)" in Settings to download your uploaded chart images.',
-        settings,
+          'Chart metadata (TradingView snapshot links and Supabase storage paths) and weeklyReviews are included in this backup. Uploaded screenshot files are not embedded in the JSON; use "Download all chart images (ZIP)" in Settings to download your uploaded chart images.',
+        settings: {
+          ...settings,
+          weeklyReviews: settings.weeklyReviews || {},
+        },
+        weeklyReviews: settings.weeklyReviews || {},
         daysMap,
       },
       null,
@@ -840,6 +934,8 @@ export function useTrades(
     deleteTrade,
     updateAudit,
     updateAccountSettings,
+    updateWeeklyReview,
+    ensureDateRangeLoaded,
     exportBackupJson,
   };
 }

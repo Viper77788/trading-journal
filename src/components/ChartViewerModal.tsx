@@ -37,9 +37,11 @@ import { getOrRefreshSignedChartUrl } from '../utils/chartStorage';
 import { ChartImageSurface } from './ChartThumbnail';
 
 export interface DayChartViewerItem {
+  date?: string;
   trade: TradeEntry;
   tradeIndex: number;
   chart: TradeChartAttachment;
+  day?: DayRecord;
 }
 
 export function buildOrderedDayCharts(day: DayRecord): DayChartViewerItem[] {
@@ -49,10 +51,10 @@ export function buildOrderedDayCharts(day: DayRecord): DayChartViewerItem[] {
     const entryChart = charts.find((c) => c.slot === 'entry');
     const resultChart = charts.find((c) => c.slot === 'result');
     if (entryChart) {
-      list.push({ trade, tradeIndex, chart: entryChart });
+      list.push({ date: day.date, trade, tradeIndex, chart: entryChart, day });
     }
     if (resultChart) {
-      list.push({ trade, tradeIndex, chart: resultChart });
+      list.push({ date: day.date, trade, tradeIndex, chart: resultChart, day });
     }
   });
   return list;
@@ -61,28 +63,42 @@ export function buildOrderedDayCharts(day: DayRecord): DayChartViewerItem[] {
 interface ChartViewerModalProps {
   isOpen: boolean;
   day: DayRecord;
+  customItems?: DayChartViewerItem[] | null;
   settings: AccountSettings;
   initialTradeId?: string | null;
   initialSlot?: 'entry' | 'result' | null;
   onClose: () => void;
   onUpdateTrade: (tradeId: string, patch: Partial<TradeEntry>) => void;
+  onUpdateTradeForDate?: (
+    dateIso: string,
+    tradeId: string,
+    patch: Partial<TradeEntry>
+  ) => void;
   onEditTrade?: (trade: TradeEntry) => void;
 }
 
 export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   isOpen,
   day,
+  customItems,
   settings,
   initialTradeId,
   initialSlot,
   onClose,
   onUpdateTrade,
+  onUpdateTradeForDate,
   onEditTrade,
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  const items = useMemo(() => buildOrderedDayCharts(day), [day]);
+  const items = useMemo(
+    () =>
+      customItems && customItems.length > 0
+        ? customItems
+        : buildOrderedDayCharts(day),
+    [customItems, day]
+  );
 
   const [currentIndex, setCurrentIndex] = useState<number>(0);
 
@@ -153,9 +169,11 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     'saved'
   );
   const debounceReviewRef = useRef<number | null>(null);
-  const pendingReviewRef = useRef<{ tradeId: string; text: string } | null>(
-    null
-  );
+  const pendingReviewRef = useRef<{
+    dateIso?: string;
+    tradeId: string;
+    text: string;
+  } | null>(null);
 
   const flushPendingReview = useCallback(() => {
     if (debounceReviewRef.current !== null) {
@@ -163,12 +181,16 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       debounceReviewRef.current = null;
     }
     if (pendingReviewRef.current) {
-      const { tradeId, text } = pendingReviewRef.current;
+      const { dateIso, tradeId, text } = pendingReviewRef.current;
       pendingReviewRef.current = null;
-      onUpdateTrade(tradeId, { reviewNote: text });
+      if (dateIso && onUpdateTradeForDate) {
+        onUpdateTradeForDate(dateIso, tradeId, { reviewNote: text });
+      } else {
+        onUpdateTrade(tradeId, { reviewNote: text });
+      }
       setReviewSaveStatus('saved');
     }
-  }, [onUpdateTrade]);
+  }, [onUpdateTrade, onUpdateTradeForDate]);
 
   useEffect(() => {
     flushPendingReview();
@@ -188,6 +210,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     if (!activeItem) return;
     setReviewSaveStatus('saving');
     pendingReviewRef.current = {
+      dateIso: activeItem.date || activeItem.day?.date || day.date,
       tradeId: activeItem.trade.id,
       text: nextText,
     };
@@ -337,11 +360,12 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   }
 
   const { trade, tradeIndex, chart } = activeItem;
-  const overLimit = isTradeOverLimit(tradeIndex, day, settings);
+  const activeDayRecord = activeItem.day || day;
+  const overLimit = isTradeOverLimit(tradeIndex, activeDayRecord, settings);
   const effectiveMistakes = getEffectiveTradeMistakes(
     trade,
     tradeIndex,
-    day,
+    activeDayRecord,
     settings
   );
   const isWin = trade.outcome >= 0;

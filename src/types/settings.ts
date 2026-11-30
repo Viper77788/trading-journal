@@ -1,5 +1,12 @@
 export type InactivityTimeoutOption = 0 | 15 | 30 | 60;
 
+export interface WeeklyReflectionEntry {
+  wentWell: string;
+  lesson: string;
+  nextRule: string;
+  updatedAt: string;
+}
+
 export interface AccountSettings {
   accountSize: number; // default $25,000
   maxRiskPercent: number; // default 1.0%
@@ -7,6 +14,7 @@ export interface AccountSettings {
   theme: 'dark' | 'light';
   showPrintButton?: boolean; // default false (OFF)
   inactivityTimeoutMinutes?: InactivityTimeoutOption; // default 30 (minutes; 0 = Off)
+  weeklyReviews?: Record<string, WeeklyReflectionEntry>;
 }
 
 export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
@@ -16,6 +24,7 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   theme: 'dark',
   showPrintButton: false,
   inactivityTimeoutMinutes: 30,
+  weeklyReviews: {},
 };
 
 export type ProjectionPeriod = '1m' | '3m' | '6m' | '1y' | 'custom';

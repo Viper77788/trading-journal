@@ -592,6 +592,69 @@ button:active:not(:disabled),
   }
 }
 
+/* ==========================================================================
+   WEEKLY REVIEW GRID (§3: Desktop >= 1300px 32% / 68%, Tablet Landscape 2-col,
+   Tablet Portrait < 1000px single column with normal page body scroll)
+   ========================================================================== */
+.week-review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-gap, 12px);
+  height: 100%;
+  min-height: 0;
+}
+
+@media (max-width: 999.98px) {
+  .week-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+
+  .week-left-column,
+  .week-right-column {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1299.98px) {
+  .week-review-grid {
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1300px) {
+  .week-review-grid {
+    grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+.week-summary-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.week-charts-2col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 799.98px) {
+  .week-charts-2col-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Lined Notepad Textarea for Tomorrow's Lesson */
 .lined-notepad {
   background-color: #FFFDF7;

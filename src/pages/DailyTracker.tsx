@@ -22,6 +22,7 @@ import {
   evaluateDayDiscipline,
   DayDisciplineStatus,
   getLatestEarlierLesson,
+  getThisWeeksFocusFromPrevWeek,
 } from '../utils/calculations';
 import {
   formatReadableDate,
@@ -225,6 +226,10 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
     const dayEval = evaluateDayDiscipline(day, settings);
     const { totalPnl, totalR } = calculateDayTotals(day);
     const latestEarlierLesson = getLatestEarlierLesson(daysMap, selectedDate);
+    const thisWeeksFocus = getThisWeeksFocusFromPrevWeek(
+      settings,
+      selectedDate
+    );
 
     const weekDays = getWeekDatesMondayToSunday(selectedDate);
 
@@ -548,6 +553,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
                 tradesCount={day.trades.length}
                 selectedDate={selectedDate}
                 latestEarlierLesson={latestEarlierLesson}
+                thisWeeksFocus={thisWeeksFocus}
                 onSelectDate={onSelectDate}
                 onUpdate={onUpdateChecklist}
               />
@@ -666,6 +672,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
                 tradesCount={day.trades.length}
                 selectedDate={selectedDate}
                 latestEarlierLesson={latestEarlierLesson}
+                thisWeeksFocus={thisWeeksFocus}
                 onSelectDate={onSelectDate}
                 onUpdate={onUpdateChecklist}
               />
@@ -694,6 +701,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
               tradesCount={day.trades.length}
               selectedDate={selectedDate}
               latestEarlierLesson={latestEarlierLesson}
+              thisWeeksFocus={thisWeeksFocus}
               onSelectDate={onSelectDate}
               onUpdate={onUpdateChecklist}
             />

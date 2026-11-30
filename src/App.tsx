@@ -10,21 +10,71 @@ import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { DailyTracker } from './pages/DailyTracker';
 import { LoginPage } from './pages/LoginPage';
 
-// Code-split HISTORY, FUTURE, and SETTINGS routes so first-load JS for TODAY is minimal (§4)
+// Code-split HISTORY, WEEK, FUTURE, and SETTINGS routes so first-load JS for TODAY is minimal (§1 & §12)
 const LazyDashboard = React.lazy(() => import('./pages/Dashboard'));
+const LazyWeeklyReview = React.lazy(() => import('./pages/WeeklyReview'));
 const LazyFutureCalculator = React.lazy(
   () => import('./pages/FutureCalculator')
 );
 const LazySettingsPage = React.lazy(() => import('./pages/Settings'));
 
+const HASH_TO_PAGE: Record<string, NavPageId> = {
+  '#today': 'tracker',
+  '#tracker': 'tracker',
+  '#history': 'dashboard',
+  '#dashboard': 'dashboard',
+  '#week': 'week',
+  '#future': 'calculator',
+  '#calculator': 'calculator',
+  '#settings': 'settings',
+};
+
+const PAGE_TO_HASH: Record<NavPageId, string> = {
+  tracker: '#today',
+  dashboard: '#history',
+  week: '#week',
+  calculator: '#future',
+  settings: '#settings',
+};
+
+function getInitialPageFromHash(): NavPageId {
+  if (typeof window === 'undefined') return 'tracker';
+  const raw = (window.location.hash || '').toLowerCase();
+  return HASH_TO_PAGE[raw] || 'tracker';
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
-  const [activePage, setActivePage] = useState<NavPageId>('tracker');
+  const [activePage, setActivePage] = useState<NavPageId>(() =>
+    getInitialPageFromHash()
+  );
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateISO());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const { effectiveLayout } = useLayoutMode();
+
+  const handleSelectPage = useCallback((nextPage: NavPageId) => {
+    setActivePage(nextPage);
+    if (typeof window !== 'undefined') {
+      const targetHash = PAGE_TO_HASH[nextPage] || '#today';
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const raw = (window.location.hash || '').toLowerCase();
+      const mapped = HASH_TO_PAGE[raw];
+      if (mapped) {
+        setActivePage(mapped);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const addToast = useCallback(
     (
@@ -109,6 +159,8 @@ export default function App() {
     deleteTrade,
     updateAudit,
     updateAccountSettings,
+    updateWeeklyReview,
+    ensureDateRangeLoaded,
     exportBackupJson,
   } = useTrades(userId, addToast);
 
@@ -120,11 +172,12 @@ export default function App() {
     monteCarlo,
   } = useCalculator();
 
-  // Prefetch HISTORY, FUTURE, and SETTINGS chunks on idle after first paint (§4)
+  // Prefetch HISTORY, WEEK, FUTURE, and SETTINGS chunks on idle after first paint (§1 & §12)
   useEffect(() => {
     if (!userId || isLoadingCloud) return;
     const prefetchRoutes = () => {
       void import('./pages/Dashboard');
+      void import('./pages/WeeklyReview');
       void import('./pages/FutureCalculator');
       void import('./pages/Settings');
     };
@@ -238,7 +291,7 @@ export default function App() {
 
   const handleSelectDayFromDashboard = (dateIso: string) => {
     setSelectedDate(dateIso);
-    setActivePage('tracker');
+    handleSelectPage('tracker');
     addToast(`Opened ${dateIso}`, 'info');
   };
 
@@ -250,7 +303,7 @@ export default function App() {
       {/* Slim Top Pastel Tab Bar with Page Title, Sync Status, User Email & Log out */}
       <Sidebar
         activePage={activePage}
-        onSelectPage={setActivePage}
+        onSelectPage={handleSelectPage}
         syncStatus={syncStatus}
         userEmail={userEmail}
         onLogout={handleLogout}
@@ -324,6 +377,22 @@ export default function App() {
                     onUpdateTradeForDate={(dateIso, tradeId, patch) =>
                       updateTrade(dateIso, tradeId, patch)
                     }
+                  />
+                )}
+
+                {activePage === 'week' && (
+                  <LazyWeeklyReview
+                    effectiveLayout={effectiveLayout}
+                    daysMap={daysMap}
+                    settings={settings}
+                    onSelectDayToEdit={handleSelectDayFromDashboard}
+                    onNavigateToHistory={() => handleSelectPage('dashboard')}
+                    onUpdateTradeForDate={(dateIso, tradeId, patch) =>
+                      updateTrade(dateIso, tradeId, patch)
+                    }
+                    onUpdateWeeklyReview={updateWeeklyReview}
+                    onEnsureDateRangeLoaded={ensureDateRangeLoaded}
+                    onNotify={addToast}
                   />
                 )}
 

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Lightbulb, Check } from 'lucide-react';
+import { Lightbulb, Check, Compass } from 'lucide-react';
 import { SessionChecklistState } from '../types/day';
 import { formatReadableDate } from '../utils/formatters';
 import { AnimatedCheckbox } from './animations/AnimatedCheckbox';
 
 const LAST_LESSON_COLLAPSED_PREFIX = 'lastLessonCollapsed_';
+const THIS_WEEK_FOCUS_COLLAPSED_PREFIX = 'thisWeekFocusCollapsed_';
 
 function isLessonCollapsedForDate(dateIso: string): boolean {
   if (typeof window === 'undefined') return false;
@@ -18,11 +19,32 @@ function isLessonCollapsedForDate(dateIso: string): boolean {
   }
 }
 
+function isFocusCollapsedForDate(dateIso: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return (
+      window.localStorage.getItem(
+        `${THIS_WEEK_FOCUS_COLLAPSED_PREFIX}${dateIso}`
+      ) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export interface ThisWeeksFocusInfo {
+  prevWeekStartIso: string;
+  currentWeekStartIso: string;
+  ruleText: string;
+  titleLabel: string;
+}
+
 export interface ChecklistCardProps {
   checklist: SessionChecklistState;
   tradesCount?: number;
   selectedDate?: string;
   latestEarlierLesson?: { date: string; lesson: string } | null;
+  thisWeeksFocus?: ThisWeeksFocusInfo | null;
   onSelectDate?: (dateIso: string) => void;
   onUpdate: (patch: Partial<SessionChecklistState>) => void;
 }
@@ -33,21 +55,28 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
     tradesCount = 0,
     selectedDate = '',
     latestEarlierLesson = null,
+    thisWeeksFocus = null,
     onSelectDate,
     onUpdate,
   }) => {
     const [isLessonCollapsed, setIsLessonCollapsed] = useState<boolean>(() =>
       selectedDate ? isLessonCollapsedForDate(selectedDate) : false
     );
+    const [isFocusCollapsed, setIsFocusCollapsed] = useState<boolean>(() =>
+      selectedDate ? isFocusCollapsedForDate(selectedDate) : false
+    );
     const [showAllLesson, setShowAllLesson] = useState<boolean>(false);
     const [isShortScreen, setIsShortScreen] = useState<boolean>(() =>
       typeof window !== 'undefined' ? window.innerHeight <= 820 : false
     );
 
-    // Reset collapse / showAll state whenever the viewed date changes (§5: expanded again on the next date)
+    // Reset collapse / showAll state whenever the viewed date changes (§5 & §11: expanded again on the next date)
     useEffect(() => {
       setIsLessonCollapsed(
         selectedDate ? isLessonCollapsedForDate(selectedDate) : false
+      );
+      setIsFocusCollapsed(
+        selectedDate ? isFocusCollapsedForDate(selectedDate) : false
       );
       setShowAllLesson(false);
     }, [selectedDate]);
@@ -82,6 +111,33 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
         try {
           window.localStorage.removeItem(
             `${LAST_LESSON_COLLAPSED_PREFIX}${selectedDate}`
+          );
+        } catch {
+          // Ignore storage error
+        }
+      }
+    };
+
+    const handleFocusGotIt = () => {
+      setIsFocusCollapsed(true);
+      if (selectedDate) {
+        try {
+          window.localStorage.setItem(
+            `${THIS_WEEK_FOCUS_COLLAPSED_PREFIX}${selectedDate}`,
+            'true'
+          );
+        } catch {
+          // Ignore storage error
+        }
+      }
+    };
+
+    const handleReExpandFocus = () => {
+      setIsFocusCollapsed(false);
+      if (selectedDate) {
+        try {
+          window.localStorage.removeItem(
+            `${THIS_WEEK_FOCUS_COLLAPSED_PREFIX}${selectedDate}`
           );
         } catch {
           // Ignore storage error
@@ -140,6 +196,56 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
 
     return (
       <section aria-label="Before You Trade" className="space-y-1.5 shrink-0">
+        {/* §11: "THIS WEEK'S FOCUS" on TODAY (shown above Last Lesson card for the whole current week if previous week's ONE rule is non-empty) */}
+        {thisWeeksFocus && thisWeeksFocus.ruleText.trim().length > 0 && (
+          <div
+            data-testid="this-weeks-focus-card"
+            className="px-3 py-2 rounded-xl bg-[#BFE3C0]/80 border-2 border-[#8B5E3C] space-y-1"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Compass className="w-4 h-4 text-[#2F6B3A] shrink-0 stroke-[2.5]" />
+                <span
+                  data-testid="this-weeks-focus-title"
+                  className="font-heading text-[14px] sm:text-[15px] font-bold uppercase text-[#2F6B3A]"
+                >
+                  {thisWeeksFocus.titleLabel}
+                </span>
+              </div>
+
+              {!isFocusCollapsed ? (
+                <button
+                  type="button"
+                  data-testid="this-weeks-focus-got-it-btn"
+                  onClick={handleFocusGotIt}
+                  className="no-print px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Check className="w-3 h-3 text-[#2F6B3A] stroke-[3]" />
+                  <span>Got it</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="this-weeks-focus-expand-btn"
+                  onClick={handleReExpandFocus}
+                  className="no-print px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[12px] font-extrabold text-[#2F6B3A] cursor-pointer shrink-0"
+                >
+                  Show focus
+                </button>
+              )}
+            </div>
+
+            {!isFocusCollapsed && (
+              <p
+                data-testid="this-weeks-focus-text"
+                className="text-[14.5px] sm:text-[15px] font-extrabold text-[#2F6B3A] m-0 leading-snug pt-0.5"
+              >
+                {thisWeeksFocus.ruleText}
+              </p>
+            )}
+          </div>
+        )}
+
         {/* §5: NEW: LAST LESSON SHOWN BEFORE YOU TRADE */}
         {latestEarlierLesson && lessonText.length > 0 && (
           <div
