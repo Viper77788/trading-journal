@@ -15,6 +15,105 @@ import {
   getOrRefreshSignedChartUrl,
 } from '../utils/chartStorage';
 import { isMinorMistake } from '../utils/calculations';
+import { detectNearWhiteBorderCrop } from '../utils/chartCompression';
+
+const displayTrimCache = new Map<
+  string,
+  { url: string | null; w: number; h: number }
+>();
+
+/**
+ * Safely attempts to trim near-white outer borders (up to 6% per side) from an existing image URL
+ * ONLY if the image can be loaded and read safely on a canvas (no CORS error).
+ * If CORS blocks canvas read or no near-white border exists, returns null without failing.
+ */
+async function tryTrimNearWhiteBordersAtDisplayTime(
+  imageUrl: string,
+  cacheKey: string
+): Promise<{ url: string | null; w: number; h: number }> {
+  const cached = displayTrimCache.get(cacheKey);
+  if (cached) return cached;
+
+  return new Promise((resolve) => {
+    try {
+      const probe = new Image();
+      probe.crossOrigin = 'anonymous';
+      probe.referrerPolicy = 'no-referrer';
+      probe.onload = () => {
+        try {
+          const nw = probe.naturalWidth || probe.width || 0;
+          const nh = probe.naturalHeight || probe.height || 0;
+          if (nw < 80 || nh < 80) {
+            const res = { url: null, w: nw, h: nh };
+            displayTrimCache.set(cacheKey, res);
+            resolve(res);
+            return;
+          }
+          const crop = detectNearWhiteBorderCrop(probe, nw, nh);
+          if (!crop.trimmed) {
+            const res = { url: null, w: nw, h: nh };
+            displayTrimCache.set(cacheKey, res);
+            resolve(res);
+            return;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = crop.sw;
+          canvas.height = crop.sh;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            const res = { url: null, w: nw, h: nh };
+            displayTrimCache.set(cacheKey, res);
+            resolve(res);
+            return;
+          }
+          ctx.drawImage(
+            probe,
+            crop.sx,
+            crop.sy,
+            crop.sw,
+            crop.sh,
+            0,
+            0,
+            crop.sw,
+            crop.sh
+          );
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                const res = { url: null, w: nw, h: nh };
+                displayTrimCache.set(cacheKey, res);
+                resolve(res);
+                return;
+              }
+              const trimmedUrl = URL.createObjectURL(blob);
+              const res = { url: trimmedUrl, w: crop.sw, h: crop.sh };
+              displayTrimCache.set(cacheKey, res);
+              resolve(res);
+            },
+            'image/webp',
+            0.9
+          );
+        } catch {
+          const res = {
+            url: null,
+            w: probe.naturalWidth || 0,
+            h: probe.naturalHeight || 0,
+          };
+          displayTrimCache.set(cacheKey, res);
+          resolve(res);
+        }
+      };
+      probe.onerror = () => {
+        const res = { url: null, w: 0, h: 0 };
+        displayTrimCache.set(cacheKey, res);
+        resolve(res);
+      };
+      probe.src = imageUrl;
+    } catch {
+      resolve({ url: null, w: 0, h: 0 });
+    }
+  });
+}
 
 interface ChartImageSurfaceProps {
   chart: TradeChartAttachment;
@@ -22,6 +121,7 @@ interface ChartImageSurfaceProps {
   alt?: string;
   imgClassName?: string;
   draggable?: boolean;
+  onImageDimensions?: (dims: { naturalWidth: number; naturalHeight: number }) => void;
 }
 
 export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
@@ -31,6 +131,7 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
     alt = 'Trade chart',
     imgClassName = 'w-full h-full object-cover',
     draggable = false,
+    onImageDimensions,
   }) => {
     const [candidateIdx, setCandidateIdx] = useState(0);
     const [hasFailed, setHasFailed] = useState(false);
@@ -41,12 +142,16 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       chart.type === 'upload' ? getCachedSignedUrl(chart.imagePath) : null
     );
     const [retriedSignedUrl, setRetriedSignedUrl] = useState(false);
+    const [trimmedOverrideUrl, setTrimmedOverrideUrl] = useState<string | null>(
+      null
+    );
 
     useEffect(() => {
       setCandidateIdx(0);
       setHasFailed(false);
       setIsLoaded(false);
       setRetriedSignedUrl(false);
+      setTrimmedOverrideUrl(null);
 
       if (chart.type === 'upload' && chart.imagePath) {
         if (retryNonce === 0) {
@@ -149,9 +254,10 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
 
       const activeUrl =
         candidates[Math.min(candidateIdx, candidates.length - 1)];
+      const displayTvUrl = trimmedOverrideUrl || activeUrl;
 
       return (
-        <div className="relative w-full h-full flex items-center justify-center">
+        <div className="relative w-full h-full flex items-center justify-center bg-[#FFFBF2]">
           {!isLoaded && (
             <div
               data-testid="chart-image-skeleton"
@@ -161,21 +267,52 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
             </div>
           )}
           <img
-            key={`${activeUrl}-${retryNonce}`}
+            key={`${displayTvUrl}-${retryNonce}`}
             ref={(el) => {
               if (el && el.complete && el.naturalWidth > 0 && !isLoaded) {
                 setIsLoaded(true);
+                onImageDimensions?.({
+                  naturalWidth: el.naturalWidth,
+                  naturalHeight: el.naturalHeight,
+                });
               }
             }}
-            src={activeUrl}
+            src={displayTvUrl}
             alt={alt}
             referrerPolicy="no-referrer"
             loading={variant === 'thumb' ? 'lazy' : 'eager'}
             decoding="async"
             draggable={draggable}
-            onLoad={() => setIsLoaded(true)}
+            onLoad={(e) => {
+              const el = e.currentTarget;
+              setIsLoaded(true);
+              if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                onImageDimensions?.({
+                  naturalWidth: el.naturalWidth,
+                  naturalHeight: el.naturalHeight,
+                });
+              }
+              if (variant === 'viewer' && !trimmedOverrideUrl) {
+                void tryTrimNearWhiteBordersAtDisplayTime(
+                  activeUrl,
+                  `tv:${activeUrl}`
+                ).then((res) => {
+                  if (res.url) {
+                    setTrimmedOverrideUrl(res.url);
+                    if (res.w > 0 && res.h > 0) {
+                      onImageDimensions?.({
+                        naturalWidth: res.w,
+                        naturalHeight: res.h,
+                      });
+                    }
+                  }
+                });
+              }
+            }}
             onError={() => {
-              if (candidateIdx + 1 < candidates.length) {
+              if (trimmedOverrideUrl) {
+                setTrimmedOverrideUrl(null);
+              } else if (candidateIdx + 1 < candidates.length) {
                 setCandidateIdx((prev) => prev + 1);
               } else {
                 setHasFailed(true);
@@ -222,8 +359,10 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       );
     }
 
+    const displayUploadUrl = trimmedOverrideUrl || uploadUrl;
+
     return (
-      <div className="relative w-full h-full flex items-center justify-center">
+      <div className="relative w-full h-full flex items-center justify-center bg-[#FFFBF2]">
         {!isLoaded && (
           <div
             data-testid="chart-image-skeleton"
@@ -233,20 +372,55 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
           </div>
         )}
         <img
-          key={`${uploadUrl}-${retryNonce}`}
+          key={`${displayUploadUrl}-${retryNonce}`}
           ref={(el) => {
             if (el && el.complete && el.naturalWidth > 0 && !isLoaded) {
               setIsLoaded(true);
+              onImageDimensions?.({
+                naturalWidth: el.naturalWidth,
+                naturalHeight: el.naturalHeight,
+              });
             }
           }}
-          src={uploadUrl}
+          src={displayUploadUrl}
           alt={alt}
           loading={variant === 'thumb' ? 'lazy' : 'eager'}
           decoding="async"
           draggable={draggable}
-          onLoad={() => setIsLoaded(true)}
+          onLoad={(e) => {
+            const el = e.currentTarget;
+            setIsLoaded(true);
+            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+              onImageDimensions?.({
+                naturalWidth: el.naturalWidth,
+                naturalHeight: el.naturalHeight,
+              });
+            }
+            if (
+              variant === 'viewer' &&
+              !trimmedOverrideUrl &&
+              chart.imagePath
+            ) {
+              void tryTrimNearWhiteBordersAtDisplayTime(
+                uploadUrl,
+                `upload:${chart.imagePath}`
+              ).then((res) => {
+                if (res.url) {
+                  setTrimmedOverrideUrl(res.url);
+                  if (res.w > 0 && res.h > 0) {
+                    onImageDimensions?.({
+                      naturalWidth: res.w,
+                      naturalHeight: res.h,
+                    });
+                  }
+                }
+              });
+            }
+          }}
           onError={() => {
-            if (!retriedSignedUrl && chart.imagePath) {
+            if (trimmedOverrideUrl) {
+              setTrimmedOverrideUrl(null);
+            } else if (!retriedSignedUrl && chart.imagePath) {
               setRetriedSignedUrl(true);
               void getOrRefreshSignedChartUrl(chart.imagePath, true).then(
                 (fresh) => {
