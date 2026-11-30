@@ -312,17 +312,17 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
     return (
       <div
         data-testid={`${testIdPrefix}-trade-card-${tradeIndex + 1}`}
-        className={`p-2.5 rounded-2xl bg-[#FFFBF2] border-2 ${
+        className={`px-2.5 py-2 rounded-2xl bg-[#FFFBF2] border-2 ${
           overLimit ? 'border-[#9B2C20]' : 'border-[#8B5E3C]'
-        } space-y-2`}
+        } space-y-1.5`}
       >
         <div
           className={`week-trade-with-chart-row ${
             hasSingleChart ? 'has-single-chart' : ''
           }`}
         >
-          {/* LEFT COLUMN (~55% when 1 chart, full width when 0 or 2 charts) */}
-          <div className="space-y-1.5 min-w-0">
+          {/* LEFT COLUMN (~67% when 1 chart, full width when 0 or 2 charts) */}
+          <div className="space-y-1 min-w-0">
             {/* Row 1: Trade #, Pair, Session, Risk $ & %, Result Pill with R */}
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -448,7 +448,7 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
               {reviewDraft.trim() && !isEditingReview && (
                 <div
                   data-testid={`${testIdPrefix}-saved-review-text-${tradeIndex + 1}`}
-                  className="px-2.5 py-1 rounded-xl bg-[#E8E0A9]/55 border border-[#8B5E3C] text-[15.5px] font-bold text-[#5C3D2E] break-words"
+                  className="px-2 py-0.5 rounded-lg bg-[#E8E0A9]/55 border border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] break-words"
                 >
                   {reviewDraft}
                 </div>
@@ -467,7 +467,7 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
             </div>
           </div>
 
-          {/* RIGHT COLUMN (~45% of card width when trade has 1 chart) */}
+          {/* RIGHT COLUMN (~33% of card width when trade has 1 chart) */}
           {hasSingleChart && (
             <div className="w-full">
               <WeekChartThumbnail
@@ -476,6 +476,7 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
                 tradeNumber={tradeIndex + 1}
                 outcome={trade.outcome}
                 mistakeTags={effectiveTags}
+                compactHeight={true}
                 testId={`${testIdPrefix}-thumb-${trade.id}-${orderedCharts[0].slot}`}
                 onClick={() =>
                   onOpenWeekChartViewer(
@@ -500,6 +501,7 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
                 tradeNumber={tradeIndex + 1}
                 outcome={trade.outcome}
                 mistakeTags={effectiveTags}
+                compactHeight={true}
                 testId={`${testIdPrefix}-thumb-${trade.id}-${chart.slot}`}
                 onClick={() =>
                   onOpenWeekChartViewer(trade.id, chart.slot, dateIso)

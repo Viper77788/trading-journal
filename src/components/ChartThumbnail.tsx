@@ -540,6 +540,7 @@ export interface WeekChartThumbnailProps {
   tradeNumber?: number;
   outcome: number;
   mistakeTags?: MistakeTag[];
+  compactHeight?: boolean;
   onClick: () => void;
   testId?: string;
 }
@@ -558,6 +559,7 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
     tradeNumber,
     outcome,
     mistakeTags = [],
+    compactHeight = false,
     onClick,
     testId,
   }) => {
@@ -586,7 +588,11 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
         className="week-thumb-card group relative w-full rounded-xl border border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer p-0 outline-none"
       >
         {/* 16:10 Image Box with object-fit: cover and hover "View" hint */}
-        <div className="relative w-full aspect-[16/10] bg-[#FFFBF2] overflow-hidden flex items-center justify-center">
+        <div
+          className={`relative w-full aspect-[16/10] ${
+            compactHeight ? 'max-h-[128px]' : ''
+          } bg-[#FFFBF2] overflow-hidden flex items-center justify-center`}
+        >
           <ChartImageSurface
             chart={chart}
             variant="thumb"
@@ -607,9 +613,11 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
         {/* Bottom Label Bar (never truncated, wraps cleanly if needed, text >= 16px, real mistake tag names) */}
         <div
           data-testid="week-thumb-label-bar"
-          className="w-full px-2.5 py-1.5 bg-[#FFFDF7] border-t border-[#8B5E3C] flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+          className={`w-full ${
+            compactHeight ? 'px-2 py-1' : 'px-2.5 py-1.5'
+          } bg-[#FFFDF7] border-t border-[#8B5E3C] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5`}
         >
-          <span className="text-[16px] font-extrabold text-[#5C3D2E] leading-snug break-words">
+          <span className="text-[16px] font-extrabold text-[#5C3D2E] leading-tight break-words">
             <span
               className={
                 chart.slot === 'entry' ? 'text-[#5C3D2E]' : 'text-[#8B5E3C]'
@@ -625,7 +633,7 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
             </span>
           </span>
 
-          {cleanTags.length > 0 && (
+          {cleanTags.length > 0 && !compactHeight && (
             <div
               data-testid="week-thumb-mistake-tags"
               className="flex flex-wrap items-center gap-1"
