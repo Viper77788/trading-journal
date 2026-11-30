@@ -546,10 +546,10 @@ export interface WeekChartThumbnailProps {
 
 /**
  * Large 16:10 thumbnail for the WEEK page (DAY REVIEW, MISTAKES, Contact Sheet):
- * - 16:10 ratio, object-fit: cover, brown border (#8B5E3C), rounded corners
+ * - 16:10 ratio, object-fit: cover, thin brown border (#8B5E3C), rounded corners
  * - Hover/focus gentle scale (transform only) + "View" hint pill
- * - Bottom label bar (never overlaps image, text >= 16px): "ENTRY" or "RESULT", pair, win/loss result,
- *   and mistake tags shown only as small colored dots / short chip.
+ * - Bottom label bar (never overlaps image, never cuts text with "...", text >= 16px):
+ *   "RESULT - #4 XAUUSD - -$210" + real mistake tag name chips (wrapped cleanly).
  */
 export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
   ({
@@ -564,6 +564,9 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
     const slotUpper = chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
     const isWin = outcome >= 0;
     const cleanTags = mistakeTags.filter((t) => Boolean(t) && t !== 'None');
+    const tradePrefix = tradeNumber ? `#${tradeNumber} ${pair}` : pair;
+    const outcomeStr = formatWholeDollarThumb(outcome);
+    const fullLabelText = `${slotUpper} - ${tradePrefix} - ${outcomeStr}`;
 
     return (
       <div
@@ -578,11 +581,9 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
           }
         }}
         title={
-          chart.label
-            ? `${slotUpper} • ${pair} (${formatWholeDollarThumb(outcome)}) — ${chart.label}`
-            : `${slotUpper} • ${pair} (${formatWholeDollarThumb(outcome)})`
+          chart.label ? `${fullLabelText} — ${chart.label}` : fullLabelText
         }
-        className="week-thumb-card group relative w-full rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer p-0 outline-none"
+        className="week-thumb-card group relative w-full rounded-xl border border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer p-0 outline-none"
       >
         {/* 16:10 Image Box with object-fit: cover and hover "View" hint */}
         <div className="relative w-full aspect-[16/10] bg-[#FFFBF2] overflow-hidden flex items-center justify-center">
@@ -596,62 +597,53 @@ export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
           {/* Hover / Focus "View" hint pill (transform/opacity only, no blur) */}
           <span
             data-testid="week-thumb-view-hint"
-            className="week-thumb-view-pill pointer-events-none absolute top-2 right-2 px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
+            className="week-thumb-view-pill pointer-events-none absolute top-2 right-2 px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
           >
             <Eye className="w-3.5 h-3.5 text-[#8B5E3C]" />
             <span>View</span>
           </span>
         </div>
 
-        {/* Bottom Label Bar (text >= 16px, never overlaps image content) */}
-        <div className="w-full px-2.5 py-1.5 bg-[#FFFDF7] border-t-2 border-[#8B5E3C] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
+        {/* Bottom Label Bar (never truncated, wraps cleanly if needed, text >= 16px, real mistake tag names) */}
+        <div
+          data-testid="week-thumb-label-bar"
+          className="w-full px-2.5 py-1.5 bg-[#FFFDF7] border-t border-[#8B5E3C] flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+        >
+          <span className="text-[16px] font-extrabold text-[#5C3D2E] leading-snug break-words">
             <span
-              className={`px-2 py-0.5 rounded-md border border-[#8B5E3C] font-heading text-[14px] font-bold uppercase shrink-0 ${
-                chart.slot === 'entry'
-                  ? 'bg-[#DCEEF2] text-[#5C3D2E]'
-                  : 'bg-[#F2D29B] text-[#5C3D2E]'
-              }`}
+              className={
+                chart.slot === 'entry' ? 'text-[#5C3D2E]' : 'text-[#8B5E3C]'
+              }
             >
               {slotUpper}
             </span>
-
-            <span className="text-[16px] font-extrabold text-[#5C3D2E] truncate">
-              {tradeNumber ? `#${tradeNumber} ` : ''}
-              {pair}
+            {' - '}
+            <span>{tradePrefix}</span>
+            {' - '}
+            <span className={isWin ? 'text-[#2F6B3A]' : 'text-[#9B2C20]'}>
+              {outcomeStr}
             </span>
-
-            {/* Mistake tags shown only as small colored dots */}
-            {cleanTags.length > 0 && (
-              <span
-                title={cleanTags.join(', ')}
-                data-testid="week-thumb-mistake-dots"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FFFBF2] border border-[#8B5E3C]/65 shrink-0"
-              >
-                {cleanTags.slice(0, 3).map((tag) => (
-                  <span
-                    key={tag}
-                    className={`w-2.5 h-2.5 rounded-full border border-[#8B5E3C] ${
-                      isMinorMistake(tag) ? 'bg-[#F7E2A0]' : 'bg-[#F5B8B0]'
-                    }`}
-                  />
-                ))}
-                {cleanTags.length > 3 && (
-                  <span className="text-[12px] font-extrabold text-[#5C3D2E] leading-none">
-                    +{cleanTags.length - 3}
-                  </span>
-                )}
-              </span>
-            )}
-          </div>
-
-          <span
-            className={`text-[16px] font-extrabold shrink-0 ${
-              isWin ? 'text-[#2F6B3A]' : 'text-[#9B2C20]'
-            }`}
-          >
-            {formatWholeDollarThumb(outcome)}
           </span>
+
+          {cleanTags.length > 0 && (
+            <div
+              data-testid="week-thumb-mistake-tags"
+              className="flex flex-wrap items-center gap-1"
+            >
+              {cleanTags.map((tag) => (
+                <span
+                  key={tag}
+                  className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[13px] font-extrabold leading-tight ${
+                    isMinorMistake(tag)
+                      ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                      : 'bg-[#F8D0CC] text-[#9B2C20]'
+                  }`}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );

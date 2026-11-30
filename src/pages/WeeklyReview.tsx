@@ -42,10 +42,17 @@ import {
   Minus,
   Grid,
   LayoutList,
+  Sparkles,
+  HelpCircle,
+  MessageSquareText,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
-import { TradeEntry } from '../types/trade';
+import {
+  TradeEntry,
+  MistakeTag,
+  QUICK_REVIEW_REASON_CHIPS,
+} from '../types/trade';
 import {
   WeekAnalytics,
   WeekLessonNoteItem,
@@ -59,7 +66,7 @@ import {
   calculateDayTotals,
   calculateTradeR,
   isMinorMistake,
-  WEEKDAY_SHORT_NAMES,
+  isTradeOverLimit,
 } from '../utils/calculations';
 import {
   formatCurrency,
@@ -73,7 +80,10 @@ import {
 } from '../utils/formatters';
 import { prefetchWeekSignedUrls } from '../utils/chartStorage';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
-import { WeekChartThumbnail } from '../components/ChartThumbnail';
+import {
+  WeekChartThumbnail,
+  ChartImageSurface,
+} from '../components/ChartThumbnail';
 import { DayChartViewerItem } from '../components/ChartViewerModal';
 import { createEmptyDay } from '../hooks/useTrades';
 
@@ -107,6 +117,11 @@ function formatWholeDollarsSigned(val: number): string {
   if (rounded > 0) return `+$${rounded.toLocaleString('en-US')}`;
   if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('en-US')}`;
   return '$0';
+}
+
+function formatWholeDollarsAbs(val: number): string {
+  const rounded = Math.round(Math.abs(val));
+  return `$${rounded.toLocaleString('en-US')}`;
 }
 
 export interface WeeklyReviewProps {
@@ -181,6 +196,325 @@ const VsLastWeekPill: React.FC<VsLastWeekPillProps> = React.memo(
 VsLastWeekPill.displayName = 'VsLastWeekPill';
 
 // ============================================================================
+// SHARED COMPONENT: TradeWithChartsRow (Phase C §4 — Used in DAY REVIEW and Expanded MISTAKES rows)
+// - Two columns on desktop & tablet when trade has 1 chart:
+//   Left (~55%): trade #, pair, session, risk $ & %, result pill with R, mistake tags (full names),
+//   trade note, and saved review note with quick-pick reason chips.
+//   Right (~45%): 16:10 chart thumbnail, rounded corners, thin brown border (#8B5E3C).
+// - When a trade has 2 charts (Entry and Result): shows them side by side under the details (50% each).
+// - Compact height so at least 4 trades fit in DAY REVIEW at 1920x1080 and 80% zoom without scrolling.
+// ============================================================================
+interface TradeWithChartsRowProps {
+  dateIso: string;
+  weekdayShort?: string;
+  showDateBadge?: boolean;
+  trade: TradeEntry;
+  tradeIndex: number;
+  dayRecord?: DayRecord;
+  settings: AccountSettings;
+  effectiveTags: MistakeTag[];
+  onOpenWeekChartViewer: (
+    tradeId: string,
+    slot: 'entry' | 'result',
+    dateIso: string
+  ) => void;
+  onUpdateTradeForDate: (
+    dateIso: string,
+    tradeId: string,
+    patch: Partial<TradeEntry>
+  ) => void;
+  onOpenDay?: (dateIso: string) => void;
+  testIdPrefix: string;
+}
+
+const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
+  ({
+    dateIso,
+    weekdayShort,
+    showDateBadge = false,
+    trade,
+    tradeIndex,
+    dayRecord,
+    settings,
+    effectiveTags,
+    onOpenWeekChartViewer,
+    onUpdateTradeForDate,
+    onOpenDay,
+    testIdPrefix,
+  }) => {
+    const isWin = trade.outcome >= 0;
+    const rMult = calculateTradeR(trade);
+    const overLimit = isTradeOverLimit(tradeIndex, dayRecord, settings);
+
+    const orderedCharts = useMemo(
+      () =>
+        [...(trade.charts || [])].sort((a, b) =>
+          a.slot === 'entry' ? -1 : b.slot === 'entry' ? 1 : 0
+        ),
+      [trade.charts]
+    );
+
+    const hasSingleChart = orderedCharts.length === 1;
+    const hasTwoCharts = orderedCharts.length >= 2;
+
+    const [isEditingReview, setIsEditingReview] = useState(false);
+    const [reviewDraft, setReviewDraft] = useState(trade.reviewNote || '');
+    const debounceRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      setReviewDraft(trade.reviewNote || '');
+    }, [trade.reviewNote, trade.id]);
+
+    useEffect(() => {
+      return () => {
+        if (debounceRef.current !== null) {
+          window.clearTimeout(debounceRef.current);
+        }
+      };
+    }, []);
+
+    const persistReviewNote = useCallback(
+      (nextVal: string, immediate = false) => {
+        setReviewDraft(nextVal);
+        if (debounceRef.current !== null) {
+          window.clearTimeout(debounceRef.current);
+          debounceRef.current = null;
+        }
+        if (immediate) {
+          onUpdateTradeForDate(dateIso, trade.id, { reviewNote: nextVal });
+        } else {
+          debounceRef.current = window.setTimeout(() => {
+            onUpdateTradeForDate(dateIso, trade.id, { reviewNote: nextVal });
+          }, 500);
+        }
+      },
+      [dateIso, onUpdateTradeForDate, trade.id]
+    );
+
+    const handleQuickReasonToggle = (chip: string) => {
+      const current = reviewDraft.trim();
+      if (!current) {
+        persistReviewNote(chip, true);
+        return;
+      }
+      const parts = current
+        .split('•')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (parts.includes(chip)) {
+        const filtered = parts.filter((p) => p !== chip).join(' • ');
+        persistReviewNote(filtered, true);
+      } else {
+        persistReviewNote(`${current} • ${chip}`, true);
+      }
+    };
+
+    return (
+      <div
+        data-testid={`${testIdPrefix}-trade-card-${tradeIndex + 1}`}
+        className={`p-2.5 rounded-2xl bg-[#FFFBF2] border-2 ${
+          overLimit ? 'border-[#9B2C20]' : 'border-[#8B5E3C]'
+        } space-y-2`}
+      >
+        <div
+          className={`week-trade-with-chart-row ${
+            hasSingleChart ? 'has-single-chart' : ''
+          }`}
+        >
+          {/* LEFT COLUMN (~55% when 1 chart, full width when 0 or 2 charts) */}
+          <div className="space-y-1.5 min-w-0">
+            {/* Row 1: Trade #, Pair, Session, Risk $ & %, Result Pill with R */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {showDateBadge && (
+                  <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E]">
+                    {weekdayShort ? `${weekdayShort} ` : ''}
+                    {formatShortMonthDay(dateIso)}
+                  </span>
+                )}
+                <span
+                  className={`px-2 py-0.5 rounded-lg border font-heading text-[16px] font-bold ${
+                    overLimit
+                      ? 'bg-[#F5B8B0] border-[#9B2C20] text-[#9B2C20]'
+                      : 'bg-[#DCEEF2] border-[#8B5E3C] text-[#5C3D2E]'
+                  }`}
+                >
+                  #{tradeIndex + 1} {trade.asset}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E]">
+                  {trade.session}
+                </span>
+                <span className="text-[15.5px] font-bold text-[#5C3D2E]">
+                  Risk: <strong>{formatCurrency(trade.riskAmount)}</strong> (
+                  {trade.riskPercent}%)
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span
+                  data-testid={`${testIdPrefix}-result-pill-${tradeIndex + 1}`}
+                  className={`px-2.5 py-0.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold ${
+                    isWin
+                      ? 'bg-[#BFE3C0]/85 text-[#2F6B3A]'
+                      : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
+                  }`}
+                >
+                  {formatCurrency(trade.outcome, true)} (
+                  {formatRMultiple(rMult)})
+                </span>
+
+                {onOpenDay && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDay(dateIso)}
+                    className="px-2 py-0.5 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Open day</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Mistake Tags (full names, never cut with "...") + Trade Note */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {effectiveTags.length === 0 ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/65 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]">
+                  Clean trade
+                </span>
+              ) : (
+                effectiveTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14.5px] font-extrabold ${
+                      isMinorMistake(tag)
+                        ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                        : 'bg-[#F8D0CC] text-[#9B2C20]'
+                    }`}
+                  >
+                    {tag}
+                  </span>
+                ))
+              )}
+
+              {trade.notes && (
+                <span className="text-[16px] font-semibold text-[#5C3D2E] break-words">
+                  • &ldquo;{trade.notes}&rdquo;
+                </span>
+              )}
+            </div>
+
+            {/* Row 3: Saved Review Note + Quick-Pick Reason Chips */}
+            <div
+              data-testid={`${testIdPrefix}-review-note-block-${tradeIndex + 1}`}
+              className="pt-0.5 space-y-1"
+            >
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[13.5px] font-extrabold uppercase text-[#8B5E3C] mr-0.5">
+                  Review:
+                </span>
+                {QUICK_REVIEW_REASON_CHIPS.map((chip) => {
+                  const isActive = reviewDraft.includes(chip);
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      data-testid={`${testIdPrefix}-quick-reason-${tradeIndex + 1}-${chip}`}
+                      onClick={() => handleQuickReasonToggle(chip)}
+                      className={`px-2 py-0.5 rounded-full border text-[13px] font-extrabold cursor-pointer transition-colors ${
+                        isActive
+                          ? 'bg-[#E8E0A9] border-[#8B5E3C] text-[#5C3D2E]'
+                          : 'bg-[#FFFDF7] border-[#8B5E3C]/65 text-[#8B5E3C]'
+                      }`}
+                    >
+                      {isActive ? `✓ ${chip}` : `+ ${chip}`}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-toggle-review-input-${tradeIndex + 1}`}
+                  onClick={() => setIsEditingReview((prev) => !prev)}
+                  className="px-2 py-0.5 rounded-lg bg-[#DCEEF2]/80 border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] cursor-pointer"
+                >
+                  {isEditingReview
+                    ? 'Done'
+                    : reviewDraft.trim()
+                      ? 'Edit note'
+                      : 'Write note'}
+                </button>
+              </div>
+
+              {reviewDraft.trim() && !isEditingReview && (
+                <div
+                  data-testid={`${testIdPrefix}-saved-review-text-${tradeIndex + 1}`}
+                  className="px-2.5 py-1 rounded-xl bg-[#E8E0A9]/55 border border-[#8B5E3C] text-[15.5px] font-bold text-[#5C3D2E] break-words"
+                >
+                  {reviewDraft}
+                </div>
+              )}
+
+              {isEditingReview && (
+                <input
+                  type="text"
+                  data-testid={`${testIdPrefix}-review-note-input-${tradeIndex + 1}`}
+                  value={reviewDraft}
+                  onChange={(e) => persistReviewNote(e.target.value, false)}
+                  placeholder="Write review note for this trade..."
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] outline-none"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN (~45% of card width when trade has 1 chart) */}
+          {hasSingleChart && (
+            <div className="w-full">
+              <WeekChartThumbnail
+                chart={orderedCharts[0]}
+                pair={trade.asset}
+                tradeNumber={tradeIndex + 1}
+                outcome={trade.outcome}
+                mistakeTags={effectiveTags}
+                testId={`${testIdPrefix}-thumb-${trade.id}-${orderedCharts[0].slot}`}
+                onClick={() =>
+                  onOpenWeekChartViewer(
+                    trade.id,
+                    orderedCharts[0].slot,
+                    dateIso
+                  )
+                }
+              />
+            </div>
+          )}
+        </div>
+
+        {/* When a trade has 2 charts (Entry and Result): show them side by side under the details, each 50% wide */}
+        {hasTwoCharts && (
+          <div className="week-trade-two-charts-grid pt-1">
+            {orderedCharts.map((chart) => (
+              <WeekChartThumbnail
+                key={`${trade.id}-${chart.slot}`}
+                chart={chart}
+                pair={trade.asset}
+                tradeNumber={tradeIndex + 1}
+                outcome={trade.outcome}
+                mistakeTags={effectiveTags}
+                testId={`${testIdPrefix}-thumb-${trade.id}-${chart.slot}`}
+                onClick={() =>
+                  onOpenWeekChartViewer(trade.id, chart.slot, dateIso)
+                }
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+);
+TradeWithChartsRow.displayName = 'TradeWithChartsRow';
+
+// ============================================================================
 // SUB-TAB 1: SUMMARY (5 Big Summary Cards + 7-Day Strip + Week Equity Curve)
 // ============================================================================
 interface SummarySubTabProps {
@@ -231,26 +565,55 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
     const brokenDaysTrend: 'better' | 'worse' | 'equal' =
       brokenDaysDiff < 0 ? 'better' : brokenDaysDiff > 0 ? 'worse' : 'equal';
 
+    // Phase C §6: In the SUMMARY 7-day strip, do not show Sat or Sun when they have no trades.
+    // Show them only if they have trades. The remaining days share the width and height equally.
+    const visibleSummaryDaysStrip = useMemo(
+      () =>
+        analytics.daysStrip.filter(
+          (d) => d.weekdayIdx < 5 || d.hasTrades
+        ),
+      [analytics.daysStrip]
+    );
+
     const equityChartPoints = useMemo(() => {
       if (equityMode === 'trade') {
         if (analytics.equityCurveByTrade.length === 0) return [];
         return [
-          { label: 'Start', cumulativePnl: 0 },
+          {
+            label: 'Start',
+            cumulativePnl: 0,
+            weekdayShort: '',
+            isFirstTradeOfDay: false,
+          },
           ...analytics.equityCurveByTrade.map((pt) => ({
             label: pt.label,
             cumulativePnl: Math.round(pt.cumulativePnl),
+            weekdayShort: pt.weekdayShort,
+            isFirstTradeOfDay: pt.isFirstTradeOfDay,
           })),
         ];
       }
       if (analytics.equityCurveByDay.length === 0) return [];
       return [
-        { label: 'Start', cumulativePnl: 0 },
+        {
+          label: 'Start',
+          cumulativePnl: 0,
+          weekdayShort: '',
+          isFirstTradeOfDay: false,
+        },
         ...analytics.equityCurveByDay.map((pt) => ({
           label: pt.day,
           cumulativePnl: Math.round(pt.cumulativePnl),
+          weekdayShort: pt.day,
+          isFirstTradeOfDay: false,
         })),
       ];
     }, [equityMode, analytics.equityCurveByTrade, analytics.equityCurveByDay]);
+
+    const dayDividerPoints = useMemo(() => {
+      if (equityMode !== 'trade') return [];
+      return analytics.equityCurveByTrade.filter((pt) => pt.isFirstTradeOfDay);
+    }, [equityMode, analytics.equityCurveByTrade]);
 
     return (
       <div
@@ -447,9 +810,9 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           </div>
         </div>
 
-        {/* 2. BOTTOM SPLIT: 7-Day Strip (Left) + Week Equity Curve Chart (Right) — fills remaining screen height */}
+        {/* 2. BOTTOM SPLIT: Day Strip (Left) + Week Equity Curve Chart (Right) — fills remaining screen height */}
         <div className="week-summary-bottom-split flex-1 min-h-0">
-          {/* LEFT: 7-Day Strip (Mon-Sun) — Click a day to jump to DAY REVIEW for that day */}
+          {/* LEFT: Day Strip — Click a day to jump to DAY REVIEW for that day */}
           <section
             aria-label="Week days strip"
             data-testid="week-days-strip-card"
@@ -457,18 +820,23 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           >
             <div className="px-3.5 py-2 rounded-xl bg-[#DCEEF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
-                7-DAY STRIP (MON – SUN)
+                WEEK DAY STRIP
               </h2>
               <span className="text-[15px] font-extrabold text-[#5C3D2E]">
                 Click any day to open DAY REVIEW
               </span>
             </div>
 
-            <div className="mt-2.5 flex-1 min-h-0 panel-scroll flex flex-col justify-between gap-1.5">
-              {analytics.daysStrip.map((dayItem) => {
+            <div className="mt-2.5 flex-1 min-h-0 panel-scroll flex flex-col justify-between gap-2">
+              {visibleSummaryDaysStrip.map((dayItem) => {
                 const isGreen = dayItem.status === 'green';
                 const isYellow = dayItem.status === 'yellow';
                 const isRed = dayItem.status === 'red';
+                const visibleMistakes = dayItem.topMistakes.slice(0, 3);
+                const extraMistakesCount = Math.max(
+                  0,
+                  dayItem.topMistakes.length - 3
+                );
 
                 return (
                   <button
@@ -477,9 +845,10 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                     data-testid={`week-strip-day-${dayItem.dateIso}`}
                     data-status={dayItem.status}
                     onClick={() => onJumpToDayReview(dayItem.dateIso)}
-                    className="touch-btn w-full flex-1 min-h-[52px] px-3 py-1.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-transform"
+                    className="touch-btn w-full flex-1 min-h-[54px] px-3 py-1.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-transform"
                   >
-                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    {/* Left: Status Badge + Day & Date + Best/Worst + Charts Count */}
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <div
                         className={`w-8 h-8 rounded-full border-2 border-[#8B5E3C] flex items-center justify-center shrink-0 ${
                           isGreen
@@ -539,10 +908,46 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                       )}
                     </div>
 
+                    {/* Middle: Day's Mistake Tags (up to 3 chips plus "+N" — Phase D §10) */}
+                    {dayItem.hasTrades && (
+                      <div
+                        data-testid={`week-strip-mistakes-${dayItem.dateIso}`}
+                        className="flex flex-wrap items-center gap-1"
+                      >
+                        {visibleMistakes.length === 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-[#BFE3C0]/60 border border-[#8B5E3C] text-[13px] font-extrabold text-[#2F6B3A]">
+                            Clean
+                          </span>
+                        ) : (
+                          <>
+                            {visibleMistakes.map((m) => (
+                              <span
+                                key={m.tag}
+                                className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[13px] font-extrabold ${
+                                  m.isMinor
+                                    ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                                    : 'bg-[#F8D0CC] text-[#9B2C20]'
+                                }`}
+                              >
+                                {m.tag}
+                                {m.count > 1 ? ` (${m.count})` : ''}
+                              </span>
+                            ))}
+                            {extraMistakesCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E]">
+                                +{extraMistakesCount}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Right: Trades, Score, and P&L */}
                     <div className="flex items-center gap-3 shrink-0">
                       {dayItem.hasTrades ? (
                         <>
-                          <span className="text-[16px] font-bold text-[#5C3D2E]">
+                          <span className="text-[15.5px] font-bold text-[#5C3D2E]">
                             {dayItem.tradesCount}{' '}
                             {dayItem.tradesCount === 1 ? 'trade' : 'trades'} •{' '}
                             <strong className="text-[#8B5E3C]">
@@ -571,7 +976,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
             </div>
           </section>
 
-          {/* RIGHT: One Compact Chart — Week Equity Curve */}
+          {/* RIGHT: One Compact Chart — Week Equity Curve (straight line segments + day dividers in "By trade" mode) */}
           <section
             aria-label="Equity curve this week"
             data-testid="week-equity-curve-card"
@@ -620,7 +1025,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart
                       data={equityChartPoints}
-                      margin={{ top: 18, right: 24, left: 12, bottom: 12 }}
+                      margin={{ top: 24, right: 24, left: 12, bottom: 12 }}
                     >
                       <CartesianGrid
                         strokeDasharray="4 4"
@@ -653,6 +1058,23 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                         strokeDasharray="4 4"
                         strokeWidth={2}
                       />
+                      {/* Faint vertical day dividers with small Mon-Fri labels in "By trade" mode (Phase D §10) */}
+                      {dayDividerPoints.map((pt) => (
+                        <ReferenceLine
+                          key={`day-div-${pt.date}-${pt.label}`}
+                          x={pt.label}
+                          stroke="rgba(139, 94, 60, 0.38)"
+                          strokeDasharray="3 3"
+                          strokeWidth={1.5}
+                          label={{
+                            value: pt.weekdayShort,
+                            position: 'top',
+                            fill: '#8B5E3C',
+                            fontSize: 13,
+                            fontWeight: 800,
+                          }}
+                        />
+                      ))}
                       <Tooltip
                         contentStyle={{
                           backgroundColor: '#FFFDF7',
@@ -669,7 +1091,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                         ]}
                       />
                       <Line
-                        type="monotone"
+                        type="linear"
                         dataKey="cumulativePnl"
                         stroke="#2F6B3A"
                         strokeWidth={3.5}
@@ -704,15 +1126,22 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
 SummarySubTab.displayName = 'SummarySubTab';
 
 // ============================================================================
-// SUB-TAB 2: DAY REVIEW (Mon-Sun Strip + Left Trades & Large Thumbnails + Right Day Score/Lesson/Emotion/Audit + "Charts only" Toggle)
+// SUB-TAB 2: DAY REVIEW (Day Strip without empty Sat/Sun + Shared Trade-with-Charts Row + Right "WHY THIS SCORE?" & "REVIEW NOTES" + Contact Sheet)
 // ============================================================================
 interface DayReviewSubTabProps {
   analytics: WeekAnalytics;
   daysMap: Record<string, DayRecord>;
   settings: AccountSettings;
   selectedDayIso: string;
+  chartsOnlyMode: boolean;
+  onToggleChartsOnlyMode: () => void;
   onSelectDayIso: (dateIso: string) => void;
   onOpenOnToday: (dateIso: string) => void;
+  onUpdateTradeForDate: (
+    dateIso: string,
+    tradeId: string,
+    patch: Partial<TradeEntry>
+  ) => void;
   onOpenWeekChartViewer: (
     tradeId: string,
     slot: 'entry' | 'result',
@@ -726,12 +1155,13 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
     daysMap,
     settings,
     selectedDayIso,
+    chartsOnlyMode,
+    onToggleChartsOnlyMode,
     onSelectDayIso,
     onOpenOnToday,
+    onUpdateTradeForDate,
     onOpenWeekChartViewer,
   }) => {
-    const [chartsOnlyMode, setChartsOnlyMode] = useState<boolean>(false);
-
     const dayRecord =
       daysMap[selectedDayIso] || createEmptyDay(selectedDayIso);
     const dayEval = useMemo(
@@ -747,10 +1177,23 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
       [dayRecord, settings]
     );
 
+    // Phase C §6: Do not show Sat or Sun when they have no trades. Show them only if they have trades.
+    const visibleDayReviewStrip = useMemo(
+      () =>
+        analytics.daysStrip.filter(
+          (d) => d.weekdayIdx < 5 || d.hasTrades
+        ),
+      [analytics.daysStrip]
+    );
+
     const trades = dayRecord.trades || [];
     const dayChartsCount = trades.reduce(
       (sum, t) => sum + (t.charts?.length || 0),
       0
+    );
+    const anyTradeHasBothCharts = useMemo(
+      () => trades.some((t) => (t.charts?.length || 0) >= 2),
+      [trades]
     );
 
     const emotionsList = useMemo(() => {
@@ -764,20 +1207,42 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
 
     const lessonText = (dayRecord.audit?.keyLesson || '').trim();
 
+    // Active deductions for "WHY THIS SCORE?" (Phase D §9)
+    const activeDeductionItems = useMemo(
+      () => dayEval.breakdown.items.filter((it) => it.points < 0),
+      [dayEval.breakdown.items]
+    );
+
+    // Saved review notes and quick-pick reasons of that day's trades for "REVIEW NOTES" card (Phase D §9)
+    const dayReviewNotesList = useMemo(
+      () =>
+        trades
+          .map((t, idx) => ({
+            trade: t,
+            tradeNumber: idx + 1,
+            reviewNote: (t.reviewNote || '').trim(),
+          }))
+          .filter((item) => item.reviewNote.length > 0),
+      [trades]
+    );
+
     return (
       <div
         data-testid="week-subtab-panel-day-review"
         className="week-subtab-body flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden"
       >
-        {/* Top Mon-Sun Day Strip + "Charts only" Toggle */}
-        <div className="paper-sheet p-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shrink-0">
+        {/* Top Day Strip (Mon-Fri, plus Sat/Sun only if they have trades) + Desktop "Charts only" & "Open on TODAY" buttons */}
+        <div className="paper-sheet p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shrink-0">
           <div
             role="tablist"
             aria-label="Choose day to review"
             data-testid="day-review-strip"
-            className="grid grid-cols-7 gap-1.5 w-full xl:flex-1"
+            style={{
+              gridTemplateColumns: `repeat(${visibleDayReviewStrip.length}, minmax(0, 1fr))`,
+            }}
+            className="grid gap-1.5 w-full xl:flex-1"
           >
-            {analytics.daysStrip.map((d) => {
+            {visibleDayReviewStrip.map((d) => {
               const isSelected = d.dateIso === selectedDayIso;
               const isGreen = d.status === 'green';
               const isYellow = d.status === 'yellow';
@@ -791,14 +1256,14 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                   data-testid={`day-review-tile-${d.dateIso}`}
                   aria-selected={isSelected}
                   onClick={() => onSelectDayIso(d.dateIso)}
-                  className={`touch-btn px-1.5 sm:px-2 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between gap-0.5 overflow-hidden cursor-pointer transition-colors ${
+                  className={`touch-btn week-touch-target px-2 py-1.5 rounded-xl border-2 flex flex-col items-center justify-between gap-0.5 overflow-hidden cursor-pointer transition-colors ${
                     isSelected
                       ? 'bg-[#F2D29B] border-[#8B5E3C] ring-2 ring-[#8B5E3C]'
                       : 'bg-[#FFFBF2] border-[#8B5E3C]/65'
                   }`}
                 >
                   <div className="flex items-center gap-1 max-w-full">
-                    <span className="font-heading text-[14px] sm:text-[15px] font-bold text-[#5C3D2E] whitespace-nowrap">
+                    <span className="font-heading text-[14.5px] sm:text-[15.5px] font-bold text-[#5C3D2E] whitespace-nowrap">
                       {d.weekdayShort} {d.dayNum}
                     </span>
                     <span
@@ -816,15 +1281,15 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-center gap-1 text-[12.5px] sm:text-[13px] font-extrabold max-w-full">
+                  <div className="flex flex-wrap items-center justify-center gap-1 text-[13px] font-extrabold max-w-full">
                     <span
-                      className={`truncate ${
+                      className={
                         !d.hasTrades
                           ? 'text-[#8B5E3C]'
                           : d.pnl >= 0
                             ? 'text-[#2F6B3A]'
                             : 'text-[#9B2C20]'
-                      }`}
+                      }
                     >
                       {d.hasTrades ? formatWholeDollarsSigned(d.pnl) : '—'}
                     </span>
@@ -840,13 +1305,13 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
             })}
           </div>
 
-          {/* Right Controls: "Charts only" Toggle + Open on TODAY */}
-          <div className="flex items-center justify-end gap-2 shrink-0">
+          {/* Right Controls on Desktop (>= 1281px; on Tablet 744-1280px they sit as 48px icon buttons in the sub-tab bar) */}
+          <div className="hidden xl:flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               data-testid="day-review-charts-only-toggle"
               aria-pressed={chartsOnlyMode}
-              onClick={() => setChartsOnlyMode((prev) => !prev)}
+              onClick={onToggleChartsOnlyMode}
               className={`touch-btn px-3.5 py-2 rounded-xl border-2 border-[#8B5E3C] font-heading text-[16px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 chartsOnlyMode
                   ? 'bg-[#8B5E3C] text-[#FFFDF7]'
@@ -878,7 +1343,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
           </div>
         </div>
 
-        {/* CONTACT SHEET MODE ("Charts only" toggle active) */}
+        {/* CONTACT SHEET MODE ("Charts only" toggle active — Phase C §5) */}
         {chartsOnlyMode ? (
           <section
             aria-label="Day charts contact sheet"
@@ -890,9 +1355,13 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                 {formatReadableDate(selectedDayIso)} — CONTACT SHEET (
                 {dayChartsCount} {dayChartsCount === 1 ? 'CHART' : 'CHARTS'})
               </h2>
-              <span className="text-[16px] font-extrabold text-[#5C3D2E]">
-                Entry &amp; Result charts side by side • Click any chart to open
-                viewer
+              <span
+                data-testid="contact-sheet-header-hint"
+                className="text-[16px] font-extrabold text-[#5C3D2E]"
+              >
+                {anyTradeHasBothCharts
+                  ? 'Entry & Result side by side • Click any chart to open the viewer'
+                  : 'Click any chart to open the viewer'}
               </span>
             </div>
 
@@ -917,39 +1386,128 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                     dayRecord,
                     settings
                   );
+                  const isWin = trade.outcome >= 0;
+                  const rMult = calculateTradeR(trade);
                   const orderedCharts = [...(trade.charts || [])].sort((a, b) =>
                     a.slot === 'entry' ? -1 : b.slot === 'entry' ? 1 : 0
                   );
-                  return orderedCharts.map((chart) => (
-                    <WeekChartThumbnail
-                      key={`${trade.id}-${chart.slot}`}
-                      chart={chart}
-                      pair={trade.asset}
-                      tradeNumber={idx + 1}
-                      outcome={trade.outcome}
-                      mistakeTags={effectiveTags}
-                      testId={`contact-sheet-thumb-${trade.id}-${chart.slot}`}
-                      onClick={() =>
-                        onOpenWeekChartViewer(
-                          trade.id,
-                          chart.slot,
-                          selectedDayIso
-                        )
-                      }
-                    />
-                  ));
+                  const noteStr = (trade.notes || '').trim().slice(0, 140);
+
+                  return orderedCharts.map((chart) => {
+                    const slotUpper =
+                      chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
+
+                    return (
+                      <div
+                        key={`${trade.id}-${chart.slot}`}
+                        role="button"
+                        tabIndex={0}
+                        data-testid={`contact-sheet-thumb-${trade.id}-${chart.slot}`}
+                        onClick={() =>
+                          onOpenWeekChartViewer(
+                            trade.id,
+                            chart.slot,
+                            selectedDayIso
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onOpenWeekChartViewer(
+                              trade.id,
+                              chart.slot,
+                              selectedDayIso
+                            );
+                          }
+                        }}
+                        className="week-thumb-card group rounded-2xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer outline-none"
+                      >
+                        {/* Large 16:10 Image Box */}
+                        <div className="relative w-full aspect-[16/10] bg-[#FFFBF2] overflow-hidden flex items-center justify-center">
+                          <ChartImageSurface
+                            chart={chart}
+                            variant="thumb"
+                            alt={`${slotUpper} chart - Trade #${idx + 1} ${trade.asset}`}
+                            imgClassName="w-full h-full object-cover bg-[#FFFBF2]"
+                          />
+                        </div>
+
+                        {/* Full 4-Line Description Under Chart (NO "..." anywhere, wraps cleanly) */}
+                        <div className="p-3 bg-[#FFFDF7] border-t-2 border-[#8B5E3C] space-y-1.5">
+                          {/* Line 1: "RESULT chart - Trade #1 XAUUSD - London" */}
+                          <div
+                            data-testid={`contact-card-line1-${trade.id}-${chart.slot}`}
+                            className="font-heading text-[17px] font-bold text-[#5C3D2E] leading-snug break-words"
+                          >
+                            {slotUpper} chart - Trade #{idx + 1} {trade.asset} -{' '}
+                            {trade.session}
+                          </div>
+
+                          {/* Line 2: result pill (-$205 and -1.00R, green for wins, red for losses) */}
+                          <div>
+                            <span
+                              data-testid={`contact-card-line2-${trade.id}-${chart.slot}`}
+                              className={`inline-block px-2.5 py-0.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold ${
+                                isWin
+                                  ? 'bg-[#BFE3C0]/85 text-[#2F6B3A]'
+                                  : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
+                              }`}
+                            >
+                              {formatWholeDollarsSigned(trade.outcome)} (
+                              {formatRMultiple(rMult)})
+                            </span>
+                          </div>
+
+                          {/* Line 3: full mistake tag chips, or green "Clean trade" chip if none */}
+                          <div
+                            data-testid={`contact-card-line3-${trade.id}-${chart.slot}`}
+                            className="flex flex-wrap items-center gap-1.5"
+                          >
+                            {effectiveTags.length === 0 ? (
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/70 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]">
+                                Clean trade
+                              </span>
+                            ) : (
+                              effectiveTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14.5px] font-extrabold ${
+                                    isMinorMistake(tag)
+                                      ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                                      : 'bg-[#F8D0CC] text-[#9B2C20]'
+                                  }`}
+                                >
+                                  {tag}
+                                </span>
+                              ))
+                            )}
+                          </div>
+
+                          {/* Line 4: trade note (if any), wrapped fully (up to 140 characters) */}
+                          {noteStr && (
+                            <p
+                              data-testid={`contact-card-line4-${trade.id}-${chart.slot}`}
+                              className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words"
+                            >
+                              &ldquo;{noteStr}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  });
                 })}
               </div>
             )}
           </section>
         ) : (
-          /* DEFAULT 2-PANEL SPLIT: Left = Day's Trades & Thumbnails, Right = Day's Score, Status, Lesson, Emotion & Review Answers */
+          /* DEFAULT 2-PANEL SPLIT: Left = Day's Trades & Thumbnails, Right = Day's Score, WHY THIS SCORE?, EOD Answers, Emotion, Lesson & REVIEW NOTES */
           <div className="week-2panel-split flex-1 min-h-0">
-            {/* LEFT PANEL: That day's trades as compact rows + their large 16:10 thumbnails under each trade */}
+            {/* LEFT PANEL: That day's trades using shared TradeWithChartsRow */}
             <section
               aria-label="Day trades and charts"
               data-testid="day-review-trades-panel"
-              className="paper-sheet p-3.5 flex flex-col min-h-0 h-full panel-scroll space-y-3"
+              className="paper-sheet p-3 flex flex-col min-h-0 h-full panel-scroll space-y-2.5"
             >
               <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
@@ -957,6 +1515,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                   {trades.length})
                 </h2>
                 <span
+                  data-testid="day-review-header-totals"
                   className={`text-[17px] font-extrabold ${
                     dayTotals.totalPnl >= 0
                       ? 'text-[#2F6B3A]'
@@ -976,7 +1535,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                   No trades this day
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   {trades.map((trade, idx) => {
                     const effectiveTags = getEffectiveTradeMistakes(
                       trade,
@@ -984,109 +1543,30 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                       dayRecord,
                       settings
                     );
-                    const isWin = trade.outcome >= 0;
-                    const rMult = calculateTradeR(trade);
-                    const orderedCharts = [...(trade.charts || [])].sort(
-                      (a, b) =>
-                        a.slot === 'entry' ? -1 : b.slot === 'entry' ? 1 : 0
-                    );
-
                     return (
-                      <div
+                      <TradeWithChartsRow
                         key={trade.id}
-                        data-testid={`day-review-trade-card-${idx + 1}`}
-                        className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2.5"
-                      >
-                        {/* Compact Trade Header Row: Pair, Session, Risk, Result with R, Mistake Tags */}
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-2.5 py-0.5 rounded-lg bg-[#DCEEF2] border border-[#8B5E3C] font-heading text-[17px] font-bold text-[#5C3D2E]">
-                              #{idx + 1} {trade.asset}
-                            </span>
-                            <span className="px-2.5 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E]">
-                              {trade.session}
-                            </span>
-                            <span className="text-[16px] font-bold text-[#8B5E3C]">
-                              Risk: {formatCurrency(trade.riskAmount)} (
-                              {trade.riskPercent}%)
-                            </span>
-                          </div>
-
-                          <span
-                            className={`px-3 py-1 rounded-xl border-2 border-[#8B5E3C] text-[17px] font-extrabold ${
-                              isWin
-                                ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
-                                : 'bg-[#F5B8B0]/80 text-[#9B2C20]'
-                            }`}
-                          >
-                            {formatCurrency(trade.outcome, true)} (
-                            {formatRMultiple(rMult)})
-                          </span>
-                        </div>
-
-                        {/* Mistake tags & trade note */}
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {effectiveTags.length === 0 ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/60 border border-[#8B5E3C] text-[15px] font-extrabold text-[#2F6B3A]">
-                              Clean trade
-                            </span>
-                          ) : (
-                            effectiveTags.map((tag) => (
-                              <span
-                                key={tag}
-                                className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[15px] font-extrabold ${
-                                  isMinorMistake(tag)
-                                    ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                                    : 'bg-[#F8D0CC] text-[#9B2C20]'
-                                }`}
-                              >
-                                {tag}
-                              </span>
-                            ))
-                          )}
-
-                          {trade.notes && (
-                            <span className="text-[16px] font-semibold text-[#5C3D2E] ml-1">
-                              • &ldquo;{trade.notes}&rdquo;
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Placed UNDER their own trade row: Large 16:10 Chart Thumbnails */}
-                        {orderedCharts.length > 0 && (
-                          <div className="week-large-thumbs-grid pt-1">
-                            {orderedCharts.map((chart) => (
-                              <WeekChartThumbnail
-                                key={`${trade.id}-${chart.slot}`}
-                                chart={chart}
-                                pair={trade.asset}
-                                tradeNumber={idx + 1}
-                                outcome={trade.outcome}
-                                mistakeTags={effectiveTags}
-                                testId={`day-review-thumb-${trade.id}-${chart.slot}`}
-                                onClick={() =>
-                                  onOpenWeekChartViewer(
-                                    trade.id,
-                                    chart.slot,
-                                    selectedDayIso
-                                  )
-                                }
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                        dateIso={selectedDayIso}
+                        trade={trade}
+                        tradeIndex={idx}
+                        dayRecord={dayRecord}
+                        settings={settings}
+                        effectiveTags={effectiveTags}
+                        onOpenWeekChartViewer={onOpenWeekChartViewer}
+                        onUpdateTradeForDate={onUpdateTradeForDate}
+                        testIdPrefix="day-review"
+                      />
                     );
                   })}
                 </div>
               )}
             </section>
 
-            {/* RIGHT PANEL: That day's Score, Status, Lesson for tomorrow, Emotion, and End-of-Day Review answers */}
+            {/* RIGHT PANEL: Score, WHY THIS SCORE?, End-of-Day Review answers, Emotion, Lesson for tomorrow (shrink-0), and REVIEW NOTES */}
             <aside
               aria-label="Day discipline and review summary"
               data-testid="day-review-audit-panel"
-              className="paper-sheet p-3.5 flex flex-col min-h-0 h-full panel-scroll space-y-3"
+              className="paper-sheet p-3 flex flex-col min-h-0 h-full panel-scroll space-y-2.5"
             >
               <div className="px-3.5 py-2 rounded-xl bg-[#E8E0A9] border-2 border-[#8B5E3C] shrink-0">
                 <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
@@ -1097,7 +1577,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
               {/* 1. Score & Status Card */}
               <div
                 data-testid="day-review-score-card"
-                className={`p-3.5 rounded-2xl border-2 border-[#8B5E3C] flex items-center justify-between gap-3 ${
+                className={`p-3 rounded-2xl border-2 border-[#8B5E3C] flex items-center justify-between gap-3 shrink-0 ${
                   dayEval.status === 'green'
                     ? 'bg-[#BFE3C0]/75 text-[#2F6B3A]'
                     : dayEval.status === 'yellow'
@@ -1108,7 +1588,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                 }`}
               >
                 <div>
-                  <div className="font-heading text-[16px] font-bold uppercase">
+                  <div className="font-heading text-[15.5px] font-bold uppercase">
                     Discipline Status
                   </div>
                   <div className="text-[20px] font-extrabold">
@@ -1130,12 +1610,68 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                 </div>
               </div>
 
-              {/* 2. End-of-Day Review Answers */}
+              {/* 2. WHY THIS SCORE? (Phase D §9 — Uses shared evaluateDayDiscipline breakdown) */}
+              <div
+                data-testid="day-review-why-score"
+                className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-1.5 shrink-0"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-heading text-[16.5px] font-bold uppercase text-[#8B5E3C] m-0 inline-flex items-center gap-1.5">
+                    <HelpCircle className="w-4 h-4 text-[#8B5E3C]" />
+                    <span>WHY THIS SCORE?</span>
+                  </h3>
+                  <span className="text-[14.5px] font-extrabold text-[#5C3D2E]">
+                    Start: {dayEval.breakdown.base} pts
+                  </span>
+                </div>
+
+                {dayEval.isEmpty ? (
+                  <p className="text-[16px] font-bold text-[#8B5E3C] m-0">
+                    No trades or checklist activity logged for this day.
+                  </p>
+                ) : activeDeductionItems.length === 0 ? (
+                  <p className="text-[16px] font-extrabold text-[#2F6B3A] m-0">
+                    No deductions — all rules and pre-trade checks were
+                    followed!
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5 m-0 p-0 list-none">
+                    {activeDeductionItems.map((item) => (
+                      <li
+                        key={item.key}
+                        data-testid={`day-review-why-item-${item.key}`}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C]/75 flex items-center justify-between gap-2 text-[15.5px] font-bold text-[#5C3D2E]"
+                      >
+                        <span>{item.label}</span>
+                        <span className="px-2 py-0.5 rounded-lg bg-[#F5B8B0] border border-[#9B2C20] text-[14.5px] font-extrabold text-[#9B2C20] shrink-0">
+                          {item.points} pts
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {dayEval.status === 'red' && (
+                  <div
+                    data-testid="day-review-rule-broken-reason"
+                    className="px-2.5 py-1.5 rounded-xl bg-[#F8D0CC] border border-[#9B2C20] text-[15px] font-extrabold text-[#9B2C20]"
+                  >
+                    Rule broken reason:{' '}
+                    {dayEval.overTradesCount > 0 && dayEval.ruleBreaksCount > 0
+                      ? `${dayEval.overTradesCount} extra over-limit ${dayEval.overTradesCount === 1 ? 'trade' : 'trades'} and ${dayEval.ruleBreaksCount} major rule ${dayEval.ruleBreaksCount === 1 ? 'violation' : 'violations'}`
+                      : dayEval.overTradesCount > 0
+                        ? `${dayEval.overTradesCount} extra ${dayEval.overTradesCount === 1 ? 'trade' : 'trades'} above the ${dayEval.maxTradesLimit}-trade limit`
+                        : `${dayEval.ruleBreaksCount} major rule ${dayEval.ruleBreaksCount === 1 ? 'violation' : 'violations'}`}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. End-of-Day Review Answers */}
               <div
                 data-testid="day-review-eod-answers"
-                className="p-3.5 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2"
+                className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-1.5 shrink-0"
               >
-                <h3 className="font-heading text-[17px] font-bold uppercase text-[#8B5E3C] m-0">
+                <h3 className="font-heading text-[16.5px] font-bold uppercase text-[#8B5E3C] m-0">
                   END-OF-DAY REVIEW ANSWERS
                 </h3>
 
@@ -1155,11 +1691,11 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                 ].map((q) => (
                   <div
                     key={q.label}
-                    className="px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C]/75 flex items-center justify-between gap-2 text-[16px] font-bold text-[#5C3D2E]"
+                    className="px-2.5 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C]/75 flex items-center justify-between gap-2 text-[15.5px] font-bold text-[#5C3D2E]"
                   >
                     <span>{q.label}</span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold ${
+                      className={`px-2 py-0.5 rounded-lg border border-[#8B5E3C] text-[14.5px] font-extrabold ${
                         dayEval.isEmpty
                           ? 'bg-[#FFFBF2] text-[#8B5E3C]'
                           : q.ok
@@ -1173,12 +1709,12 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                 ))}
               </div>
 
-              {/* 3. Emotion / Feelings */}
+              {/* 4. Emotion / Feelings */}
               <div
                 data-testid="day-review-emotions"
-                className="p-3.5 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2"
+                className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-1.5 shrink-0"
               >
-                <h3 className="font-heading text-[17px] font-bold uppercase text-[#8B5E3C] m-0">
+                <h3 className="font-heading text-[16.5px] font-bold uppercase text-[#8B5E3C] m-0">
                   EMOTIONS &amp; FEELINGS
                 </h3>
                 {emotionsList.length === 0 ? (
@@ -1186,11 +1722,11 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                     No feelings logged for this day.
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {emotionsList.map((em) => (
                       <span
                         key={em}
-                        className="px-3 py-1 rounded-full bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E]"
+                        className="px-3 py-0.5 rounded-full bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[15.5px] font-extrabold text-[#5C3D2E]"
                       >
                         {em}
                       </span>
@@ -1199,22 +1735,54 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                 )}
               </div>
 
-              {/* 4. Lesson for Tomorrow */}
+              {/* 5. Lesson for Tomorrow (fits its content — shrink-0, no flex-1 — Phase D §9) */}
               <div
                 data-testid="day-review-lesson"
-                className="p-3.5 rounded-2xl bg-[#E8E0A9]/55 border-2 border-[#8B5E3C] space-y-1.5 flex-1"
+                className="p-3 rounded-2xl bg-[#E8E0A9]/55 border-2 border-[#8B5E3C] space-y-1 shrink-0"
               >
-                <h3 className="font-heading text-[17px] font-bold uppercase text-[#8B5E3C] m-0">
+                <h3 className="font-heading text-[16.5px] font-bold uppercase text-[#8B5E3C] m-0">
                   LESSON FOR TOMORROW
                 </h3>
                 {lessonText ? (
-                  <p className="text-[16px] font-bold text-[#5C3D2E] m-0 leading-relaxed whitespace-pre-line">
+                  <p className="text-[16px] font-bold text-[#5C3D2E] m-0 leading-snug whitespace-pre-line">
                     {lessonText}
                   </p>
                 ) : (
                   <p className="text-[16px] font-bold text-[#8B5E3C] m-0">
                     No lesson written for this day.
                   </p>
+                )}
+              </div>
+
+              {/* 6. REVIEW NOTES (Phase D §9 — Saved review notes and quick-pick reasons of that day's trades) */}
+              <div
+                data-testid="day-review-notes-card"
+                className="p-3 rounded-2xl bg-[#DCEEF2]/65 border-2 border-[#8B5E3C] space-y-1.5 shrink-0"
+              >
+                <h3 className="font-heading text-[16.5px] font-bold uppercase text-[#8B5E3C] m-0 inline-flex items-center gap-1.5">
+                  <MessageSquareText className="w-4 h-4 text-[#8B5E3C]" />
+                  <span>REVIEW NOTES ({dayReviewNotesList.length})</span>
+                </h3>
+                {dayReviewNotesList.length === 0 ? (
+                  <p className="text-[15.5px] font-bold text-[#8B5E3C] m-0">
+                    No review notes saved on trades for this day yet. Use the
+                    quick-pick reason chips on any trade row on the left.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {dayReviewNotesList.map((item) => (
+                      <div
+                        key={item.trade.id}
+                        data-testid={`day-review-note-item-${item.tradeNumber}`}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[15.5px] font-bold text-[#5C3D2E]"
+                      >
+                        <span className="font-extrabold text-[#8B5E3C]">
+                          #{item.tradeNumber} {item.trade.asset}:
+                        </span>{' '}
+                        <span>{item.reviewNote}</span>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </aside>
@@ -1227,11 +1795,18 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
 DayReviewSubTab.displayName = 'DayReviewSubTab';
 
 // ============================================================================
-// SUB-TAB 3: MISTAKES (ONE list sorted by cost + ONE merged horizontal bar chart showing count & cost together)
+// SUB-TAB 3: MISTAKES (Honest Costs: LOST main number, WON, NET + Full-Height Bar Chart + Shared TradeWithChartsRow in Expanded Rows)
 // ============================================================================
 interface MistakesSubTabProps {
   analytics: WeekAnalytics;
+  daysMap: Record<string, DayRecord>;
+  settings: AccountSettings;
   onSelectDate: (dateIso: string) => void;
+  onUpdateTradeForDate: (
+    dateIso: string,
+    tradeId: string,
+    patch: Partial<TradeEntry>
+  ) => void;
   onOpenWeekChartViewer: (
     tradeId: string,
     slot: 'entry' | 'result',
@@ -1240,43 +1815,71 @@ interface MistakesSubTabProps {
 }
 
 const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
-  ({ analytics, onSelectDate, onOpenWeekChartViewer }) => {
-    // Rows are collapsed by default; sorted by cost (most costly / most negative P&L first)
+  ({
+    analytics,
+    daysMap,
+    settings,
+    onSelectDate,
+    onUpdateTradeForDate,
+    onOpenWeekChartViewer,
+  }) => {
     const [expandedTag, setExpandedTag] = useState<string | null>(null);
 
     useEffect(() => {
       setExpandedTag(null);
     }, [analytics.weekStartIso]);
 
-    const mistakesSortedByCost = useMemo(() => {
+    // Phase D §7: Sort by LOST money descending (highest lostAbs first)
+    const mistakesSortedByLost = useMemo(() => {
       return [...analytics.mistakeRows].sort((a, b) => {
-        if (a.totalPnl !== b.totalPnl) return a.totalPnl - b.totalPnl;
-        return b.tradesCount - a.tradesCount;
+        if (b.lostAbs !== a.lostAbs) return b.lostAbs - a.lostAbs;
+        if (b.tradesCount !== a.tradesCount)
+          return b.tradesCount - a.tradesCount;
+        return a.totalPnl - b.totalPnl;
       });
     }, [analytics.mistakeRows]);
 
     const mergedChartData = useMemo(() => {
-      return mistakesSortedByCost.map((row) => ({
-        tag: row.tag,
-        yLabel: `${row.tag} (${row.tradesCount}x)`,
-        tradesCount: row.tradesCount,
-        totalPnl: row.totalPnl,
-        absCostMag: Math.max(12, Math.round(Math.abs(row.totalPnl))),
-        combinedLabel: `${formatWholeDollarsSigned(row.totalPnl)} • ${row.tradesCount} ${
+      return mistakesSortedByLost.map((row) => {
+        const lostText =
+          row.lostAbs > 0
+            ? `Lost -$${Math.round(row.lostAbs).toLocaleString('en-US')}`
+            : 'Lost $0';
+        const wonText =
+          row.wonAmount > 0
+            ? `Won +$${Math.round(row.wonAmount).toLocaleString('en-US')}`
+            : 'Won $0';
+        const netText = `Net ${formatWholeDollarsSigned(row.totalPnl)}`;
+        const tradesText = `${row.tradesCount} ${
           row.tradesCount === 1 ? 'trade' : 'trades'
-        }`,
-        isMinor: row.isMinor,
-      }));
-    }, [mistakesSortedByCost]);
+        }`;
 
-    const chartHeight = Math.max(240, mergedChartData.length * 48 + 48);
+        return {
+          tag: row.tag,
+          yLabel: `${row.tag} (${row.tradesCount})`,
+          tradesCount: row.tradesCount,
+          lostAmount: row.lostAmount,
+          lostAbs: row.lostAbs,
+          wonAmount: row.wonAmount,
+          totalPnl: row.totalPnl,
+          barLostMag: Math.max(12, Math.round(row.lostAbs)),
+          combinedLabel: `${lostText} - ${wonText} - ${netText} - ${tradesText}`,
+          isMinor: row.isMinor,
+        };
+      });
+    }, [mistakesSortedByLost]);
+
+    const maxLostValue = useMemo(() => {
+      if (mergedChartData.length === 0) return 100;
+      return Math.max(...mergedChartData.map((d) => d.barLostMag), 100);
+    }, [mergedChartData]);
 
     return (
       <div
         data-testid="week-subtab-panel-mistakes"
         className="week-subtab-body week-2panel-split flex-1 min-h-0"
       >
-        {/* LEFT PANEL: ONE List of Mistakes This Week, Sorted by Cost (Most Costly First) */}
+        {/* LEFT PANEL: ONE List of Mistakes This Week, Sorted by LOST (Most Costly First) */}
         <section
           aria-label="Mistakes this week"
           data-testid="week-mistakes-card"
@@ -1284,7 +1887,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
         >
           <div className="px-3.5 py-2 rounded-xl bg-[#F8D0CC] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <h2 className="font-heading text-[18px] font-bold uppercase text-[#9B2C20] m-0">
-              COMMON MISTAKES THIS WEEK (BY COST)
+              COMMON MISTAKES THIS WEEK (BY LOST $)
             </h2>
             <span className="text-[15px] font-extrabold text-[#5C3D2E]">
               Tap a mistake to see its trades &amp; charts
@@ -1298,7 +1901,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
             >
               No trades logged for this week yet.
             </div>
-          ) : mistakesSortedByCost.length === 0 ? (
+          ) : mistakesSortedByLost.length === 0 ? (
             <div
               data-testid="week-mistakes-empty-clean"
               className="p-5 rounded-2xl bg-[#BFE3C0]/70 border-2 border-[#8B5E3C] text-center text-[18px] font-extrabold text-[#2F6B3A]"
@@ -1307,7 +1910,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
             </div>
           ) : (
             <div className="space-y-2.5">
-              {mistakesSortedByCost.map((row) => {
+              {mistakesSortedByLost.map((row) => {
                 const isExpanded = expandedTag === row.tag;
                 const delta = row.deltaVsLastWeek;
 
@@ -1354,7 +1957,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                           className="px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E]"
                         >
                           {row.tradesCount}{' '}
-                          {row.tradesCount === 1 ? 'time' : 'times'}
+                          {row.tradesCount === 1 ? 'trade' : 'trades'}
                         </span>
 
                         {row.isMostCostly && (
@@ -1385,17 +1988,40 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                         )}
                       </div>
 
+                      {/* Right: LOST (main number on pill), plus Won & Net in smaller text (Phase D §7) */}
                       <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                        <span
-                          data-testid={`week-mistake-pnl-${row.tag}`}
-                          className={`px-3 py-0.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold ${
-                            row.totalPnl >= 0
-                              ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
-                              : 'bg-[#F5B8B0]/80 text-[#9B2C20]'
-                          }`}
-                        >
-                          {formatCurrency(row.totalPnl, true)}
-                        </span>
+                        <div className="flex flex-col items-end">
+                          <span
+                            data-testid={`week-mistake-lost-${row.tag}`}
+                            className="px-3 py-0.5 rounded-xl bg-[#F5B8B0]/85 border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#9B2C20]"
+                          >
+                            Lost{' '}
+                            {row.lostAbs > 0
+                              ? `-$${Math.round(row.lostAbs).toLocaleString('en-US')}`
+                              : '$0'}
+                          </span>
+                          <span
+                            data-testid={`week-mistake-won-net-${row.tag}`}
+                            className="text-[13.5px] font-extrabold text-[#5C3D2E] mt-0.5"
+                          >
+                            Won{' '}
+                            <strong className="text-[#2F6B3A]">
+                              {row.wonAmount > 0
+                                ? `+$${Math.round(row.wonAmount).toLocaleString('en-US')}`
+                                : '$0'}
+                            </strong>{' '}
+                            • Net{' '}
+                            <strong
+                              className={
+                                row.totalPnl >= 0
+                                  ? 'text-[#2F6B3A]'
+                                  : 'text-[#9B2C20]'
+                              }
+                            >
+                              {formatWholeDollarsSigned(row.totalPnl)}
+                            </strong>
+                          </span>
+                        </div>
 
                         <span
                           data-testid={`week-mistake-vs-last-${row.tag}`}
@@ -1432,7 +2058,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                       </div>
                     </div>
 
-                    {/* Expanded Mistake Content: Trades + Large 16:10 Thumbnails under each trade */}
+                    {/* Expanded Mistake Content: Shared TradeWithChartsRow for each trade */}
                     <div
                       data-testid={`week-mistake-accordion-wrapper-${row.tag}`}
                       data-expanded={isExpanded ? 'true' : 'false'}
@@ -1444,92 +2070,23 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                             data-testid={`week-mistake-expanded-${row.tag}`}
                             className="p-3 bg-[#FFFDF7] border-t-2 border-[#8B5E3C] space-y-2.5"
                           >
-                            {row.trades.map((inst) => {
-                              const isWin = inst.trade.outcome >= 0;
-                              const orderedCharts = [
-                                ...(inst.trade.charts || []),
-                              ].sort((a, b) =>
-                                a.slot === 'entry'
-                                  ? -1
-                                  : b.slot === 'entry'
-                                    ? 1
-                                    : 0
-                              );
-
-                              return (
-                                <div
-                                  key={`${inst.date}-${inst.trade.id}`}
-                                  data-testid={`week-mistake-trade-${row.tag}-${inst.date}-${inst.tradeIndex + 1}`}
-                                  className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="px-2.5 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E]">
-                                        {inst.weekdayShort}{' '}
-                                        {formatShortMonthDay(inst.date)}
-                                      </span>
-                                      <span className="px-2.5 py-0.5 rounded-lg bg-[#DCEEF2] border border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E]">
-                                        #{inst.tradeIndex + 1}{' '}
-                                        {inst.trade.asset} ({inst.trade.session}
-                                        )
-                                      </span>
-                                      <span
-                                        className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold ${
-                                          isWin
-                                            ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
-                                            : 'bg-[#F5B8B0]/80 text-[#9B2C20]'
-                                        }`}
-                                      >
-                                        {formatCurrency(
-                                          inst.trade.outcome,
-                                          true
-                                        )}{' '}
-                                        ({formatRMultiple(inst.rMultiple)})
-                                      </span>
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => onSelectDate(inst.date)}
-                                      className="px-2.5 py-1 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <span>Open day</span>
-                                      <ExternalLink className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-
-                                  {inst.trade.notes && (
-                                    <p className="text-[16px] font-semibold text-[#5C3D2E] m-0">
-                                      &ldquo;{inst.trade.notes}&rdquo;
-                                    </p>
-                                  )}
-
-                                  {/* CHARTS BY MISTAKE: Show that mistake's charts as the same large 16:10 thumbnails */}
-                                  {orderedCharts.length > 0 && (
-                                    <div className="week-large-thumbs-grid pt-1">
-                                      {orderedCharts.map((chart) => (
-                                        <WeekChartThumbnail
-                                          key={`${inst.trade.id}-${chart.slot}`}
-                                          chart={chart}
-                                          pair={inst.trade.asset}
-                                          tradeNumber={inst.tradeIndex + 1}
-                                          outcome={inst.trade.outcome}
-                                          mistakeTags={inst.effectiveTags}
-                                          testId={`week-mistake-thumb-${inst.trade.id}-${chart.slot}`}
-                                          onClick={() =>
-                                            onOpenWeekChartViewer(
-                                              inst.trade.id,
-                                              chart.slot,
-                                              inst.date
-                                            )
-                                          }
-                                        />
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
+                            {row.trades.map((inst) => (
+                              <TradeWithChartsRow
+                                key={`${inst.date}-${inst.trade.id}`}
+                                dateIso={inst.date}
+                                weekdayShort={inst.weekdayShort}
+                                showDateBadge={true}
+                                trade={inst.trade}
+                                tradeIndex={inst.tradeIndex}
+                                dayRecord={daysMap[inst.date]}
+                                settings={settings}
+                                effectiveTags={inst.effectiveTags}
+                                onOpenWeekChartViewer={onOpenWeekChartViewer}
+                                onUpdateTradeForDate={onUpdateTradeForDate}
+                                onOpenDay={onSelectDate}
+                                testIdPrefix={`week-mistake-${row.tag}-${inst.date}`}
+                              />
+                            ))}
                           </div>
                         )}
                       </div>
@@ -1541,17 +2098,17 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
           )}
         </section>
 
-        {/* RIGHT PANEL: ONE Unified Horizontal Bar Chart Showing Count and Cost Together */}
+        {/* RIGHT PANEL: Full-Height Horizontal Bar Chart Showing LOST Money per Mistake */}
         <section
           aria-label="Mistake count and cost chart"
           data-testid="week-chart-mistakes-merged"
-          className="paper-sheet p-3.5 flex flex-col min-h-0 h-full panel-scroll space-y-3"
+          className="paper-sheet p-3.5 flex flex-col min-h-0 h-full overflow-hidden space-y-3"
         >
           <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
-              COUNT &amp; COST BY MISTAKE
+              LOST MONEY &amp; BREAKDOWN BY MISTAKE
             </h2>
-            <div className="flex items-center gap-2.5 text-[14px] font-extrabold text-[#5C3D2E]">
+            <div className="flex items-center gap-2.5 text-[14.5px] font-extrabold text-[#5C3D2E]">
               <span className="inline-flex items-center gap-1">
                 <span className="w-3.5 h-3.5 rounded-sm bg-[#F5B8B0] border border-[#8B5E3C]" />
                 Major
@@ -1563,21 +2120,18 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
             </div>
           </div>
 
-          <div className="flex-1 min-h-[260px] rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-3 flex flex-col justify-center">
+          <div className="flex-1 min-h-[320px] rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-3 flex flex-col">
             {mergedChartData.length === 0 ? (
-              <div className="text-center text-[17px] font-bold text-[#8B5E3C]">
+              <div className="flex-1 flex items-center justify-center text-center text-[17px] font-bold text-[#8B5E3C]">
                 No mistake data for this week.
               </div>
             ) : (
-              <div
-                style={{ height: `${chartHeight}px` }}
-                className="w-full"
-              >
+              <div className="flex-1 w-full h-full min-h-[280px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     layout="vertical"
                     data={mergedChartData}
-                    margin={{ top: 12, right: 135, left: 8, bottom: 16 }}
+                    margin={{ top: 14, right: 320, left: 10, bottom: 14 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -1585,25 +2139,26 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                     />
                     <XAxis
                       type="number"
+                      domain={[0, Math.round(maxLostValue * 1.15)]}
                       tickFormatter={(v: number) =>
-                        `$${Math.round(v).toLocaleString('en-US')}`
+                        `-$${Math.round(v).toLocaleString('en-US')}`
                       }
                       stroke="#5C3D2E"
                       tick={{
                         fill: '#5C3D2E',
-                        fontSize: 14.5,
-                        fontWeight: 700,
+                        fontSize: 15.5,
+                        fontWeight: 800,
                       }}
                     />
                     <YAxis
                       type="category"
                       dataKey="yLabel"
                       interval={0}
-                      width={168}
+                      width={176}
                       stroke="#5C3D2E"
                       tick={{
                         fill: '#5C3D2E',
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: 800,
                       }}
                     />
@@ -1622,25 +2177,22 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                         _name: string,
                         item: {
                           payload?: {
-                            totalPnl?: number;
-                            tradesCount?: number;
+                            combinedLabel?: string;
                           };
                         }
                       ) => [
-                        `${formatWholeDollarsSigned(item?.payload?.totalPnl ?? 0)} across ${
-                          item?.payload?.tradesCount ?? 0
-                        } trades`,
-                        'Cost & Count',
+                        item?.payload?.combinedLabel || '',
+                        'Mistake Cost Breakdown',
                       ]}
                     />
                     <Bar
-                      dataKey="absCostMag"
-                      name="Cost & Count"
+                      dataKey="barLostMag"
+                      name="Lost Money"
                       stroke="#8B5E3C"
                       strokeWidth={2}
-                      barSize={26}
-                      minPointSize={8}
-                      radius={[0, 8, 8, 0]}
+                      barSize={34}
+                      minPointSize={10}
+                      radius={[0, 10, 10, 0]}
                       isAnimationActive={false}
                     >
                       {mergedChartData.map((entry) => (
@@ -1661,14 +2213,14 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                           const x = Number(props.x) || 0;
                           const y = Number(props.y) || 0;
                           const w = Number(props.width) || 0;
-                          const h = Number(props.height) || 26;
+                          const h = Number(props.height) || 34;
                           return (
                             <text
-                              x={x + w + 8}
+                              x={x + w + 10}
                               y={y + h / 2 + 5}
                               textAnchor="start"
                               fill="#5C3D2E"
-                              fontSize={14.5}
+                              fontSize={15}
                               fontWeight={800}
                             >
                               {props.value}
@@ -1690,7 +2242,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
 MistakesSubTab.displayName = 'MistakesSubTab';
 
 // ============================================================================
-// SUB-TAB 4: IMPROVE (Top 3 Auto Insights + Lessons Grouped by Day with Only Latest Day Open + My Weekly Reflection)
+// SUB-TAB 4: IMPROVE (Top 3 Auto Insights + SUGGESTED FOCUS FOR NEXT WEEK + Lessons Grouped by Day + Full-Height Equal-Gap Reflection)
 // ============================================================================
 interface ImproveSubTabProps {
   analytics: WeekAnalytics;
@@ -1715,13 +2267,11 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
     onSaveReflection,
     onCopyWeekSummary,
   }) => {
-    // Top 3 auto insights only
     const top3Insights = useMemo(
       () => analytics.autoInsights.slice(0, 3),
       [analytics.autoInsights]
     );
 
-    // Group lessons & mistake notes by day (newest day first), collapsed by default with ONLY the latest day open
     const dayGroups = useMemo(() => {
       const groupedMap = new Map<
         string,
@@ -1827,19 +2377,29 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
       };
     }, [flushPending]);
 
-    const scheduleAutoSave = (nextPatch: {
-      wentWell: string;
-      lesson: string;
-      nextRule: string;
-    }) => {
+    const scheduleAutoSave = (
+      nextPatch: {
+        wentWell: string;
+        lesson: string;
+        nextRule: string;
+      },
+      immediate = false
+    ) => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+      if (immediate) {
+        pendingRef.current = null;
+        onSaveReflection(analytics.weekStartIso, nextPatch);
+        setSaveStatus('saved');
+        return;
+      }
       setSaveStatus('saving');
       pendingRef.current = {
         weekStartIso: analytics.weekStartIso,
         patch: nextPatch,
       };
-      if (debounceRef.current !== null) {
-        window.clearTimeout(debounceRef.current);
-      }
       debounceRef.current = window.setTimeout(() => {
         flushPending();
       }, 600);
@@ -1855,10 +2415,10 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
       scheduleAutoSave({ wentWell, lesson: val, nextRule });
     };
 
-    const handleNextRuleChange = (val: string) => {
+    const handleNextRuleChange = (val: string, immediate = false) => {
       const clamped = val.slice(0, 140);
       setNextRule(clamped);
-      scheduleAutoSave({ wentWell, lesson, nextRule: clamped });
+      scheduleAutoSave({ wentWell, lesson, nextRule: clamped }, immediate);
     };
 
     const renderInsightIcon = (
@@ -1880,12 +2440,14 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
       }
     };
 
+    const suggestedFocus = analytics.suggestedFocusForNextWeek;
+
     return (
       <div
         data-testid="week-subtab-panel-improve"
         className="week-subtab-body week-improve-split flex-1 min-h-0"
       >
-        {/* LEFT PANEL: Top 3 Auto Insights + Lessons & Mistake Notes Grouped by Day (Only Latest Day Open) */}
+        {/* LEFT PANEL: Top 3 Auto Insights + SUGGESTED FOCUS FOR NEXT WEEK + Lessons & Mistake Notes Grouped by Day */}
         <section
           aria-label="What I need to improve"
           data-testid="week-learn-card"
@@ -1894,7 +2456,7 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
           {/* 1. TOP 3 AUTO INSIGHTS ONLY */}
           <div
             data-testid="week-auto-insights-block"
-            className="p-3.5 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2.5 shrink-0"
+            className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2 shrink-0"
           >
             <div className="px-3 py-1.5 rounded-xl bg-[#E8E0A9] border-2 border-[#8B5E3C] flex items-center justify-between">
               <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
@@ -1918,7 +2480,7 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
                   <li
                     key={bullet.id}
                     data-testid={`week-insight-${bullet.id}`}
-                    className="px-3.5 py-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C]/80 flex items-center gap-2.5 text-[16px] font-bold text-[#5C3D2E]"
+                    className="px-3 py-2 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C]/80 flex items-center gap-2.5 text-[16px] font-bold text-[#5C3D2E]"
                   >
                     {renderInsightIcon(bullet.icon)}
                     <span>{bullet.text}</span>
@@ -1928,10 +2490,52 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
             )}
           </div>
 
-          {/* 2. LESSONS & MISTAKE NOTES GROUPED BY DAY (Only Latest Day Open by Default) */}
+          {/* 2. SUGGESTED FOCUS FOR NEXT WEEK (Phase D §8 — Based on the mistake with the highest LOST money; skipped if no mistake) */}
+          {suggestedFocus && (
+            <div
+              data-testid="week-suggested-focus-card"
+              className="p-3.5 rounded-2xl bg-[#F2D29B]/65 border-2 border-[#8B5E3C] space-y-2 shrink-0"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-[#8B5E3C] shrink-0" />
+                  <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
+                    SUGGESTED FOCUS FOR NEXT WEEK
+                  </h2>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F8D0CC] border border-[#9B2C20] text-[14px] font-extrabold text-[#9B2C20]">
+                  Top loss: {suggestedFocus.tag} (-
+                  {formatWholeDollarsAbs(suggestedFocus.lostAbs)} across{' '}
+                  {suggestedFocus.tradesCount}{' '}
+                  {suggestedFocus.tradesCount === 1 ? 'trade' : 'trades'})
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3">
+                <p
+                  data-testid="week-suggested-focus-rule-text"
+                  className="text-[17px] font-extrabold text-[#5C3D2E] m-0"
+                >
+                  &ldquo;{suggestedFocus.suggestedRule}&rdquo;
+                </p>
+                <button
+                  type="button"
+                  data-testid="suggested-focus-use-rule-btn"
+                  onClick={() =>
+                    handleNextRuleChange(suggestedFocus.suggestedRule, true)
+                  }
+                  className="touch-btn px-3.5 py-1.5 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold text-[#2F6B3A] cursor-pointer shrink-0"
+                >
+                  Use as my rule
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 3. LESSONS & MISTAKE NOTES GROUPED BY DAY (Only Latest Day Open by Default) */}
           <div
             data-testid="week-lessons-written-block"
-            className="p-3.5 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2.5 flex-1"
+            className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2.5 flex-1"
           >
             <div className="px-3 py-1.5 rounded-xl bg-[#DCEEF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
@@ -2076,11 +2680,11 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
           </div>
         </section>
 
-        {/* RIGHT PANEL: MY WEEKLY REFLECTION (What went well, Biggest lesson, ONE rule for next week) */}
+        {/* RIGHT PANEL: MY WEEKLY REFLECTION (Stacked with equal 16px gaps, textareas share panel height equally via flex: 1 — Phase D §8) */}
         <section
           aria-label="My weekly reflection"
           data-testid="week-reflection-card"
-          className="paper-sheet p-3.5 flex flex-col min-h-0 h-full panel-scroll space-y-3"
+          className="paper-sheet p-3.5 flex flex-col min-h-0 h-full panel-scroll gap-4"
         >
           <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
@@ -2113,47 +2717,47 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
             </button>
           </div>
 
-          <div className="space-y-3 flex-1 flex flex-col justify-between">
-            {/* 1. What went well this week */}
-            <div className="space-y-1">
+          <div className="flex-1 min-h-0 flex flex-col gap-4">
+            {/* 1. What went well this week (flex-1 so it shares panel height equally) */}
+            <div className="flex-1 min-h-[120px] flex flex-col gap-1.5">
               <label
                 htmlFor="week-reflection-went-well"
-                className="font-heading text-[16px] font-bold uppercase text-[#2F6B3A] block"
+                className="font-heading text-[16px] font-bold uppercase text-[#2F6B3A] block shrink-0"
               >
                 What went well this week
               </label>
               <textarea
                 id="week-reflection-went-well"
                 data-testid="week-reflection-went-well"
-                rows={3}
+                rows={4}
                 value={wentWell}
                 onChange={(e) => handleWentWellChange(e.target.value)}
                 placeholder="Clean entries, respected sessions, stayed patient..."
-                className="w-full p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
+                className="flex-1 w-full p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
               />
             </div>
 
-            {/* 2. Biggest lesson */}
-            <div className="space-y-1">
+            {/* 2. Biggest lesson (flex-1 so it shares panel height equally) */}
+            <div className="flex-1 min-h-[120px] flex flex-col gap-1.5">
               <label
                 htmlFor="week-reflection-lesson"
-                className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C] block"
+                className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C] block shrink-0"
               >
                 Biggest lesson
               </label>
               <textarea
                 id="week-reflection-lesson"
                 data-testid="week-reflection-lesson"
-                rows={3}
+                rows={4}
                 value={lesson}
                 onChange={(e) => handleLessonChange(e.target.value)}
                 placeholder="What pattern or habit stood out most this week?"
-                className="w-full p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
+                className="flex-1 w-full p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
               />
             </div>
 
             {/* 3. ONE rule for next week (shown on TODAY next week as "This week's focus") */}
-            <div className="p-3.5 rounded-2xl bg-[#DCEEF2]/70 border-2 border-[#8B5E3C] space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-[#DCEEF2]/70 border-2 border-[#8B5E3C] space-y-2.5 shrink-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="week-reflection-next-rule"
@@ -2179,7 +2783,7 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
                     key={chipText}
                     type="button"
                     data-testid={`week-quick-pick-rule-${idx}`}
-                    onClick={() => handleNextRuleChange(chipText)}
+                    onClick={() => handleNextRuleChange(chipText, true)}
                     className="px-3 py-1 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[14.5px] font-bold text-[#5C3D2E] cursor-pointer"
                   >
                     + {chipText}
@@ -2193,7 +2797,7 @@ const ImproveSubTab: React.FC<ImproveSubTabProps> = React.memo(
                 maxLength={140}
                 data-testid="week-reflection-next-rule"
                 value={nextRule}
-                onChange={(e) => handleNextRuleChange(e.target.value)}
+                onChange={(e) => handleNextRuleChange(e.target.value, false)}
                 placeholder="Write one clear rule to focus on next week..."
                 className="touch-input w-full px-3.5 py-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none"
               />
@@ -2240,6 +2844,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
       () => rememberedSubTabInSession
     );
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+    const [chartsOnlyMode, setChartsOnlyMode] = useState(false);
 
     const handleSelectSubTab = useCallback((nextTab: WeekSubTabId) => {
       rememberedSubTabInSession = nextTab;
@@ -2281,11 +2886,18 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
     useEffect(() => {
       setSelectedDayIso((prev) => {
         const existsInWeek = analytics.daysStrip.some(
-          (d) => d.dateIso === prev
+          (d) => d.dateIso === prev && (d.weekdayIdx < 5 || d.hasTrades)
         );
         return existsInWeek ? prev : defaultDayForWeek;
       });
     }, [analytics.daysStrip, defaultDayForWeek]);
+
+    const selectedDayRecord =
+      daysMap[selectedDayIso] || createEmptyDay(selectedDayIso);
+    const selectedDayChartsCount = (selectedDayRecord.trades || []).reduce(
+      (sum, t) => sum + (t.charts?.length || 0),
+      0
+    );
 
     const handleSelectWeek = useCallback((anyDateInWeekIso: string) => {
       const normalizedMonday = getWeekStartMondayISO(anyDateInWeekIso);
@@ -2300,7 +2912,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
       }
     }, []);
 
-    // Jump from SUMMARY 7-day strip directly to DAY REVIEW for that day
+    // Jump from SUMMARY day strip directly to DAY REVIEW for that day
     const handleJumpToDayReview = useCallback(
       (dateIso: string) => {
         setSelectedDayIso(dateIso);
@@ -2382,7 +2994,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                 .slice(0, 4)
                 .map(
                   (m) =>
-                    `${m.tag} (${m.tradesCount}x, ${formatWholeDollarsSigned(m.totalPnl)})`
+                    `${m.tag} (${m.tradesCount}x, Lost -$${Math.round(m.lostAbs)}, Net ${formatWholeDollarsSigned(m.totalPnl)})`
                 )
                 .join(', ');
 
@@ -2417,13 +3029,13 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
     return (
       <>
         <div data-testid="weekly-review-page" className="week-page-shell">
-          {/* TOP BAR (One slim row): Week Selector (Prev / Next / This week + Date Range) + 4 Sub-Tabs (SUMMARY | DAY REVIEW | MISTAKES | IMPROVE) */}
+          {/* TOP BAR (Phase D §11: Compressed on Tablet so content starts within top 25% of screen, Week selector on one row, sticky sub-tabs, 48px touch targets) */}
           <div
             data-testid="week-top-bar"
-            className="paper-sheet px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
+            className="paper-sheet week-top-bar-tablet-compact week-subtabs-sticky-row px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0"
           >
-            {/* Left: Week Selector */}
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Left / Row 1 on Tablet: Week Selector on ONE row */}
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 data-testid="week-prev-btn"
@@ -2431,7 +3043,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                   handleSelectWeek(shiftDateISO(analytics.weekStartIso, -7))
                 }
                 aria-label="Previous week"
-                className="touch-btn h-[40px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+                className="touch-btn week-touch-target h-[40px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Prev</span>
@@ -2442,7 +3054,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                 data-testid="week-range-picker-trigger"
                 onClick={() => setIsDatePickerOpen((prev) => !prev)}
                 title="Click to pick any date and jump to its week"
-                className="touch-btn h-[40px] px-3.5 rounded-xl bg-[#BFE3C0]/70 border-2 border-[#8B5E3C] font-heading text-[17px] font-bold text-[#2F6B3A] inline-flex items-center gap-2 cursor-pointer"
+                className="touch-btn week-touch-target h-[40px] px-3.5 rounded-xl bg-[#BFE3C0]/70 border-2 border-[#8B5E3C] font-heading text-[17px] font-bold text-[#2F6B3A] inline-flex items-center gap-2 cursor-pointer"
               >
                 <CalendarRange className="w-4 h-4 text-[#2F6B3A] shrink-0 stroke-[2.5]" />
                 <span>{formatWeekRangeLabel(analytics.weekStartIso)}</span>
@@ -2455,7 +3067,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                   handleSelectWeek(shiftDateISO(analytics.weekStartIso, 7))
                 }
                 aria-label="Next week"
-                className="touch-btn h-[40px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+                className="touch-btn week-touch-target h-[40px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>Next</span>
                 <ChevronRight className="w-4 h-4" />
@@ -2466,7 +3078,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                 data-testid="week-this-week-btn"
                 disabled={analytics.isCurrentWeek}
                 onClick={() => handleSelectWeek(currentWeekMondayIso)}
-                className="touch-btn h-[40px] px-3 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer disabled:opacity-50"
+                className="touch-btn week-touch-target h-[40px] px-3 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer disabled:opacity-50"
               >
                 This week
               </button>
@@ -2484,14 +3096,15 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                       }
                     }}
                     aria-label="Pick date to jump to week"
-                    className="touch-input h-[40px] px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] outline-none cursor-pointer"
+                    className="touch-input week-touch-target h-[40px] px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] outline-none cursor-pointer"
                   />
                 </div>
               )}
 
+              {/* Hide "Complete" badge on tablet (<1280px) so week selector stays on one single row */}
               <span
                 data-testid="week-status-badge"
-                className={`px-2.5 py-1 rounded-full border border-[#8B5E3C] text-[13.5px] font-extrabold ${
+                className={`hidden xl:inline-flex px-2.5 py-1 rounded-full border border-[#8B5E3C] text-[13.5px] font-extrabold ${
                   analytics.isCurrentWeek
                     ? 'bg-[#F7E2A0] text-[#5C3D2E]'
                     : analytics.isFutureWeek
@@ -2507,36 +3120,82 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
               </span>
             </div>
 
-            {/* Right: 4 Sub-Tabs (SUMMARY | DAY REVIEW | MISTAKES | IMPROVE) */}
-            <div
-              role="tablist"
-              aria-label="Weekly review sub-tabs"
-              data-testid="week-subtabs-bar"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              {SUB_TABS.map((tab) => {
-                const isActive = activeSubTab === tab.id;
-                return (
+            {/* Right / Row 2 on Tablet: 4 Sub-Tabs + Tablet 48px Icon Buttons for "Charts only" and "Open on TODAY" */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 w-full xl:w-auto">
+              <div
+                role="tablist"
+                aria-label="Weekly review sub-tabs"
+                data-testid="week-subtabs-bar"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {SUB_TABS.map((tab) => {
+                  const isActive = activeSubTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      data-testid={`week-subtab-${tab.id}`}
+                      aria-selected={isActive}
+                      onClick={() => handleSelectSubTab(tab.id)}
+                      style={{
+                        backgroundColor: isActive ? tab.pastelBg : '#FFFBF2',
+                      }}
+                      className={`touch-btn week-touch-target h-[40px] px-3.5 rounded-xl font-heading text-[16px] font-bold tracking-wide cursor-pointer transition-colors ${
+                        isActive
+                          ? 'border-2 border-[#8B5E3C] text-[#5C3D2E]'
+                          : 'border border-[#8B5E3C]/60 text-[#8B5E3C]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tablet (< 1280px) 48px icon buttons for "Charts only" and "Open on TODAY" when on DAY REVIEW */}
+              {activeSubTab === 'day-review' && (
+                <div className="flex xl:hidden items-center gap-1.5">
                   <button
-                    key={tab.id}
                     type="button"
-                    role="tab"
-                    data-testid={`week-subtab-${tab.id}`}
-                    aria-selected={isActive}
-                    onClick={() => handleSelectSubTab(tab.id)}
-                    style={{
-                      backgroundColor: isActive ? tab.pastelBg : '#FFFBF2',
-                    }}
-                    className={`touch-btn h-[40px] px-3.5 rounded-xl font-heading text-[16px] font-bold tracking-wide cursor-pointer transition-colors ${
-                      isActive
-                        ? 'border-2 border-[#8B5E3C] text-[#5C3D2E]'
-                        : 'border border-[#8B5E3C]/60 text-[#8B5E3C]'
+                    data-testid="day-review-tablet-charts-only-btn"
+                    aria-label={
+                      chartsOnlyMode
+                        ? 'Show trades and review'
+                        : `Charts only (${selectedDayChartsCount})`
+                    }
+                    title={
+                      chartsOnlyMode
+                        ? 'Show trades and review'
+                        : `Charts only (${selectedDayChartsCount})`
+                    }
+                    aria-pressed={chartsOnlyMode}
+                    onClick={() => setChartsOnlyMode((prev) => !prev)}
+                    className={`touch-btn week-touch-target w-[48px] h-[48px] rounded-xl border-2 border-[#8B5E3C] flex items-center justify-center cursor-pointer ${
+                      chartsOnlyMode
+                        ? 'bg-[#8B5E3C] text-[#FFFDF7]'
+                        : 'bg-[#DCEEF2] text-[#5C3D2E]'
                     }`}
                   >
-                    {tab.label}
+                    {chartsOnlyMode ? (
+                      <LayoutList className="w-5 h-5" />
+                    ) : (
+                      <Grid className="w-5 h-5" />
+                    )}
                   </button>
-                );
-              })}
+
+                  <button
+                    type="button"
+                    data-testid="day-review-tablet-open-today-btn"
+                    aria-label="Open on TODAY"
+                    title="Open on TODAY"
+                    onClick={() => onSelectDayToEdit(selectedDayIso)}
+                    className="touch-btn week-touch-target w-[48px] h-[48px] rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+                  >
+                    <ExternalLink className="w-5 h-5" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -2557,8 +3216,11 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
               daysMap={daysMap}
               settings={settings}
               selectedDayIso={selectedDayIso}
+              chartsOnlyMode={chartsOnlyMode}
+              onToggleChartsOnlyMode={() => setChartsOnlyMode((prev) => !prev)}
               onSelectDayIso={setSelectedDayIso}
               onOpenOnToday={onSelectDayToEdit}
+              onUpdateTradeForDate={onUpdateTradeForDate}
               onOpenWeekChartViewer={handleOpenWeekChartViewer}
             />
           )}
@@ -2566,7 +3228,10 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
           {activeSubTab === 'mistakes' && (
             <MistakesSubTab
               analytics={analytics}
+              daysMap={daysMap}
+              settings={settings}
               onSelectDate={onSelectDayToEdit}
+              onUpdateTradeForDate={onUpdateTradeForDate}
               onOpenWeekChartViewer={handleOpenWeekChartViewer}
             />
           )}
