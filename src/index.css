@@ -237,13 +237,16 @@ button:active:not(:disabled),
   contain: layout paint;
 }
 
-/* Scrollable Inner Panel (§3.3) */
+/* Scrollable Inner Panel (§3.3 & §5: single thin pastel scrollbar, stable gutter) */
 .panel-scroll {
   overflow-y: auto;
   overflow-x: hidden;
   min-height: 0;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 94, 60, 0.38) transparent;
+  scrollbar-gutter: stable;
 }
 
 /* Stat Cards on TODAY: stacked in Desktop, 3 in one row in Tablet (§3.4) */
@@ -653,6 +656,38 @@ button:active:not(:disabled),
   .week-charts-2col-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.week-section-anchor {
+  scroll-margin-top: 56px;
+}
+
+.week-content-visibility {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+.week-quick-fade {
+  transition: opacity 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .week-quick-fade {
+    transition: none;
+  }
+}
+
+.week-by-trade-thumbs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 216px));
+  justify-content: end;
+  gap: 8px;
+}
+
+.week-contact-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
 }
 
 /* Lined Notepad Textarea for Tomorrow's Lesson */

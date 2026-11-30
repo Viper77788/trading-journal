@@ -1320,8 +1320,12 @@ export interface WeekSessionBreakdown {
   session: 'London' | 'NY' | 'Outside';
   label: string;
   tradesCount: number;
+  wins: number;
+  losses: number;
+  winRate: number;
   ruleBrokenCount: number;
   totalPnl: number;
+  topMistakes: Array<{ tag: MistakeTag; count: number; isMinor: boolean }>;
 }
 
 export interface WeekSummaryMetrics {
@@ -1360,11 +1364,16 @@ export interface WeekAnalytics {
   mistakeRows: WeekMistakeRow[];
   mistakeCountChartData: Array<{
     name: string;
+    rowLabel: string;
     count: number;
+    totalPnl: number;
+    wholeDollarPnl: number;
     isMinor: boolean;
   }>;
   mistakeCostChartData: Array<{
     name: string;
+    rowLabel: string;
+    count: number;
     totalPnl: number;
     wholeDollarPnl: number;
     isMinor: boolean;
@@ -1781,21 +1790,24 @@ export function computeWeekAnalytics(
     }
   }
 
-  // §7: MISTAKE CHARTS
-  const mistakeCountChartData = rawMistakeRows.map((r) => ({
-    name: r.tag,
-    count: r.tradesCount,
-    isMinor: r.isMinor,
-  }));
-
-  const mistakeCostChartData = [...rawMistakeRows]
-    .sort((a, b) => a.totalPnl - b.totalPnl)
+  // §1 & §7: MISTAKE CHARTS — Use the SAME row order for both Mistake Counts and Cost of Mistakes
+  // (sorted by total cost, worst first; tie-break by count descending), with rowLabel "Tag (count)"
+  const alignedMistakeChartRows = [...rawMistakeRows]
+    .sort((a, b) => {
+      if (a.totalPnl !== b.totalPnl) return a.totalPnl - b.totalPnl;
+      return b.tradesCount - a.tradesCount;
+    })
     .map((r) => ({
       name: r.tag,
+      rowLabel: `${r.tag} (${r.tradesCount})`,
+      count: r.tradesCount,
       totalPnl: r.totalPnl,
       wholeDollarPnl: Math.round(r.totalPnl),
       isMinor: r.isMinor,
     }));
+
+  const mistakeCountChartData = alignedMistakeChartRows;
+  const mistakeCostChartData = alignedMistakeChartRows;
 
   const mistakesByDayChartData = currentRaw.daysStrip.map((d) => {
     const dayRecord = daysMap[d.dateIso];
@@ -1817,41 +1829,90 @@ export function computeWeekAnalytics(
     };
   });
 
-  // Chart 4: Mistakes by session (London vs New York, plus Outside if any)
+  // Chart 4: Mistakes by session (London vs New York, plus Outside if any — §5: includes winRate & top 2 mistakes)
   const sessionMap: Record<'London' | 'NY' | 'Outside', WeekSessionBreakdown> = {
     London: {
       session: 'London',
       label: 'London',
       tradesCount: 0,
+      wins: 0,
+      losses: 0,
+      winRate: 0,
       ruleBrokenCount: 0,
       totalPnl: 0,
+      topMistakes: [],
     },
     NY: {
       session: 'NY',
       label: 'New York',
       tradesCount: 0,
+      wins: 0,
+      losses: 0,
+      winRate: 0,
       ruleBrokenCount: 0,
       totalPnl: 0,
+      topMistakes: [],
     },
     Outside: {
       session: 'Outside',
       label: 'Outside hours',
       tradesCount: 0,
+      wins: 0,
+      losses: 0,
+      winRate: 0,
       ruleBrokenCount: 0,
       totalPnl: 0,
+      topMistakes: [],
     },
   };
 
+  const sessionMistakeCounts: Record<
+    'London' | 'NY' | 'Outside',
+    Record<string, number>
+  > = {
+    London: {},
+    NY: {},
+    Outside: {},
+  };
+
   for (const inst of currentRaw.allTradesChronological) {
-    const sess = inst.trade.session || 'NY';
-    const bucket = sessionMap[sess] || sessionMap.NY;
+    const sess: 'London' | 'NY' | 'Outside' =
+      inst.trade.session === 'London' ||
+      inst.trade.session === 'NY' ||
+      inst.trade.session === 'Outside'
+        ? inst.trade.session
+        : 'NY';
+    const bucket = sessionMap[sess];
     bucket.tradesCount += 1;
+    const outcome = Number(inst.trade.outcome) || 0;
+    if (outcome > 0) bucket.wins += 1;
+    else if (outcome < 0) bucket.losses += 1;
     if (inst.classification === 'rule-broken') {
       bucket.ruleBrokenCount += 1;
     }
-    bucket.totalPnl =
-      Math.round((bucket.totalPnl + (Number(inst.trade.outcome) || 0)) * 100) /
-      100;
+    bucket.totalPnl = Math.round((bucket.totalPnl + outcome) * 100) / 100;
+
+    for (const tag of inst.effectiveTags) {
+      if (!tag || tag === 'None') continue;
+      sessionMistakeCounts[sess][tag] =
+        (sessionMistakeCounts[sess][tag] || 0) + 1;
+    }
+  }
+
+  for (const sessKey of ['London', 'NY', 'Outside'] as const) {
+    const bucket = sessionMap[sessKey];
+    bucket.winRate =
+      bucket.tradesCount > 0
+        ? Math.round((bucket.wins / bucket.tradesCount) * 1000) / 10
+        : 0;
+    bucket.topMistakes = Object.entries(sessionMistakeCounts[sessKey])
+      .map(([tag, count]) => ({
+        tag: tag as MistakeTag,
+        count,
+        isMinor: isMinorMistake(tag as MistakeTag),
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 2);
   }
 
   const sessionBreakdown: WeekSessionBreakdown[] = [

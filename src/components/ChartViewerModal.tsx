@@ -31,7 +31,10 @@ import {
   isMinorMistake,
   isTradeOverLimit,
 } from '../utils/calculations';
-import { formatCurrency } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatShortWeekdayMonthDay,
+} from '../utils/formatters';
 import { parseTradingViewSnapshotLink } from '../utils/tradingView';
 import { getOrRefreshSignedChartUrl } from '../utils/chartStorage';
 import { ChartImageSurface } from './ChartThumbnail';
@@ -75,6 +78,9 @@ interface ChartViewerModalProps {
     patch: Partial<TradeEntry>
   ) => void;
   onEditTrade?: (trade: TradeEntry) => void;
+  onJumpDay?: (direction: 'prev' | 'next') => void;
+  canJumpPrevDay?: boolean;
+  canJumpNextDay?: boolean;
 }
 
 export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
@@ -88,6 +94,9 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   onUpdateTrade,
   onUpdateTradeForDate,
   onEditTrade,
+  onJumpDay,
+  canJumpPrevDay,
+  canJumpNextDay,
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -292,6 +301,62 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     setCurrentIndex((prev) => (prev + 1) % items.length);
   }, [items.length, flushPendingReview]);
 
+  // Distinct dates inside current items list for built-in multi-day jumping
+  const distinctDatesInItems = useMemo(() => {
+    const seen: string[] = [];
+    for (const it of items) {
+      const dt = it.date || it.day?.date || day.date;
+      if (dt && !seen.includes(dt)) {
+        seen.push(dt);
+      }
+    }
+    return seen;
+  }, [items, day.date]);
+
+  const activeDateIso =
+    activeItem?.date || activeItem?.day?.date || day.date || '';
+
+  const hasMultipleDaysInItems = distinctDatesInItems.length > 1;
+  const showDayJumpControls = Boolean(onJumpDay) || hasMultipleDaysInItems;
+  const effectiveCanJumpPrevDay = onJumpDay
+    ? Boolean(canJumpPrevDay)
+    : hasMultipleDaysInItems;
+  const effectiveCanJumpNextDay = onJumpDay
+    ? Boolean(canJumpNextDay)
+    : hasMultipleDaysInItems;
+
+  const handleJumpDay = useCallback(
+    (direction: 'prev' | 'next') => {
+      flushPendingReview();
+      if (onJumpDay) {
+        onJumpDay(direction);
+        return;
+      }
+      if (distinctDatesInItems.length <= 1) return;
+      const curDayIdx = distinctDatesInItems.indexOf(activeDateIso);
+      const nextDayIdx =
+        direction === 'prev'
+          ? (curDayIdx - 1 + distinctDatesInItems.length) %
+            distinctDatesInItems.length
+          : (curDayIdx + 1) % distinctDatesInItems.length;
+      const targetDate = distinctDatesInItems[nextDayIdx];
+      const firstChartIdx = items.findIndex(
+        (it) => (it.date || it.day?.date || day.date) === targetDate
+      );
+      if (firstChartIdx >= 0) {
+        setCurrentIndex(firstChartIdx);
+      }
+    },
+    [
+      flushPendingReview,
+      onJumpDay,
+      distinctDatesInItems,
+      activeDateIso,
+      items,
+      day.date,
+    ]
+  );
+
   // Body scroll lock, focus restore, keyboard navigation, and focus trap (§3)
   useEffect(() => {
     if (!isOpen) return;
@@ -340,10 +405,18 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
 
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        goPrev();
+        if (e.shiftKey && showDayJumpControls) {
+          handleJumpDay('prev');
+        } else {
+          goPrev();
+        }
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        goNext();
+        if (e.shiftKey && showDayJumpControls) {
+          handleJumpDay('next');
+        } else {
+          goNext();
+        }
       }
     };
 
@@ -353,7 +426,14 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       previousFocusRef.current?.focus?.();
     };
-  }, [isOpen, handleClose, goPrev, goNext]);
+  }, [
+    isOpen,
+    handleClose,
+    goPrev,
+    goNext,
+    showDayJumpControls,
+    handleJumpDay,
+  ]);
 
   if (!isOpen || !activeItem || typeof document === 'undefined') {
     return null;
@@ -490,15 +570,23 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full h-full max-w-[1440px] max-h-[95dvh] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-2xl flex flex-col overflow-hidden"
       >
-        {/* Top Viewer Bar: Counter ("Chart 3 of 5"), Zoom Controls, Prev/Next, Close X */}
+        {/* Top Viewer Bar: Counter ("Chart 3 of 5"), Day Label, Zoom Controls, Day Jump, Prev/Next, Close X */}
         <div className="px-3.5 py-2 bg-[#F2D29B] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               data-testid="viewer-chart-counter"
               className="font-heading text-[18px] sm:text-[20px] font-bold uppercase text-[#8B5E3C]"
             >
               Chart {safeIndex + 1} of {items.length}
             </span>
+            {activeDateIso && (
+              <span
+                data-testid="viewer-active-day-badge"
+                className="px-2.5 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E]"
+              >
+                {formatShortWeekdayMonthDay(activeDateIso)}
+              </span>
+            )}
             <span className="px-2.5 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E]">
               {chart.slot === 'entry' ? 'Entry chart' : 'Result chart'}
               {chart.label ? ` • ${chart.label}` : ''}
@@ -506,6 +594,36 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* On-Screen Day Arrows (Shift+Left / Shift+Right) when viewing week / multi-day charts (§2) */}
+            {showDayJumpControls && (
+              <div className="inline-flex items-center gap-1 mr-1">
+                <button
+                  type="button"
+                  data-testid="viewer-prev-day-btn"
+                  disabled={!effectiveCanJumpPrevDay}
+                  onClick={() => handleJumpDay('prev')}
+                  title="Previous day with charts (Shift + Left Arrow)"
+                  aria-label="Previous day with charts"
+                  className="touch-btn h-10 px-2.5 rounded-xl bg-[#E8E0A9] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Prev day</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="viewer-next-day-btn"
+                  disabled={!effectiveCanJumpNextDay}
+                  onClick={() => handleJumpDay('next')}
+                  title="Next day with charts (Shift + Right Arrow)"
+                  aria-label="Next day with charts"
+                  className="touch-btn h-10 px-2.5 rounded-xl bg-[#E8E0A9] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                >
+                  <span className="hidden md:inline">Next day</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Zoom Controls (+, -, Fit, 100%) */}
             <button
               type="button"

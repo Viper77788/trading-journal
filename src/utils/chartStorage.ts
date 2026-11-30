@@ -84,6 +84,60 @@ export async function prefetchDaySignedUrls(
 }
 
 /**
+ * §6: Fetches signed URLs in ONE batch per week (`createSignedUrls`) and caches them in memory.
+ */
+export async function prefetchWeekSignedUrls(
+  weekDates: string[],
+  daysMap: Record<string, DayRecord>
+): Promise<Record<string, string>> {
+  const result: Record<string, string> = {};
+  if (!isSupabaseConfigured || !weekDates || weekDates.length === 0) {
+    return result;
+  }
+
+  const pathsToFetch: string[] = [];
+  for (const dateIso of weekDates) {
+    const day = daysMap[dateIso];
+    if (!day?.trades) continue;
+    for (const trade of day.trades) {
+      for (const chart of trade.charts || []) {
+        if (chart.type === 'upload' && chart.imagePath) {
+          const cached = getCachedSignedUrl(chart.imagePath);
+          if (cached) {
+            result[chart.imagePath] = cached;
+          } else if (!pathsToFetch.includes(chart.imagePath)) {
+            pathsToFetch.push(chart.imagePath);
+          }
+        }
+      }
+    }
+  }
+
+  if (pathsToFetch.length === 0) {
+    return result;
+  }
+
+  try {
+    const { data, error } = await supabase.storage
+      .from(TRADE_CHARTS_BUCKET)
+      .createSignedUrls(pathsToFetch, SIGNED_URL_TTL_SECONDS);
+
+    if (!error && data) {
+      for (const item of data) {
+        if (item.path && item.signedUrl) {
+          setCachedSignedUrl(item.path, item.signedUrl);
+          result[item.path] = item.signedUrl;
+        }
+      }
+    }
+  } catch {
+    // Individual getOrRefreshSignedChartUrl calls will retry as needed
+  }
+
+  return result;
+}
+
+/**
  * Resolves a single signed URL from cache or fetches/refreshes it from Supabase Storage.
  */
 export async function getOrRefreshSignedChartUrl(
