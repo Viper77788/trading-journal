@@ -1852,6 +1852,8 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                         }) => {
                           const x = Number(props.x) || 0;
                           const y = Number(props.y) || 0;
+                          const w = Number(props.width) || 0;
+                          const h = Number(props.height) || 26;
                           return (
                             <text
                               x={x + 8}
