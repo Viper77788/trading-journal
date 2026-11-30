@@ -596,22 +596,20 @@ button:active:not(:disabled),
 }
 
 /* ==========================================================================
-   WEEKLY REVIEW GRID (§3: Desktop >= 1300px 32% / 68%, Tablet Landscape 2-col,
-   Tablet Portrait < 1000px single column with normal page body scroll)
+   WEEKLY REVIEW 4-SUB-TAB SHELL & GRIDS (Desktop: NO page-level scroll, only inner panels scroll;
+   Tablet/Phone < 1000px: single column stacked)
    ========================================================================== */
-.week-review-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-gap, 12px);
+.week-page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 
 @media (max-width: 999.98px) {
-  .week-review-grid {
-    grid-template-columns: minmax(0, 1fr);
-    height: 100%;
-    min-height: 0;
+  .week-page-shell {
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -619,52 +617,122 @@ button:active:not(:disabled),
     padding-right: 2px;
   }
 
-  .week-left-column,
-  .week-right-column {
+  .week-subtab-body {
     height: auto !important;
+    min-height: auto !important;
+    flex: none !important;
     overflow: visible !important;
   }
 }
 
-@media (min-width: 1000px) and (max-width: 1299.98px) {
-  .week-review-grid {
-    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-}
-
-@media (min-width: 1300px) {
-  .week-review-grid {
-    grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-}
-
-.week-summary-cards-grid {
+.week-5-summary-cards-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.week-charts-2col-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
-@media (max-width: 799.98px) {
-  .week-charts-2col-grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (min-width: 600px) and (max-width: 1099.98px) {
+  .week-5-summary-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.week-section-anchor {
-  scroll-margin-top: 56px;
+@media (min-width: 1100px) {
+  .week-5-summary-cards-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
-.week-content-visibility {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
+.week-summary-bottom-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .week-summary-bottom-split {
+    grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.week-2panel-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .week-2panel-split {
+    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.week-improve-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .week-improve-split {
+    grid-template-columns: minmax(0, 50fr) minmax(0, 50fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+/* Large 16:10 thumbnails grid (220-260px min width: 3-4 per row on desktop, 2 on tablet, 1-2 on phone) */
+.week-large-thumbs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 12px;
+}
+
+.week-contact-large-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+/* Hover / Focus gentle scale (transform & opacity only, no blur) */
+.week-thumb-card {
+  transition: transform 140ms ease-out;
+}
+
+.week-thumb-view-pill {
+  opacity: 0;
+  transform: translate3d(0, -2px, 0);
+  transition:
+    opacity 130ms ease-out,
+    transform 130ms ease-out;
+}
+
+@media (hover: hover) {
+  .week-thumb-card:hover {
+    transform: scale(1.015);
+  }
+  .week-thumb-card:hover .week-thumb-view-pill {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.week-thumb-card:focus-visible {
+  transform: scale(1.015);
+  outline: 2px solid #8B5E3C;
+  outline-offset: 2px;
+}
+
+.week-thumb-card:focus-visible .week-thumb-view-pill {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 
 .week-quick-fade {
@@ -672,22 +740,12 @@ button:active:not(:disabled),
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .week-quick-fade {
+  .week-quick-fade,
+  .week-thumb-card,
+  .week-thumb-view-pill {
     transition: none;
+    transform: none !important;
   }
-}
-
-.week-by-trade-thumbs-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 216px));
-  justify-content: end;
-  gap: 8px;
-}
-
-.week-contact-sheet-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 10px;
 }
 
 /* Lined Notepad Textarea for Tomorrow's Lesson */

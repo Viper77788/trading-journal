@@ -12,7 +12,7 @@ import {
   ChevronRight,
   ZoomIn,
   ZoomOut,
-  Maximize2,
+  RotateCcw,
   Edit3,
   Copy,
   Check,
@@ -33,6 +33,7 @@ import {
 } from '../utils/calculations';
 import {
   formatCurrency,
+  formatReadableDate,
   formatShortWeekdayMonthDay,
 } from '../utils/formatters';
 import { parseTradingViewSnapshotLink } from '../utils/tradingView';
@@ -46,6 +47,8 @@ export interface DayChartViewerItem {
   chart: TradeChartAttachment;
   day?: DayRecord;
 }
+
+export type ViewerChartFilter = 'all' | 'losses' | 'mistakes';
 
 export function buildOrderedDayCharts(day: DayRecord): DayChartViewerItem[] {
   const list: DayChartViewerItem[] = [];
@@ -101,13 +104,60 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  const items = useMemo(
+  const allItems = useMemo(
     () =>
       customItems && customItems.length > 0
         ? customItems
         : buildOrderedDayCharts(day),
     [customItems, day]
   );
+
+  // Viewer internal filter: All / Losses only / Mistakes only
+  const [viewerFilter, setViewerFilter] = useState<ViewerChartFilter>('all');
+
+  useEffect(() => {
+    if (isOpen) {
+      setViewerFilter('all');
+    }
+  }, [isOpen]);
+
+  const itemHasMistakes = useCallback(
+    (item: DayChartViewerItem): boolean => {
+      const itemDay = item.day || day;
+      const tags = getEffectiveTradeMistakes(
+        item.trade,
+        item.tradeIndex,
+        itemDay,
+        settings
+      );
+      return tags.length > 0;
+    },
+    [day, settings]
+  );
+
+  const filterCounts = useMemo(() => {
+    let losses = 0;
+    let mistakes = 0;
+    for (const it of allItems) {
+      if ((Number(it.trade.outcome) || 0) < 0) losses += 1;
+      if (itemHasMistakes(it)) mistakes += 1;
+    }
+    return {
+      all: allItems.length,
+      losses,
+      mistakes,
+    };
+  }, [allItems, itemHasMistakes]);
+
+  const items = useMemo(() => {
+    if (viewerFilter === 'losses') {
+      return allItems.filter((it) => (Number(it.trade.outcome) || 0) < 0);
+    }
+    if (viewerFilter === 'mistakes') {
+      return allItems.filter((it) => itemHasMistakes(it));
+    }
+    return allItems;
+  }, [allItems, viewerFilter, itemHasMistakes]);
 
   const [currentIndex, setCurrentIndex] = useState<number>(0);
 
@@ -133,13 +183,13 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       }
     }
     setCurrentIndex(0);
-  }, [isOpen, initialTradeId, initialSlot, items.length]);
+  }, [isOpen, initialTradeId, initialSlot, items.length, viewerFilter]);
 
   const safeIndex =
     items.length > 0 ? Math.max(0, Math.min(items.length - 1, currentIndex)) : 0;
-  const activeItem = items[safeIndex] || null;
+  const activeItem = items[safeIndex] || allItems[0] || null;
 
-  // Zoom & Pan State
+  // Zoom & Pan State (transform only)
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragRef = useRef<{
@@ -170,7 +220,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   useEffect(() => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
-  }, [safeIndex, isOpen]);
+  }, [safeIndex, isOpen, viewerFilter]);
 
   // Review note auto-save with 600ms debounce
   const [reviewDraft, setReviewDraft] = useState<string>('');
@@ -254,7 +304,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     }
   };
 
-  // Preload adjacent chart images (§3)
+  // Preload adjacent chart images so switching feels instant
   useEffect(() => {
     if (!isOpen || items.length <= 1) return;
     const neighborIndices = [
@@ -301,7 +351,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     setCurrentIndex((prev) => (prev + 1) % items.length);
   }, [items.length, flushPendingReview]);
 
-  // Distinct dates inside current items list for built-in multi-day jumping
   const distinctDatesInItems = useMemo(() => {
     const seen: string[] = [];
     for (const it of items) {
@@ -357,7 +406,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     ]
   );
 
-  // Body scroll lock, focus restore, keyboard navigation, and focus trap (§3)
+  // Body scroll lock, focus restore, keyboard navigation, and focus trap
   useEffect(() => {
     if (!isOpen) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
@@ -454,49 +503,41 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       ? Math.round((trade.outcome / trade.riskAmount) * 10) / 10
       : 0;
   const rString = tradeR > 0 ? `+${tradeR}R` : `${tradeR}R`;
-  const createdTimeStr = (() => {
-    try {
-      const dt = new Date(trade.createdAt);
-      if (Number.isNaN(dt.getTime())) return '';
-      return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
-  })();
 
   const handleZoomStep = (delta: number) => {
     setZoom((prev) => {
-      const next = Math.max(0.5, Math.min(4, Math.round((prev + delta) * 100) / 100));
+      const next = Math.max(
+        0.5,
+        Math.min(4, Math.round((prev + delta) * 100) / 100)
+      );
       if (next <= 1) setPan({ x: 0, y: 0 });
       return next;
     });
   };
 
-  const handleZoomFit = () => {
+  const handleResetZoom = () => {
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
 
-  const handleZoom100 = () => {
-    setZoom((prev) => (Math.abs(prev - 1.75) < 0.05 ? 1 : 1.75));
-    setPan({ x: 0, y: 0 });
+  const handleDoubleClickZoom = () => {
+    setZoom((prev) => {
+      const next = prev > 1.1 ? 1 : 2;
+      if (next === 1) setPan({ x: 0, y: 0 });
+      return next;
+    });
   };
 
   const handleStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.22 : -0.22;
+    const delta = e.deltaY < 0 ? 0.25 : -0.25;
     handleZoomStep(delta);
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const now = Date.now();
     if (now - lastTapRef.current < 280) {
-      // Double-tap / double-click toggles 1x <-> 2x zoom (§3)
-      setZoom((prev) => {
-        const next = prev > 1.1 ? 1 : 2;
-        if (next === 1) setPan({ x: 0, y: 0 });
-        return next;
-      });
+      handleDoubleClickZoom();
       lastTapRef.current = 0;
       return;
     }
@@ -555,6 +596,10 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     pinchRef.current.active = false;
   };
 
+  const formattedHeaderDate = activeDateIso
+    ? formatShortWeekdayMonthDay(activeDateIso).replace(',', '')
+    : '';
+
   return createPortal(
     <div
       data-testid="chart-viewer-overlay"
@@ -564,37 +609,82 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       ref={dialogRef}
       tabIndex={-1}
       onClick={handleClose}
-      className="no-print fixed inset-0 z-[10000] bg-[#5C3D2E]/75 flex items-center justify-center p-2 sm:p-4 outline-none viewer-fade-enter"
+      className="no-print fixed inset-0 z-[10000] bg-[#5C3D2E]/80 flex items-center justify-center p-2 sm:p-3 outline-none viewer-fade-enter"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-full max-w-[1440px] max-h-[95dvh] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full h-full max-w-[1620px] max-h-[96dvh] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col overflow-hidden"
       >
-        {/* Top Viewer Bar: Counter ("Chart 3 of 5"), Day Label, Zoom Controls, Day Jump, Prev/Next, Close X */}
+        {/* Top Viewer Bar: Counter ("Chart 3 of 12 - Thu Nov 26"), Filter (All / Losses only / Mistakes only), Zoom & Nav Controls */}
         <div className="px-3.5 py-2 bg-[#F2D29B] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <span
               data-testid="viewer-chart-counter"
               className="font-heading text-[18px] sm:text-[20px] font-bold uppercase text-[#8B5E3C]"
             >
-              Chart {safeIndex + 1} of {items.length}
+              {items.length > 0
+                ? `Chart ${safeIndex + 1} of ${items.length}${formattedHeaderDate ? ` - ${formattedHeaderDate}` : ''}`
+                : '0 Charts in Filter'}
             </span>
-            {activeDateIso && (
-              <span
-                data-testid="viewer-active-day-badge"
-                className="px-2.5 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E]"
-              >
-                {formatShortWeekdayMonthDay(activeDateIso)}
-              </span>
-            )}
+
             <span className="px-2.5 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E]">
               {chart.slot === 'entry' ? 'Entry chart' : 'Result chart'}
               {chart.label ? ` • ${chart.label}` : ''}
             </span>
+
+            {/* Small Filter inside the Viewer: All / Losses only / Mistakes only */}
+            {allItems.length > 1 && (
+              <div
+                role="group"
+                aria-label="Filter charts in viewer"
+                data-testid="viewer-filter-group"
+                className="inline-flex items-center rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] p-0.5 gap-0.5"
+              >
+                <button
+                  type="button"
+                  data-testid="viewer-filter-all"
+                  aria-pressed={viewerFilter === 'all'}
+                  onClick={() => setViewerFilter('all')}
+                  className={`px-2.5 py-1 rounded-lg text-[13px] font-extrabold cursor-pointer transition-colors ${
+                    viewerFilter === 'all'
+                      ? 'bg-[#8B5E3C] text-[#FFFDF7]'
+                      : 'text-[#5C3D2E]'
+                  }`}
+                >
+                  All ({filterCounts.all})
+                </button>
+                <button
+                  type="button"
+                  data-testid="viewer-filter-losses"
+                  aria-pressed={viewerFilter === 'losses'}
+                  onClick={() => setViewerFilter('losses')}
+                  className={`px-2.5 py-1 rounded-lg text-[13px] font-extrabold cursor-pointer transition-colors ${
+                    viewerFilter === 'losses'
+                      ? 'bg-[#9B2C20] text-[#FFFDF7]'
+                      : 'text-[#5C3D2E]'
+                  }`}
+                >
+                  Losses only ({filterCounts.losses})
+                </button>
+                <button
+                  type="button"
+                  data-testid="viewer-filter-mistakes"
+                  aria-pressed={viewerFilter === 'mistakes'}
+                  onClick={() => setViewerFilter('mistakes')}
+                  className={`px-2.5 py-1 rounded-lg text-[13px] font-extrabold cursor-pointer transition-colors ${
+                    viewerFilter === 'mistakes'
+                      ? 'bg-[#8B5E3C] text-[#FFFDF7]'
+                      : 'text-[#5C3D2E]'
+                  }`}
+                >
+                  Mistakes only ({filterCounts.mistakes})
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* On-Screen Day Arrows (Shift+Left / Shift+Right) when viewing week / multi-day charts (§2) */}
+            {/* On-Screen Day Arrows */}
             {showDayJumpControls && (
               <div className="inline-flex items-center gap-1 mr-1">
                 <button
@@ -607,7 +697,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   className="touch-btn h-10 px-2.5 rounded-xl bg-[#E8E0A9] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Prev day</span>
+                  <span className="hidden xl:inline">Prev day</span>
                 </button>
                 <button
                   type="button"
@@ -618,13 +708,13 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   aria-label="Next day with charts"
                   className="touch-btn h-10 px-2.5 rounded-xl bg-[#E8E0A9] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
-                  <span className="hidden md:inline">Next day</span>
+                  <span className="hidden xl:inline">Next day</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
-            {/* Zoom Controls (+, -, Fit, 100%) */}
+            {/* Zoom Controls (-, +, Reset zoom) */}
             <button
               type="button"
               data-testid="viewer-zoom-out"
@@ -635,6 +725,12 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             >
               <ZoomOut className="w-4 h-4" />
             </button>
+            <span
+              data-testid="viewer-zoom-level"
+              className="px-2 py-1 rounded-lg bg-[#FFFBF2] border border-[#8B5E3C]/60 text-[13.5px] font-extrabold text-[#5C3D2E] min-w-[54px] text-center"
+            >
+              {Math.round(zoom * 100)}%
+            </span>
             <button
               type="button"
               data-testid="viewer-zoom-in"
@@ -647,20 +743,13 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             </button>
             <button
               type="button"
-              data-testid="viewer-zoom-fit"
-              onClick={handleZoomFit}
+              data-testid="viewer-zoom-reset"
+              onClick={handleResetZoom}
+              title="Reset zoom to 100%"
               className="touch-btn h-10 px-3 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] flex items-center gap-1 cursor-pointer"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>Fit</span>
-            </button>
-            <button
-              type="button"
-              data-testid="viewer-zoom-100"
-              onClick={handleZoom100}
-              className="touch-btn h-10 px-3 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] cursor-pointer"
-            >
-              100%
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset zoom</span>
             </button>
 
             {/* Prev / Next Chart Buttons */}
@@ -700,49 +789,72 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
           </div>
         </div>
 
-        {/* Main Viewer Body: Landscape/Desktop = 70% Left Image + 30% Right Details; Portrait (<960px) = Image Top + Details Bottom */}
+        {/* Main Viewer Body: Chart Stage (~73% width on desktop) + Calm Pastel Side Panel (~27% width) */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-          {/* Left / Top: Interactive Zoom & Pan Image Stage (~70% on landscape) */}
-          <div className="lg:w-[70%] h-[48%] lg:h-full flex flex-col min-h-0 bg-[#FFFBF2] border-b-2 lg:border-b-0 lg:border-r-2 border-[#8B5E3C]">
-            <div
-              data-testid="viewer-image-stage"
-              onWheel={handleStageWheel}
-              onPointerDown={handleStagePointerDown}
-              onPointerMove={handleStagePointerMove}
-              onPointerUp={handleStagePointerUp}
-              onPointerCancel={handleStagePointerUp}
-              onTouchStart={handleStageTouchStart}
-              onTouchMove={handleStageTouchMove}
-              onTouchEnd={handleStageTouchEnd}
-              className="flex-1 min-h-0 relative overflow-hidden flex items-center justify-center select-none cursor-grab active:cursor-grabbing p-2"
-            >
-              <div
-                style={{
-                  transform: `translate3d(${pan.x.toFixed(1)}px, ${pan.y.toFixed(1)}px, 0) scale(${zoom.toFixed(3)})`,
-                  transition: dragRef.current.dragging
-                    ? 'none'
-                    : 'transform 120ms ease-out',
-                }}
-                className="w-full h-full flex items-center justify-center"
-              >
-                <ChartImageSurface
-                  chart={chart}
-                  variant="viewer"
-                  alt={`Trade #${tradeIndex + 1} ${chart.slot} chart`}
-                  imgClassName="max-w-full max-h-full object-contain rounded-lg"
-                />
+          {/* Left / Top: Interactive Zoom & Pan Image Stage */}
+          <div className="lg:w-[73%] h-[52%] lg:h-full flex flex-col min-h-0 bg-[#FFFBF2] border-b-2 lg:border-b-0 lg:border-r-2 border-[#8B5E3C]">
+            {items.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3">
+                <p className="text-[17px] font-extrabold text-[#5C3D2E] m-0">
+                  No charts match the &ldquo;
+                  {viewerFilter === 'losses' ? 'Losses only' : 'Mistakes only'}
+                  &rdquo; filter.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setViewerFilter('all')}
+                  className="touch-btn px-4 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold text-[#5C3D2E] cursor-pointer"
+                >
+                  Show all charts ({allItems.length})
+                </button>
               </div>
-            </div>
+            ) : (
+              <div
+                data-testid="viewer-image-stage"
+                onWheel={handleStageWheel}
+                onDoubleClick={handleDoubleClickZoom}
+                onPointerDown={handleStagePointerDown}
+                onPointerMove={handleStagePointerMove}
+                onPointerUp={handleStagePointerUp}
+                onPointerCancel={handleStagePointerUp}
+                onTouchStart={handleStageTouchStart}
+                onTouchMove={handleStageTouchMove}
+                onTouchEnd={handleStageTouchEnd}
+                className="flex-1 min-h-0 relative overflow-hidden flex items-center justify-center select-none cursor-grab active:cursor-grabbing p-1.5 sm:p-2"
+              >
+                <div
+                  data-testid="viewer-transform-layer"
+                  style={{
+                    transform: `translate3d(${pan.x.toFixed(1)}px, ${pan.y.toFixed(1)}px, 0) scale(${zoom.toFixed(3)})`,
+                    transition: dragRef.current.dragging
+                      ? 'none'
+                      : 'transform 120ms ease-out',
+                  }}
+                  className="w-full h-full flex items-center justify-center"
+                >
+                  <ChartImageSurface
+                    chart={chart}
+                    variant="viewer"
+                    alt={`Trade #${tradeIndex + 1} ${chart.slot} chart`}
+                    imgClassName="w-full h-full object-contain rounded-lg"
+                  />
+                </div>
+              </div>
+            )}
 
-            {/* Bottom Thumbnail Strip to Jump Across All Charts of the Day (§3) */}
+            {/* Bottom Thumbnail Strip to Jump Across Filtered Charts */}
             {items.length > 1 && (
               <div className="px-3 py-2 bg-[#F0DED4]/75 border-t border-[#8B5E3C]/50 flex items-center gap-2 overflow-x-auto shrink-0">
                 {items.map((item, idx) => {
                   const isCurrent = idx === safeIndex;
-                  const slotShort = item.chart.slot === 'entry' ? 'Entry' : 'Result';
+                  const slotShort =
+                    item.chart.slot === 'entry' ? 'Entry' : 'Result';
+                  const itemDateShort = item.date
+                    ? formatShortWeekdayMonthDay(item.date).split(',')[0]
+                    : '';
                   return (
                     <button
-                      key={`${item.trade.id}-${item.chart.slot}`}
+                      key={`${item.date || ''}-${item.trade.id}-${item.chart.slot}`}
                       type="button"
                       data-testid={`viewer-strip-thumb-${idx}`}
                       onClick={() => {
@@ -760,8 +872,9 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                       ) : (
                         <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span className="text-[13px] whitespace-nowrap">
-                        #{item.tradeIndex + 1} {slotShort}
+                      <span className="text-[13.5px] whitespace-nowrap">
+                        {itemDateShort ? `${itemDateShort} ` : ''}#
+                        {item.tradeIndex + 1} {slotShort}
                       </span>
                     </button>
                   );
@@ -770,11 +883,41 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             )}
           </div>
 
-          {/* Right / Bottom: Trade Details + Review Note Panel (~30% on landscape) */}
-          <div className="lg:w-[30%] flex-1 lg:h-full panel-scroll p-3.5 sm:p-4 space-y-3 bg-[#FFFDF7]">
-            {/* Trade Header + Edit Trade Button */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+          {/* Right / Bottom: Calm Pastel Side Panel (~27% on desktop) */}
+          <div
+            data-testid="viewer-side-panel"
+            className="lg:w-[27%] flex-1 lg:h-full panel-scroll p-3.5 sm:p-4 space-y-3 bg-[#FFFDF7]"
+          >
+            {/* Day and Date Card */}
+            {activeDateIso && (
+              <div
+                data-testid="viewer-side-date"
+                className="px-3 py-2 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex items-center justify-between gap-2"
+              >
+                <span className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]">
+                  {formatReadableDate(activeDateIso)}
+                </span>
+                {onEditTrade && (
+                  <button
+                    type="button"
+                    data-testid="viewer-edit-trade-btn"
+                    onClick={() => {
+                      flushPendingReview();
+                      onClose();
+                      onEditTrade(trade);
+                    }}
+                    className="touch-btn px-2.5 py-1 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit trade</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Trade Pair & Session Card */}
+            <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`px-2.5 py-0.5 rounded-lg border font-heading text-[16px] font-bold ${
                     overLimit
@@ -784,64 +927,55 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 >
                   Trade #{tradeIndex + 1}
                 </span>
-                <span className="text-[19px] font-extrabold text-[#5C3D2E]">
+                <span
+                  data-testid="viewer-side-pair"
+                  className="text-[20px] font-extrabold text-[#5C3D2E]"
+                >
                   {trade.asset}
                 </span>
-                <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[14px] font-bold text-[#5C3D2E]">
-                  {trade.session}
-                </span>
-                {createdTimeStr && (
-                  <span className="text-[13px] font-bold text-[#8B5E3C]">
-                    {createdTimeStr}
-                  </span>
-                )}
               </div>
-
-              {onEditTrade && (
-                <button
-                  type="button"
-                  data-testid="viewer-edit-trade-btn"
-                  onClick={() => {
-                    flushPendingReview();
-                    onClose();
-                    onEditTrade(trade);
-                  }}
-                  className="touch-btn px-3 py-1.5 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <Edit3 className="w-4 h-4" />
-                  <span>Edit trade</span>
-                </button>
-              )}
+              <span
+                data-testid="viewer-side-session"
+                className="px-2.5 py-0.5 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E]"
+              >
+                {trade.session} session
+              </span>
             </div>
 
-            {/* Risk & Result Cards */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="p-2.5 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]">
-                <div className="text-[13px] font-bold text-[#8B5E3C]">
+            {/* Risk $ & Result with R Cards */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+                <div className="text-[14px] font-bold text-[#8B5E3C]">
                   Risked
                 </div>
-                <div className="text-[16px] font-extrabold text-[#5C3D2E]">
+                <div
+                  data-testid="viewer-side-risk"
+                  className="text-[17px] font-extrabold text-[#5C3D2E]"
+                >
                   {formatCurrency(trade.riskAmount)} ({trade.riskPercent}%)
                 </div>
               </div>
 
               <div
-                className={`p-2.5 rounded-xl border border-[#8B5E3C] ${
+                className={`p-2.5 rounded-xl border-2 border-[#8B5E3C] ${
                   isWin
-                    ? 'bg-[#BFE3C0]/70 text-[#2F6B3A]'
-                    : 'bg-[#F5B8B0]/70 text-[#9B2C20]'
+                    ? 'bg-[#BFE3C0]/75 text-[#2F6B3A]'
+                    : 'bg-[#F5B8B0]/75 text-[#9B2C20]'
                 }`}
               >
-                <div className="text-[13px] font-bold">Result</div>
-                <div className="text-[16px] font-extrabold">
+                <div className="text-[14px] font-bold">Result</div>
+                <div
+                  data-testid="viewer-side-result"
+                  className="text-[17px] font-extrabold"
+                >
                   {formatCurrency(trade.outcome, true)} ({rString})
                 </div>
               </div>
             </div>
 
-            {/* Chart Label & Copy Original Link (for TradingView snapshots — §3) */}
-            <div className="p-2.5 rounded-xl bg-[#DCEEF2]/60 border border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[14px] font-bold text-[#5C3D2E]">
+            {/* Chart Slot & Copy Original Link */}
+            <div className="p-2.5 rounded-xl bg-[#DCEEF2]/65 border border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[15px] font-bold text-[#5C3D2E]">
                 <strong>
                   {chart.slot === 'entry' ? 'Entry chart' : 'Result chart'}
                 </strong>
@@ -853,7 +987,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   type="button"
                   data-testid="viewer-copy-tv-link"
                   onClick={handleCopyTvLink}
-                  className="px-2.5 py-1 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
                 >
                   {copiedTvLink ? (
                     <>
@@ -870,25 +1004,29 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               )}
             </div>
 
-            {/* Tags (including Over Trading) */}
-            {effectiveMistakes.length > 0 && (
-              <div className="space-y-1">
-                <div className="text-[13px] font-bold text-[#8B5E3C]">
-                  Tags &amp; Rule Status
+            {/* Mistake Tags (Full tags appear in the viewer) */}
+            <div className="p-2.5 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C] space-y-1.5">
+              <div className="text-[14px] font-bold text-[#8B5E3C]">
+                Mistake Tags
+              </div>
+              {effectiveMistakes.length === 0 ? (
+                <div className="text-[15px] font-extrabold text-[#2F6B3A]">
+                  Clean trade — no mistakes tagged
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+              ) : (
+                <div
+                  data-testid="viewer-side-mistakes"
+                  className="flex flex-wrap gap-1.5"
+                >
                   {effectiveMistakes.map((m) => {
                     const minor = isMinorMistake(m);
-                    const isOver = m === 'Over Trading';
                     return (
                       <span
                         key={m}
-                        className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[13px] font-extrabold ${
-                          isOver
-                            ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                            : minor
-                              ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                              : 'bg-[#F8D0CC] text-[#9B2C20]'
+                        className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
+                          minor
+                            ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                            : 'bg-[#F8D0CC] text-[#9B2C20]'
                         }`}
                       >
                         {m}
@@ -896,23 +1034,23 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                     );
                   })}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Quick Note */}
             {trade.notes && (
               <div className="p-2.5 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]">
-                <div className="text-[13px] font-bold text-[#8B5E3C]">
-                  Quick note
+                <div className="text-[14px] font-bold text-[#8B5E3C]">
+                  Trade note
                 </div>
-                <p className="text-[15px] font-semibold text-[#5C3D2E] m-0 mt-0.5">
+                <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 mt-0.5">
                   {trade.notes}
                 </p>
               </div>
             )}
 
-            {/* Review Note Box with 600ms Debounced Auto-Save & Quick-Pick Reason Chips (§3) */}
-            <div className="p-3 rounded-xl bg-[#E8E0A9]/60 border-2 border-[#8B5E3C] space-y-2">
+            {/* Review Note Box with 600ms Debounced Auto-Save & Quick-Pick Reason Chips */}
+            <div className="p-3 rounded-xl bg-[#E8E0A9]/65 border-2 border-[#8B5E3C] space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="viewer-review-note"
@@ -922,7 +1060,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 </label>
                 <span
                   data-testid="viewer-review-note-status"
-                  className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12px] font-extrabold ${
+                  className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12.5px] font-extrabold ${
                     reviewSaveStatus === 'saved'
                       ? 'bg-[#BFE3C0] text-[#2F6B3A]'
                       : 'bg-[#F7E2A0] text-[#5C3D2E]'
@@ -932,7 +1070,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 </span>
               </div>
 
-              {/* Quick-Pick Reason Chips */}
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_REVIEW_REASON_CHIPS.map((chip) => (
                   <button
@@ -940,7 +1077,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                     type="button"
                     data-testid={`review-reason-chip-${chip}`}
                     onClick={() => handleAppendReasonChip(chip)}
-                    className="px-2.5 py-1 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-bold text-[#5C3D2E] cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-bold text-[#5C3D2E] cursor-pointer"
                   >
                     + {chip}
                   </button>
@@ -954,7 +1091,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 value={reviewDraft}
                 onChange={(e) => handleReviewChange(e.target.value)}
                 placeholder="Why did this trade go this way?"
-                className="w-full p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[15px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
+                className="w-full p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
               />
             </div>
           </div>
