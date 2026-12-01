@@ -1749,8 +1749,8 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
           wonAmount: row.wonAmount,
           totalPnl: row.totalPnl,
           barLostMag: Math.max(12, Math.round(row.lostAbs)),
-          shortBarLabel: `${lostShort} - ${tradesText}`,
-          tooltipBreakdown: `${lostTooltipText} • ${wonTooltipText} • ${netTooltipText} (${tradesText})`,
+          shortBarLabel: `${lostShort} · ${tradesText}`,
+          tooltipBreakdown: `${lostTooltipText} · ${wonTooltipText} · ${netTooltipText} (${tradesText})`,
           isMinor: row.isMinor,
         };
       });
