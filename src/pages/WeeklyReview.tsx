@@ -1699,15 +1699,19 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
 
     const mergedChartData = useMemo(() => {
       return mistakesSortedByLost.map((row) => {
-        const lostText =
+        const lostShort =
+          row.lostAbs > 0
+            ? `-$${Math.round(row.lostAbs).toLocaleString('en-US')}`
+            : '$0';
+        const lostTooltipText =
           row.lostAbs > 0
             ? `Lost -$${Math.round(row.lostAbs).toLocaleString('en-US')}`
             : 'Lost $0';
-        const wonText =
+        const wonTooltipText =
           row.wonAmount > 0
             ? `Won +$${Math.round(row.wonAmount).toLocaleString('en-US')}`
             : 'Won $0';
-        const netText = `Net ${formatWholeDollarsSigned(row.totalPnl)}`;
+        const netTooltipText = `Net ${formatWholeDollarsSigned(row.totalPnl)}`;
         const tradesText = `${row.tradesCount} ${
           row.tradesCount === 1 ? 'trade' : 'trades'
         }`;
@@ -1721,15 +1725,34 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
           wonAmount: row.wonAmount,
           totalPnl: row.totalPnl,
           barLostMag: Math.max(12, Math.round(row.lostAbs)),
-          combinedLabel: `${lostText} - ${wonText} - ${netText} - ${tradesText}`,
+          shortBarLabel: `${lostShort} - ${tradesText}`,
+          tooltipBreakdown: `${lostTooltipText} • ${wonTooltipText} • ${netTooltipText} (${tradesText})`,
           isMinor: row.isMinor,
         };
       });
     }, [mistakesSortedByLost]);
 
-    const maxLostValue = useMemo(() => {
-      if (mergedChartData.length === 0) return 100;
-      return Math.max(...mergedChartData.map((d) => d.barLostMag), 100);
+    // Nice round axis ticks up to the next round number above the largest loss (e.g. $0, $250, $500, $750, $1,000)
+    const lossAxisScale = useMemo(() => {
+      const rawMax =
+        mergedChartData.length === 0
+          ? 250
+          : Math.max(...mergedChartData.map((d) => d.lostAbs), 100);
+      let step = 250;
+      if (rawMax <= 100) step = 25;
+      else if (rawMax <= 250) step = 50;
+      else if (rawMax <= 500) step = 100;
+      else if (rawMax <= 1250) step = 250;
+      else if (rawMax <= 2500) step = 500;
+      else if (rawMax <= 5000) step = 1000;
+      else step = 2500;
+
+      const domainMax = Math.max(step, Math.ceil(rawMax / step) * step);
+      const ticks: number[] = [];
+      for (let v = 0; v <= domainMax; v += step) {
+        ticks.push(v);
+      }
+      return { domainMax, ticks };
     }, [mergedChartData]);
 
     return (
@@ -1868,7 +1891,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                                 ? `+$${Math.round(row.wonAmount).toLocaleString('en-US')}`
                                 : '$0'}
                             </strong>{' '}
-                            • Net{' '}
+                            - Net{' '}
                             <strong
                               className={
                                 row.totalPnl >= 0
@@ -1988,7 +2011,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                   <BarChart
                     layout="vertical"
                     data={mergedChartData}
-                    margin={{ top: 14, right: 320, left: 10, bottom: 14 }}
+                    margin={{ top: 14, right: 168, left: 10, bottom: 14 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -1996,9 +2019,10 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                     />
                     <XAxis
                       type="number"
-                      domain={[0, Math.round(maxLostValue * 1.15)]}
+                      domain={[0, lossAxisScale.domainMax]}
+                      ticks={lossAxisScale.ticks}
                       tickFormatter={(v: number) =>
-                        `-$${Math.round(v).toLocaleString('en-US')}`
+                        `$${Math.round(v).toLocaleString('en-US')}`
                       }
                       stroke="#5C3D2E"
                       tick={{
@@ -2034,12 +2058,12 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                         _name: string,
                         item: {
                           payload?: {
-                            combinedLabel?: string;
+                            tooltipBreakdown?: string;
                           };
                         }
                       ) => [
-                        item?.payload?.combinedLabel || '',
-                        'Mistake Cost Breakdown',
+                        item?.payload?.tooltipBreakdown || '',
+                        'Cost Breakdown',
                       ]}
                     />
                     <Bar
@@ -2059,7 +2083,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                         />
                       ))}
                       <LabelList
-                        dataKey="combinedLabel"
+                        dataKey="shortBarLabel"
                         content={(props: {
                           x?: number | string;
                           y?: number | string;
@@ -2077,7 +2101,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                               y={y + h / 2 + 5}
                               textAnchor="start"
                               fill="#5C3D2E"
-                              fontSize={15}
+                              fontSize={15.5}
                               fontWeight={800}
                             >
                               {props.value}
