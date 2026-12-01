@@ -250,14 +250,14 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
     return (
       <div
         data-testid={`${testIdPrefix}-trade-card-${tradeIndex + 1}`}
-        className={`week-compact-trade-row px-3 py-2 rounded-2xl bg-[#FFFBF2] border-2 ${
+        className={`week-compact-trade-row px-2.5 py-1.5 rounded-2xl bg-[#FFFBF2] border-2 ${
           overLimit ? 'border-[#9B2C20]' : 'border-[#8B5E3C]'
         }`}
       >
         {/* LEFT COLUMN: 3 clean lines */}
-        <div className="flex-1 min-w-0 space-y-1.5">
-          {/* Line 1: "#1 XAUUSD - London - $205 (0.82%)" + result pill at right + small Open day icon button */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex-1 min-w-0 space-y-1">
+          {/* Line 1: "#1 XAUUSD - London - $205 (0.82%)" + result pill (-$205 · -1.00R) at right + small Open day icon button */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {showDateBadge && (
                 <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] shrink-0">
@@ -287,9 +287,21 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
                     : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
                 }`}
               >
-                {formatWholeDollarsSigned(trade.outcome)}{' '}
+                {formatWholeDollarsSigned(trade.outcome)} ·{' '}
                 {formatRMultiple(rMult)}
               </span>
+
+              {/* When trade has no chart, show circular Review check badge at the end of the row */}
+              {hasReviewNote && orderedCharts.length === 0 && (
+                <span
+                  data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
+                  title="Reviewed"
+                  aria-label="Reviewed"
+                  className="w-6 h-6 rounded-full bg-[#BFE3C0] border border-[#8B5E3C] text-[#2F6B3A] inline-flex items-center justify-center shrink-0"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                </span>
+              )}
 
               {onOpenDay && (
                 <button
@@ -306,7 +318,7 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
             </div>
           </div>
 
-          {/* Line 2: Mistake tag chips (full names) or green "Clean" chip + tiny "✓ Review" chip if review exists */}
+          {/* Line 2: Mistake tag chips (full names) or green "Clean" chip (Review badge is NOT mixed with mistake tags) */}
           <div className="flex flex-wrap items-center gap-1.5">
             {effectiveTags.length === 0 ? (
               <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/70 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]">
@@ -326,31 +338,6 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
                 </span>
               ))
             )}
-
-            {hasReviewNote &&
-              (orderedCharts.length > 0 ? (
-                <button
-                  type="button"
-                  data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
-                  onClick={() =>
-                    onOpenWeekChartViewer(trade.id, firstChartSlot, dateIso)
-                  }
-                  title={`Review saved: "${trade.reviewNote}" — Click to view in chart viewer`}
-                  className="px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5 text-[#2F6B3A] stroke-[3]" />
-                  <span>Review</span>
-                </button>
-              ) : (
-                <span
-                  data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
-                  title={`Review saved: "${trade.reviewNote}"`}
-                  className="px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
-                >
-                  <Check className="w-3.5 h-3.5 text-[#2F6B3A] stroke-[3]" />
-                  <span>Review</span>
-                </span>
-              ))}
           </div>
 
           {/* Line 3: Trade note, fully wrapped (NO "...") */}
@@ -361,11 +348,12 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
           )}
         </div>
 
-        {/* RIGHT COLUMN: 1 chart (~240-256px wide) or 2 charts side-by-side (~200px each) */}
+        {/* RIGHT COLUMN: 1 chart (~216-222px wide, NO slot pill needed) or 2 charts side-by-side (~196px each, WITH small ENTRY/RESULT pills) */}
         {hasSingleChart && (
-          <div className="w-full sm:w-[244px] xl:w-[252px] shrink-0">
+          <div className="relative w-full sm:w-[216px] xl:w-[222px] shrink-0">
             <ChartThumb
               chart={orderedCharts[0]}
+              showSlotPill={false}
               alt={`#${tradeIndex + 1} ${trade.asset} ${orderedCharts[0].slot} chart`}
               title={`Open #${tradeIndex + 1} ${trade.asset} ${orderedCharts[0].slot} chart`}
               testId={`${testIdPrefix}-thumb-${trade.id}-${orderedCharts[0].slot}`}
@@ -377,15 +365,33 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
                 )
               }
             />
+
+            {/* Small icon-only circular Review check badge next to thumbnail's top-right corner */}
+            {hasReviewNote && (
+              <button
+                type="button"
+                data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenWeekChartViewer(trade.id, firstChartSlot, dateIso);
+                }}
+                title="Reviewed, open chart"
+                aria-label="Reviewed, open chart"
+                className="absolute -top-1.5 -right-1.5 z-10 w-6 h-6 rounded-full bg-[#BFE3C0] border-2 border-[#8B5E3C] text-[#2F6B3A] flex items-center justify-center cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+              </button>
+            )}
           </div>
         )}
 
         {hasTwoCharts && (
-          <div className="w-full sm:w-[408px] grid grid-cols-2 gap-2 shrink-0">
+          <div className="relative w-full sm:w-[396px] grid grid-cols-2 gap-1.5 shrink-0">
             {orderedCharts.map((chart) => (
               <ChartThumb
                 key={`${trade.id}-${chart.slot}`}
                 chart={chart}
+                showSlotPill={true}
                 alt={`#${tradeIndex + 1} ${trade.asset} ${chart.slot} chart`}
                 title={`Open #${tradeIndex + 1} ${trade.asset} ${chart.slot} chart`}
                 testId={`${testIdPrefix}-thumb-${trade.id}-${chart.slot}`}
@@ -394,6 +400,23 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
                 }
               />
             ))}
+
+            {/* Small icon-only circular Review check badge next to thumbnail's top-right corner */}
+            {hasReviewNote && (
+              <button
+                type="button"
+                data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenWeekChartViewer(trade.id, firstChartSlot, dateIso);
+                }}
+                title="Reviewed, open chart"
+                aria-label="Reviewed, open chart"
+                className="absolute -top-1.5 -right-1.5 z-10 w-6 h-6 rounded-full bg-[#BFE3C0] border-2 border-[#8B5E3C] text-[#2F6B3A] flex items-center justify-center cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -1303,10 +1326,11 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                         }}
                         className="week-thumb-card group rounded-2xl border border-[#8B5E3C] bg-[#FFFDF7] overflow-hidden flex flex-col text-left cursor-pointer outline-none"
                       >
-                        {/* Shared 16:9 ChartThumb (object-fit: contain, safe trim, no cropping of axis or logo) */}
+                        {/* Shared 16:9 ChartThumb (object-fit: contain, safe trim, no cropping of axis or logo, compact slot pill shown in contact sheet) */}
                         <ChartThumb
                           chart={chart}
                           interactive={false}
+                          showSlotPill={true}
                           alt={`${slotUpper} - #${idx + 1} ${trade.asset} - ${trade.session}`}
                           className="rounded-none border-0 border-b border-[#8B5E3C]"
                         />
@@ -1322,7 +1346,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                             {trade.session}
                           </div>
 
-                          {/* Line 2: result pill + full mistake tag chips (wrapped) */}
+                          {/* Line 2: result pill (-$205 · -1.00R) + full mistake tag chips (wrapped) */}
                           <div
                             data-testid={`contact-card-line2-${trade.id}-${chart.slot}`}
                             className="flex flex-wrap items-center gap-1.5"
@@ -1334,7 +1358,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                                   : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
                               }`}
                             >
-                              {formatWholeDollarsSigned(trade.outcome)}{' '}
+                              {formatWholeDollarsSigned(trade.outcome)} ·{' '}
                               {formatRMultiple(rMult)}
                             </span>
 
@@ -1372,9 +1396,9 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
             <section
               aria-label="Day trades and charts"
               data-testid="day-review-trades-panel"
-              className="paper-sheet p-3 flex flex-col min-h-0 h-full panel-scroll space-y-2.5"
+              className="paper-sheet p-2.5 flex flex-col min-h-0 h-full panel-scroll space-y-2"
             >
-              <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="px-3.5 py-1.5 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
                   TRADES ON {formatReadableDate(selectedDayIso)} (
                   {trades.length})
@@ -1400,7 +1424,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                   No trades this day
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {trades.map((trade, idx) => {
                     const effectiveTags = getEffectiveTradeMistakes(
                       trade,
@@ -1949,7 +1973,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                         {isExpanded && (
                           <div
                             data-testid={`week-mistake-expanded-${row.tag}`}
-                            className="p-3 bg-[#FFFDF7] border-t-2 border-[#8B5E3C] space-y-2.5"
+                            className="p-2.5 bg-[#FFFDF7] border-t-2 border-[#8B5E3C] space-y-1.5"
                           >
                             {row.trades.map((inst) => (
                               <TradeWithChartsRow

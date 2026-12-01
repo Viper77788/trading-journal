@@ -1119,7 +1119,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
             }`}
           >
-            {formatWholeDollarViewer(trade.outcome)}, {rString}
+            {formatWholeDollarViewer(trade.outcome)} · {rString}
           </span>
           <span
             data-testid="viewer-side-risk"

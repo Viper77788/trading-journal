@@ -543,6 +543,7 @@ export interface ChartThumbProps {
   title?: string;
   onClick?: () => void;
   interactive?: boolean;
+  showSlotPill?: boolean;
   testId?: string;
   className?: string;
 }
@@ -554,11 +555,11 @@ export const ChartThumb: React.FC<ChartThumbProps> = React.memo(
     title,
     onClick,
     interactive = true,
+    showSlotPill = false,
     testId,
     className = '',
   }) => {
     const slotUpper = chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
-    const isEntry = chart.slot === 'entry';
 
     const content = (
       <>
@@ -571,24 +572,22 @@ export const ChartThumb: React.FC<ChartThumbProps> = React.memo(
           imgClassName="w-full h-full object-contain bg-[#F3E7D6]"
         />
 
-        {/* Small ENTRY or RESULT pill in top-left corner (16px text) */}
-        <span
-          data-testid="chart-thumb-slot-pill"
-          className={`pointer-events-none absolute top-1.5 left-1.5 px-2 py-0.5 rounded-lg border border-[#8B5E3C] font-heading text-[16px] font-bold uppercase leading-none ${
-            isEntry
-              ? 'bg-[#DCEEF2] text-[#5C3D2E]'
-              : 'bg-[#F2D29B] text-[#5C3D2E]'
-          }`}
-        >
-          {slotUpper}
-        </span>
+        {/* Small compact solid-cream ENTRY or RESULT pill in top-left corner — shown only when needed (2-chart trade or contact sheet) */}
+        {showSlotPill && (
+          <span
+            data-testid="chart-thumb-slot-pill"
+            className="pointer-events-none absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-[#FFFDF7] border border-[#8B5E3C] font-heading text-[11px] font-bold uppercase tracking-wide text-[#5C3D2E] leading-none"
+          >
+            {slotUpper}
+          </span>
+        )}
 
         {/* "View" hint on hover/focus only (transform & opacity only, no blur) */}
         <span
           data-testid="week-thumb-view-hint"
-          className="week-thumb-view-pill pointer-events-none absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
+          className="week-thumb-view-pill pointer-events-none absolute top-1 right-1 px-2 py-0.5 rounded-md bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
         >
-          <Eye className="w-3.5 h-3.5 text-[#8B5E3C]" />
+          <Eye className="w-3 h-3 text-[#8B5E3C]" />
           <span>View</span>
         </span>
       </>
