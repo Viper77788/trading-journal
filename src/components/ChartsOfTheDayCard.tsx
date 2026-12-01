@@ -6,8 +6,9 @@ import { TradeChartSlot } from '../types/trade';
 import {
   getEffectiveTradeMistakes,
   isTradeOverLimit,
+  calculateTradeR,
 } from '../utils/calculations';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatRMultiple } from '../utils/formatters';
 import { ChartThumbnailCard } from './ChartThumbnail';
 
 const CHARTS_CARD_EXPANDED_KEY = 'chartsOfTheDayExpanded';
@@ -173,11 +174,8 @@ export const ChartsOfTheDayCard: React.FC<ChartsOfTheDayCardProps> = React.memo(
             ) : (
               tradesWithCharts.map(({ trade, tradeIndex }) => {
                 const isWin = trade.outcome >= 0;
-                const tradeR =
-                  trade.riskAmount > 0
-                    ? Math.round((trade.outcome / trade.riskAmount) * 10) / 10
-                    : 0;
-                const rString = tradeR > 0 ? `+${tradeR}R` : `${tradeR}R`;
+                const tradeR = calculateTradeR(trade);
+                const rString = formatRMultiple(tradeR);
                 const overLimit = isTradeOverLimit(tradeIndex, day, settings);
                 const effectiveMistakes = getEffectiveTradeMistakes(
                   trade,
