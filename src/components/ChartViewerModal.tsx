@@ -1271,14 +1271,14 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         {/* ZONE 1: FIXED 56px TOP BAR (NO user-written text here — nothing moves or resizes when captions/tags change) */}
         <header
           data-testid="viewer-top-bar"
-          className="h-[56px] shrink-0 px-3 bg-[#F2D29B] border-b border-[#8B5E3C] flex items-center justify-between gap-2 relative z-30"
+          className="h-[56px] shrink-0 px-2.5 lg:px-3 bg-[#F2D29B] border-b border-[#8B5E3C] flex items-center justify-between gap-1.5 lg:gap-2 relative z-30"
         >
           {/* LEFT (fixed space): "Chart 4 of 14" + small date "Mon Nov 23" + always-reserved ENTRY | RESULT segmented switch */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="flex items-baseline gap-2 min-w-[190px] sm:min-w-[225px] shrink-0">
+          <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
+            <div className="flex items-baseline gap-2 min-w-[116px] lg:min-w-[220px] shrink-0">
               <span
                 data-testid="viewer-chart-counter"
-                className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] whitespace-nowrap"
+                className="font-heading text-[16px] lg:text-[18px] font-bold uppercase text-[#5C3D2E] whitespace-nowrap"
               >
                 {items.length > 0
                   ? `Chart ${safeIndex + 1} of ${items.length}`
@@ -1287,7 +1287,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               {formattedHeaderDate && (
                 <span
                   data-testid="viewer-header-date"
-                  className="text-[14.5px] font-extrabold text-[#8B5E3C] whitespace-nowrap hidden sm:inline"
+                  className="text-[14.5px] font-extrabold text-[#8B5E3C] whitespace-nowrap hidden lg:inline"
                 >
                   {formattedHeaderDate}
                 </span>
@@ -1299,7 +1299,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               role="group"
               aria-label="Switch Entry or Result chart"
               data-testid="viewer-slot-switch"
-              className="h-[40px] inline-flex items-center rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] p-0.5 gap-0.5 shrink-0"
+              className="h-[38px] lg:h-[40px] inline-flex items-center rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] p-0.5 gap-0.5 shrink-0"
             >
               <button
                 type="button"
@@ -1317,7 +1317,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                     ? 'Show Entry chart'
                     : 'No Entry chart for this trade'
                 }
-                className={`h-[34px] w-[72px] rounded-lg text-[14px] font-extrabold transition-colors ${
+                className={`h-[32px] lg:h-[34px] w-[58px] lg:w-[72px] rounded-lg text-[13px] lg:text-[14px] font-extrabold transition-colors ${
                   chart.slot === 'entry'
                     ? 'bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] cursor-pointer'
                     : sameTradeSlotIndices.entryIdx >= 0
@@ -1343,7 +1343,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                     ? 'Show Result chart'
                     : 'No Result chart for this trade'
                 }
-                className={`h-[34px] w-[72px] rounded-lg text-[14px] font-extrabold transition-colors ${
+                className={`h-[32px] lg:h-[34px] w-[58px] lg:w-[72px] rounded-lg text-[13px] lg:text-[14px] font-extrabold transition-colors ${
                   chart.slot === 'result'
                     ? 'bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] cursor-pointer'
                     : sameTradeSlotIndices.resultIdx >= 0
@@ -1367,7 +1367,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   aria-expanded={isFilterMenuOpen}
                   onClick={() => setIsFilterMenuOpen((prev) => !prev)}
                   title="Filter charts in viewer"
-                  className="h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="h-[38px] lg:h-[40px] px-2.5 lg:px-3.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] lg:text-[15px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 lg:gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <span>{currentFilterLabel}</span>
                   <ChevronDown className="w-4 h-4 text-[#8B5E3C]" />
@@ -1433,15 +1433,15 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             )}
           </div>
 
-          {/* RIGHT: Zoom out, "100%" (fixed-width click=Fit), Zoom in, Panel toggle icon, Prev, Next, Close (all 40px) */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* RIGHT: Zoom out, "100%" (fixed-width click=Fit), Zoom in, Panel toggle icon, Prev, Next, Close (all 40px on desktop, 36px on tablet portrait) */}
+          <div className="flex items-center gap-1 lg:gap-1.5 shrink-0">
             <button
               type="button"
               data-testid="viewer-zoom-out"
               onClick={() => handleZoomStep(-0.5)}
               title="Zoom out (-)"
               aria-label="Zoom out"
-              className="w-[40px] h-[40px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+              className="w-[36px] h-[36px] lg:w-[40px] lg:h-[40px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
@@ -1452,7 +1452,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               onClick={handleFitZoom}
               title="Click to Fit chart (100%)"
               aria-label={`Current zoom ${zoomPercent}%. Click to Fit.`}
-              className={`w-[66px] h-[40px] rounded-xl border border-[#8B5E3C] text-[14.5px] font-extrabold flex items-center justify-center cursor-pointer ${
+              className={`w-[56px] h-[36px] lg:w-[66px] lg:h-[40px] rounded-xl border border-[#8B5E3C] text-[13.5px] lg:text-[14.5px] font-extrabold flex items-center justify-center cursor-pointer ${
                 isZoomedIn
                   ? 'bg-[#DCEEF2] text-[#5C3D2E]'
                   : 'bg-[#FFFDF7] text-[#5C3D2E]'
@@ -1467,7 +1467,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               onClick={() => handleZoomStep(0.5)}
               title="Zoom in (+)"
               aria-label="Zoom in"
-              className="w-[40px] h-[40px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+              className="w-[36px] h-[36px] lg:w-[40px] lg:h-[40px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
@@ -1483,7 +1483,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               aria-label={
                 isSidePanelVisible ? 'Hide trade panel' : 'Show trade panel'
               }
-              className={`w-[40px] h-[40px] rounded-xl border border-[#8B5E3C] flex items-center justify-center cursor-pointer transition-colors ${
+              className={`w-[36px] h-[36px] lg:w-[40px] lg:h-[40px] rounded-xl border border-[#8B5E3C] flex items-center justify-center cursor-pointer transition-colors ${
                 isSidePanelVisible
                   ? 'bg-[#FFFDF7] text-[#5C3D2E]'
                   : 'bg-[#8B5E3C] text-[#FFFDF7]'
@@ -1503,7 +1503,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               onClick={goPrev}
               title="Previous chart (P • Shift+Left for previous day)"
               aria-label="Previous chart"
-              className="w-[40px] h-[40px] rounded-xl bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-40"
+              className="w-[36px] h-[36px] lg:w-[40px] lg:h-[40px] rounded-xl bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-40"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -1515,7 +1515,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               onClick={goNext}
               title="Next chart (N • Shift+Right for next day)"
               aria-label="Next chart"
-              className="w-[40px] h-[40px] rounded-xl bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-40"
+              className="w-[36px] h-[36px] lg:w-[40px] lg:h-[40px] rounded-xl bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-40"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -1526,7 +1526,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               onClick={handleClose}
               title="Close (Esc)"
               aria-label="Close chart viewer"
-              className="w-[40px] h-[40px] rounded-xl bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
+              className="w-[36px] h-[36px] lg:w-[40px] lg:h-[40px] rounded-xl bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
