@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Link2,
   Image as ImageIcon,
@@ -14,106 +14,12 @@ import {
   getCachedSignedUrl,
   getOrRefreshSignedChartUrl,
 } from '../utils/chartStorage';
+import {
+  SafeTrimInsets,
+  getCachedSafeTrimInsets,
+  measureSafeWhiteBorderInsets,
+} from '../utils/chartBorderTrim';
 import { isMinorMistake } from '../utils/calculations';
-import { detectNearWhiteBorderCrop } from '../utils/chartCompression';
-
-const displayTrimCache = new Map<
-  string,
-  { url: string | null; w: number; h: number }
->();
-
-/**
- * Safely attempts to trim near-white outer borders (up to 6% per side) from an existing image URL
- * ONLY if the image can be loaded and read safely on a canvas (no CORS error).
- * If CORS blocks canvas read or no near-white border exists, returns null without failing.
- */
-async function tryTrimNearWhiteBordersAtDisplayTime(
-  imageUrl: string,
-  cacheKey: string
-): Promise<{ url: string | null; w: number; h: number }> {
-  const cached = displayTrimCache.get(cacheKey);
-  if (cached) return cached;
-
-  return new Promise((resolve) => {
-    try {
-      const probe = new Image();
-      probe.crossOrigin = 'anonymous';
-      probe.referrerPolicy = 'no-referrer';
-      probe.onload = () => {
-        try {
-          const nw = probe.naturalWidth || probe.width || 0;
-          const nh = probe.naturalHeight || probe.height || 0;
-          if (nw < 80 || nh < 80) {
-            const res = { url: null, w: nw, h: nh };
-            displayTrimCache.set(cacheKey, res);
-            resolve(res);
-            return;
-          }
-          const crop = detectNearWhiteBorderCrop(probe, nw, nh);
-          if (!crop.trimmed) {
-            const res = { url: null, w: nw, h: nh };
-            displayTrimCache.set(cacheKey, res);
-            resolve(res);
-            return;
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = crop.sw;
-          canvas.height = crop.sh;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            const res = { url: null, w: nw, h: nh };
-            displayTrimCache.set(cacheKey, res);
-            resolve(res);
-            return;
-          }
-          ctx.drawImage(
-            probe,
-            crop.sx,
-            crop.sy,
-            crop.sw,
-            crop.sh,
-            0,
-            0,
-            crop.sw,
-            crop.sh
-          );
-          canvas.toBlob(
-            (blob) => {
-              if (!blob) {
-                const res = { url: null, w: nw, h: nh };
-                displayTrimCache.set(cacheKey, res);
-                resolve(res);
-                return;
-              }
-              const trimmedUrl = URL.createObjectURL(blob);
-              const res = { url: trimmedUrl, w: crop.sw, h: crop.sh };
-              displayTrimCache.set(cacheKey, res);
-              resolve(res);
-            },
-            'image/webp',
-            0.9
-          );
-        } catch {
-          const res = {
-            url: null,
-            w: probe.naturalWidth || 0,
-            h: probe.naturalHeight || 0,
-          };
-          displayTrimCache.set(cacheKey, res);
-          resolve(res);
-        }
-      };
-      probe.onerror = () => {
-        const res = { url: null, w: 0, h: 0 };
-        displayTrimCache.set(cacheKey, res);
-        resolve(res);
-      };
-      probe.src = imageUrl;
-    } catch {
-      resolve({ url: null, w: 0, h: 0 });
-    }
-  });
-}
 
 interface ChartImageSurfaceProps {
   chart: TradeChartAttachment;
@@ -121,7 +27,12 @@ interface ChartImageSurfaceProps {
   alt?: string;
   imgClassName?: string;
   draggable?: boolean;
-  onImageDimensions?: (dims: { naturalWidth: number; naturalHeight: number }) => void;
+  applySafeTrim?: boolean;
+  surfaceBgClass?: string;
+  onImageDimensions?: (dims: {
+    naturalWidth: number;
+    naturalHeight: number;
+  }) => void;
 }
 
 export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
@@ -129,10 +40,17 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
     chart,
     variant,
     alt = 'Trade chart',
-    imgClassName = 'w-full h-full object-cover',
+    imgClassName = 'w-full h-full object-contain',
     draggable = false,
+    applySafeTrim = false,
+    surfaceBgClass = 'bg-[#F3E7D6]',
     onImageDimensions,
   }) => {
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const [containerSize, setContainerSize] = useState<{
+      w: number;
+      h: number;
+    }>({ w: 0, h: 0 });
     const [candidateIdx, setCandidateIdx] = useState(0);
     const [hasFailed, setHasFailed] = useState(false);
     const [isLoaded, setIsLoaded] = useState(false);
@@ -142,16 +60,32 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       chart.type === 'upload' ? getCachedSignedUrl(chart.imagePath) : null
     );
     const [retriedSignedUrl, setRetriedSignedUrl] = useState(false);
-    const [trimmedOverrideUrl, setTrimmedOverrideUrl] = useState<string | null>(
-      null
-    );
+    const [trimInsets, setTrimInsets] = useState<SafeTrimInsets | null>(null);
+
+    // Observe wrapper dimensions only when safe CSS trim is active
+    useEffect(() => {
+      if (!applySafeTrim || !containerRef.current) return;
+      const el = containerRef.current;
+      const measure = () => {
+        const w = el.clientWidth;
+        const h = el.clientHeight;
+        setContainerSize((prev) =>
+          prev.w === w && prev.h === h ? prev : { w, h }
+        );
+      };
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [applySafeTrim]);
 
     useEffect(() => {
       setCandidateIdx(0);
       setHasFailed(false);
       setIsLoaded(false);
       setRetriedSignedUrl(false);
-      setTrimmedOverrideUrl(null);
+      setTrimInsets(null);
 
       if (chart.type === 'upload' && chart.imagePath) {
         if (retryNonce === 0) {
@@ -185,6 +119,7 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       setHasFailed(false);
       setIsLoaded(false);
       setRetriedSignedUrl(false);
+      setTrimInsets(null);
       setRetryNonce((n) => n + 1);
     };
 
@@ -200,6 +135,155 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       }
     };
 
+    const triggerSafeTrimMeasurement = (url: string, cacheKey: string) => {
+      if (!applySafeTrim || !url) return;
+      const cached = getCachedSafeTrimInsets(cacheKey);
+      if (cached) {
+        setTrimInsets(cached);
+        if (cached.hasTrim && cached.naturalWidth > 0 && cached.naturalHeight > 0) {
+          const visW = Math.max(
+            0.9,
+            1 - (cached.leftPct + cached.rightPct) / 100
+          );
+          const visH = Math.max(
+            0.9,
+            1 - (cached.topPct + cached.bottomPct) / 100
+          );
+          onImageDimensions?.({
+            naturalWidth: Math.round(cached.naturalWidth * visW),
+            naturalHeight: Math.round(cached.naturalHeight * visH),
+          });
+        }
+        return;
+      }
+      void measureSafeWhiteBorderInsets(url, cacheKey).then((measured) => {
+        if (measured) {
+          setTrimInsets(measured);
+          if (
+            measured.hasTrim &&
+            measured.naturalWidth > 0 &&
+            measured.naturalHeight > 0
+          ) {
+            const visW = Math.max(
+              0.9,
+              1 - (measured.leftPct + measured.rightPct) / 100
+            );
+            const visH = Math.max(
+              0.9,
+              1 - (measured.topPct + measured.bottomPct) / 100
+            );
+            onImageDimensions?.({
+              naturalWidth: Math.round(measured.naturalWidth * visW),
+              naturalHeight: Math.round(measured.naturalHeight * visH),
+            });
+          }
+        }
+      });
+    };
+
+    const renderMaybeTrimmedImg = (params: {
+      imgKey: string;
+      src: string;
+      isTv: boolean;
+      cacheKey: string;
+      onError: () => void;
+    }) => {
+      const canApplyCssTrim =
+        applySafeTrim &&
+        trimInsets?.hasTrim &&
+        trimInsets.naturalWidth > 0 &&
+        trimInsets.naturalHeight > 0 &&
+        containerSize.w > 0 &&
+        containerSize.h > 0;
+
+      if (canApplyCssTrim && trimInsets) {
+        const l = trimInsets.leftPct / 100;
+        const r = trimInsets.rightPct / 100;
+        const t = trimInsets.topPct / 100;
+        const b = trimInsets.bottomPct / 100;
+        const visW = Math.max(0.92, 1 - l - r);
+        const visH = Math.max(0.92, 1 - t - b);
+        const croppedW = trimInsets.naturalWidth * visW;
+        const croppedH = trimInsets.naturalHeight * visH;
+        const fitScale = Math.min(
+          containerSize.w / croppedW,
+          containerSize.h / croppedH
+        );
+        const boxW = Math.max(1, Math.floor(croppedW * fitScale));
+        const boxH = Math.max(1, Math.floor(croppedH * fitScale));
+
+        return (
+          <div
+            data-testid="chart-safe-trimmed-frame"
+            style={{
+              width: `${boxW}px`,
+              height: `${boxH}px`,
+              position: 'relative',
+              overflow: 'hidden',
+              flexShrink: 0,
+            }}
+          >
+            <img
+              key={params.imgKey}
+              src={params.src}
+              alt={alt}
+              referrerPolicy={params.isTv ? 'no-referrer' : undefined}
+              loading={variant === 'thumb' ? 'lazy' : 'eager'}
+              decoding="async"
+              draggable={draggable}
+              style={{
+                position: 'absolute',
+                width: `${(100 / visW).toFixed(4)}%`,
+                height: `${(100 / visH).toFixed(4)}%`,
+                left: `${(-(l / visW) * 100).toFixed(4)}%`,
+                top: `${(-(t / visH) * 100).toFixed(4)}%`,
+                maxWidth: 'none',
+                maxHeight: 'none',
+                display: 'block',
+              }}
+              onLoad={() => setIsLoaded(true)}
+              onError={params.onError}
+            />
+          </div>
+        );
+      }
+
+      return (
+        <img
+          key={params.imgKey}
+          ref={(el) => {
+            if (el && el.complete && el.naturalWidth > 0 && !isLoaded) {
+              setIsLoaded(true);
+              onImageDimensions?.({
+                naturalWidth: el.naturalWidth,
+                naturalHeight: el.naturalHeight,
+              });
+              triggerSafeTrimMeasurement(params.src, params.cacheKey);
+            }
+          }}
+          src={params.src}
+          alt={alt}
+          referrerPolicy={params.isTv ? 'no-referrer' : undefined}
+          loading={variant === 'thumb' ? 'lazy' : 'eager'}
+          decoding="async"
+          draggable={draggable}
+          onLoad={(e) => {
+            const el = e.currentTarget;
+            setIsLoaded(true);
+            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+              onImageDimensions?.({
+                naturalWidth: el.naturalWidth,
+                naturalHeight: el.naturalHeight,
+              });
+            }
+            triggerSafeTrimMeasurement(params.src, params.cacheKey);
+          }}
+          onError={params.onError}
+          className={imgClassName}
+        />
+      );
+    };
+
     if (chart.type === 'tv') {
       const parsed = parseTradingViewSnapshotLink(chart.tvLink || '');
       const candidates = parsed
@@ -212,7 +296,7 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
         return (
           <div
             data-testid="chart-image-error-placeholder"
-            className="w-full h-full p-3 bg-[#FFFBF2] flex flex-col items-center justify-center text-center gap-2"
+            className="w-full h-full p-3 bg-[#F3E7D6] flex flex-col items-center justify-center text-center gap-2"
           >
             <AlertCircle className="w-5 h-5 text-[#9B2C20] shrink-0" />
             <p className="text-[14px] font-bold text-[#5C3D2E] m-0 leading-snug">
@@ -254,72 +338,33 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
 
       const activeUrl =
         candidates[Math.min(candidateIdx, candidates.length - 1)];
-      const displayTvUrl = trimmedOverrideUrl || activeUrl;
 
       return (
-        <div className="relative w-full h-full flex items-center justify-center bg-[#FFFBF2]">
+        <div
+          ref={containerRef}
+          className={`relative w-full h-full flex items-center justify-center overflow-hidden ${surfaceBgClass}`}
+        >
           {!isLoaded && (
             <div
               data-testid="chart-image-skeleton"
-              className="absolute inset-0 bg-[#F0DED4]/55 animate-pulse flex items-center justify-center text-[13px] font-bold text-[#8B5E3C]"
+              className="absolute inset-0 bg-[#F0DED4]/60 animate-pulse flex items-center justify-center text-[13px] font-bold text-[#8B5E3C]"
             >
               Loading chart...
             </div>
           )}
-          <img
-            key={`${displayTvUrl}-${retryNonce}`}
-            ref={(el) => {
-              if (el && el.complete && el.naturalWidth > 0 && !isLoaded) {
-                setIsLoaded(true);
-                onImageDimensions?.({
-                  naturalWidth: el.naturalWidth,
-                  naturalHeight: el.naturalHeight,
-                });
-              }
-            }}
-            src={displayTvUrl}
-            alt={alt}
-            referrerPolicy="no-referrer"
-            loading={variant === 'thumb' ? 'lazy' : 'eager'}
-            decoding="async"
-            draggable={draggable}
-            onLoad={(e) => {
-              const el = e.currentTarget;
-              setIsLoaded(true);
-              if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-                onImageDimensions?.({
-                  naturalWidth: el.naturalWidth,
-                  naturalHeight: el.naturalHeight,
-                });
-              }
-              if (variant === 'viewer' && !trimmedOverrideUrl) {
-                void tryTrimNearWhiteBordersAtDisplayTime(
-                  activeUrl,
-                  `tv:${activeUrl}`
-                ).then((res) => {
-                  if (res.url) {
-                    setTrimmedOverrideUrl(res.url);
-                    if (res.w > 0 && res.h > 0) {
-                      onImageDimensions?.({
-                        naturalWidth: res.w,
-                        naturalHeight: res.h,
-                      });
-                    }
-                  }
-                });
-              }
-            }}
-            onError={() => {
-              if (trimmedOverrideUrl) {
-                setTrimmedOverrideUrl(null);
-              } else if (candidateIdx + 1 < candidates.length) {
+          {renderMaybeTrimmedImg({
+            imgKey: `${activeUrl}-${retryNonce}`,
+            src: activeUrl,
+            isTv: true,
+            cacheKey: `tv:${activeUrl}`,
+            onError: () => {
+              if (candidateIdx + 1 < candidates.length) {
                 setCandidateIdx((prev) => prev + 1);
               } else {
                 setHasFailed(true);
               }
-            }}
-            className={imgClassName}
-          />
+            },
+          })}
         </div>
       );
     }
@@ -329,7 +374,7 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       return (
         <div
           data-testid="chart-image-error-placeholder"
-          className="w-full h-full p-3 bg-[#FFFBF2] flex flex-col items-center justify-center text-center gap-2"
+          className="w-full h-full p-3 bg-[#F3E7D6] flex flex-col items-center justify-center text-center gap-2"
         >
           <AlertCircle className="w-5 h-5 text-[#9B2C20] shrink-0" />
           <p className="text-[14px] font-bold text-[#5C3D2E] m-0 leading-snug">
@@ -352,75 +397,33 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       return (
         <div
           data-testid="chart-image-skeleton"
-          className="w-full h-full bg-[#F0DED4]/55 animate-pulse flex items-center justify-center text-[13px] font-bold text-[#8B5E3C]"
+          className="w-full h-full bg-[#F0DED4]/60 animate-pulse flex items-center justify-center text-[13px] font-bold text-[#8B5E3C]"
         >
           Loading chart...
         </div>
       );
     }
 
-    const displayUploadUrl = trimmedOverrideUrl || uploadUrl;
-
     return (
-      <div className="relative w-full h-full flex items-center justify-center bg-[#FFFBF2]">
+      <div
+        ref={containerRef}
+        className={`relative w-full h-full flex items-center justify-center overflow-hidden ${surfaceBgClass}`}
+      >
         {!isLoaded && (
           <div
             data-testid="chart-image-skeleton"
-            className="absolute inset-0 bg-[#F0DED4]/55 animate-pulse flex items-center justify-center text-[13px] font-bold text-[#8B5E3C]"
+            className="absolute inset-0 bg-[#F0DED4]/60 animate-pulse flex items-center justify-center text-[13px] font-bold text-[#8B5E3C]"
           >
             Loading chart...
           </div>
         )}
-        <img
-          key={`${displayUploadUrl}-${retryNonce}`}
-          ref={(el) => {
-            if (el && el.complete && el.naturalWidth > 0 && !isLoaded) {
-              setIsLoaded(true);
-              onImageDimensions?.({
-                naturalWidth: el.naturalWidth,
-                naturalHeight: el.naturalHeight,
-              });
-            }
-          }}
-          src={displayUploadUrl}
-          alt={alt}
-          loading={variant === 'thumb' ? 'lazy' : 'eager'}
-          decoding="async"
-          draggable={draggable}
-          onLoad={(e) => {
-            const el = e.currentTarget;
-            setIsLoaded(true);
-            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-              onImageDimensions?.({
-                naturalWidth: el.naturalWidth,
-                naturalHeight: el.naturalHeight,
-              });
-            }
-            if (
-              variant === 'viewer' &&
-              !trimmedOverrideUrl &&
-              chart.imagePath
-            ) {
-              void tryTrimNearWhiteBordersAtDisplayTime(
-                uploadUrl,
-                `upload:${chart.imagePath}`
-              ).then((res) => {
-                if (res.url) {
-                  setTrimmedOverrideUrl(res.url);
-                  if (res.w > 0 && res.h > 0) {
-                    onImageDimensions?.({
-                      naturalWidth: res.w,
-                      naturalHeight: res.h,
-                    });
-                  }
-                }
-              });
-            }
-          }}
-          onError={() => {
-            if (trimmedOverrideUrl) {
-              setTrimmedOverrideUrl(null);
-            } else if (!retriedSignedUrl && chart.imagePath) {
+        {renderMaybeTrimmedImg({
+          imgKey: `${uploadUrl}-${retryNonce}`,
+          src: uploadUrl,
+          isTv: false,
+          cacheKey: `upload:${chart.imagePath || uploadUrl}`,
+          onError: () => {
+            if (!retriedSignedUrl && chart.imagePath) {
               setRetriedSignedUrl(true);
               void getOrRefreshSignedChartUrl(chart.imagePath, true).then(
                 (fresh) => {
@@ -431,9 +434,8 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
             } else {
               setHasFailed(true);
             }
-          }}
-          className={imgClassName}
-        />
+          },
+        })}
       </div>
     );
   }
@@ -441,6 +443,9 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
 
 ChartImageSurface.displayName = 'ChartImageSurface';
 
+// ============================================================================
+// TODAY CARD THUMBNAIL (kept intact for TODAY page)
+// ============================================================================
 interface ChartThumbnailCardProps {
   chart: TradeChartAttachment;
   onClick: () => void;
@@ -473,16 +478,15 @@ export const ChartThumbnailCard: React.FC<ChartThumbnailCardProps> = React.memo(
           compact ? 'w-[128px] sm:w-[144px]' : 'w-full'
         }`}
       >
-        {/* Fixed 16:9 aspect-ratio thumbnail box on a cream background with object-fit: contain so charts are never cropped (§2) */}
         <div className="relative w-full aspect-video bg-[#FFFBF2] overflow-hidden flex items-center justify-center">
           <ChartImageSurface
             chart={chart}
             variant="thumb"
             alt={displayLabel}
+            surfaceBgClass="bg-[#FFFBF2]"
             imgClassName="w-full h-full object-contain bg-[#FFFBF2]"
           />
 
-          {/* Tiny Corner Type Icon (Link icon for TradingView, Image icon for upload — §4) */}
           <span
             title={
               chart.type === 'tv'
@@ -499,7 +503,6 @@ export const ChartThumbnailCard: React.FC<ChartThumbnailCardProps> = React.memo(
           </span>
         </div>
 
-        {/* Bottom Label Strip: Entry / Result tag + label under the image on one line with ellipsis and full label as tooltip (§3) */}
         <div
           title={displayLabel}
           className="w-full px-2 py-1 bg-[#FFFDF7] border-t border-[#8B5E3C]/50 flex items-center justify-between gap-1.5"
@@ -527,13 +530,105 @@ export const ChartThumbnailCard: React.FC<ChartThumbnailCardProps> = React.memo(
 
 ChartThumbnailCard.displayName = 'ChartThumbnailCard';
 
-function formatWholeDollarThumb(val: number): string {
-  const rounded = Math.round(val);
-  if (rounded > 0) return `+$${rounded.toLocaleString('en-US')}`;
-  if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('en-US')}`;
-  return '$0';
+// ============================================================================
+// SHARED ChartThumb COMPONENT (Phase C §6: DAY REVIEW, MISTAKES, Contact Sheet)
+// - 16:9 box, object-fit: contain, beige background (#F3E7D6), whole chart visible (no cropping!)
+// - Uses the same safe non-destructive white-border trim as the viewer
+// - No label bar under it. Only a small ENTRY or RESULT pill in the top-left corner (16px text)
+//   and a "View" hint on hover only.
+// ============================================================================
+export interface ChartThumbProps {
+  chart: TradeChartAttachment;
+  alt?: string;
+  title?: string;
+  onClick?: () => void;
+  interactive?: boolean;
+  testId?: string;
+  className?: string;
 }
 
+export const ChartThumb: React.FC<ChartThumbProps> = React.memo(
+  ({
+    chart,
+    alt,
+    title,
+    onClick,
+    interactive = true,
+    testId,
+    className = '',
+  }) => {
+    const slotUpper = chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
+    const isEntry = chart.slot === 'entry';
+
+    const content = (
+      <>
+        <ChartImageSurface
+          chart={chart}
+          variant="thumb"
+          alt={alt || `${slotUpper} chart`}
+          applySafeTrim={true}
+          surfaceBgClass="bg-[#F3E7D6]"
+          imgClassName="w-full h-full object-contain bg-[#F3E7D6]"
+        />
+
+        {/* Small ENTRY or RESULT pill in top-left corner (16px text) */}
+        <span
+          data-testid="chart-thumb-slot-pill"
+          className={`pointer-events-none absolute top-1.5 left-1.5 px-2 py-0.5 rounded-lg border border-[#8B5E3C] font-heading text-[16px] font-bold uppercase leading-none ${
+            isEntry
+              ? 'bg-[#DCEEF2] text-[#5C3D2E]'
+              : 'bg-[#F2D29B] text-[#5C3D2E]'
+          }`}
+        >
+          {slotUpper}
+        </span>
+
+        {/* "View" hint on hover/focus only (transform & opacity only, no blur) */}
+        <span
+          data-testid="week-thumb-view-hint"
+          className="week-thumb-view-pill pointer-events-none absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
+        >
+          <Eye className="w-3.5 h-3.5 text-[#8B5E3C]" />
+          <span>View</span>
+        </span>
+      </>
+    );
+
+    if (!interactive) {
+      return (
+        <div
+          data-testid={testId || `chart-thumb-box-${chart.slot}`}
+          className={`relative w-full aspect-video rounded-xl border border-[#8B5E3C] bg-[#F3E7D6] overflow-hidden flex items-center justify-center ${className}`}
+        >
+          {content}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        data-testid={testId || `week-thumb-${chart.slot}`}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick?.();
+          }
+        }}
+        title={title || `View ${slotUpper} chart`}
+        className={`week-thumb-card group relative w-full aspect-video rounded-xl border border-[#8B5E3C] bg-[#F3E7D6] overflow-hidden flex items-center justify-center cursor-pointer outline-none ${className}`}
+      >
+        {content}
+      </div>
+    );
+  }
+);
+
+ChartThumb.displayName = 'ChartThumb';
+
+// Legacy re-export compatibility if needed elsewhere
 export interface WeekChartThumbnailProps {
   chart: TradeChartAttachment;
   pair: string;
@@ -545,117 +640,25 @@ export interface WeekChartThumbnailProps {
   testId?: string;
 }
 
-/**
- * Large 16:10 thumbnail for the WEEK page (DAY REVIEW, MISTAKES, Contact Sheet):
- * - 16:10 ratio, object-fit: cover, thin brown border (#8B5E3C), rounded corners
- * - Hover/focus gentle scale (transform only) + "View" hint pill
- * - Bottom label bar (never overlaps image, never cuts text with "...", text >= 16px):
- *   "RESULT - #4 XAUUSD - -$210" + real mistake tag name chips (wrapped cleanly).
- */
 export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
-  ({
-    chart,
-    pair,
-    tradeNumber,
-    outcome,
-    mistakeTags = [],
-    compactHeight = false,
-    onClick,
-    testId,
-  }) => {
+  ({ chart, pair, tradeNumber, onClick, testId }) => {
     const slotUpper = chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
-    const isWin = outcome >= 0;
-    const cleanTags = mistakeTags.filter((t) => Boolean(t) && t !== 'None');
-    const tradePrefix = tradeNumber ? `#${tradeNumber} ${pair}` : pair;
-    const outcomeStr = formatWholeDollarThumb(outcome);
-    const fullLabelText = `${slotUpper} - ${tradePrefix} - ${outcomeStr}`;
-
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        data-testid={testId || `week-thumb-${chart.slot}`}
-        onClick={onClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onClick();
-          }
-        }}
+      <ChartThumb
+        chart={chart}
+        alt={`${tradeNumber ? `#${tradeNumber} ` : ''}${pair} ${slotUpper} chart`}
         title={
-          chart.label ? `${fullLabelText} — ${chart.label}` : fullLabelText
+          chart.label
+            ? `${slotUpper} - ${tradeNumber ? `#${tradeNumber} ` : ''}${pair} — ${chart.label}`
+            : `${slotUpper} - ${tradeNumber ? `#${tradeNumber} ` : ''}${pair}`
         }
-        className="week-thumb-card group relative w-full rounded-xl border border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer p-0 outline-none"
-      >
-        {/* 16:10 Image Box with object-fit: cover and hover "View" hint */}
-        <div
-          className={`relative w-full aspect-[16/10] ${
-            compactHeight ? 'max-h-[128px]' : ''
-          } bg-[#FFFBF2] overflow-hidden flex items-center justify-center`}
-        >
-          <ChartImageSurface
-            chart={chart}
-            variant="thumb"
-            alt={`${pair} ${slotUpper} chart`}
-            imgClassName="w-full h-full object-cover bg-[#FFFBF2]"
-          />
-
-          {/* Hover / Focus "View" hint pill (transform/opacity only, no blur) */}
-          <span
-            data-testid="week-thumb-view-hint"
-            className="week-thumb-view-pill pointer-events-none absolute top-2 right-2 px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
-          >
-            <Eye className="w-3.5 h-3.5 text-[#8B5E3C]" />
-            <span>View</span>
-          </span>
-        </div>
-
-        {/* Bottom Label Bar (never truncated, wraps cleanly if needed, text >= 16px, real mistake tag names) */}
-        <div
-          data-testid="week-thumb-label-bar"
-          className={`w-full ${
-            compactHeight ? 'px-2 py-1' : 'px-2.5 py-1.5'
-          } bg-[#FFFDF7] border-t border-[#8B5E3C] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5`}
-        >
-          <span className="text-[16px] font-extrabold text-[#5C3D2E] leading-tight break-words">
-            <span
-              className={
-                chart.slot === 'entry' ? 'text-[#5C3D2E]' : 'text-[#8B5E3C]'
-              }
-            >
-              {slotUpper}
-            </span>
-            {' - '}
-            <span>{tradePrefix}</span>
-            {' - '}
-            <span className={isWin ? 'text-[#2F6B3A]' : 'text-[#9B2C20]'}>
-              {outcomeStr}
-            </span>
-          </span>
-
-          {cleanTags.length > 0 && !compactHeight && (
-            <div
-              data-testid="week-thumb-mistake-tags"
-              className="flex flex-wrap items-center gap-1"
-            >
-              {cleanTags.map((tag) => (
-                <span
-                  key={tag}
-                  className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[13px] font-extrabold leading-tight ${
-                    isMinorMistake(tag)
-                      ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                      : 'bg-[#F8D0CC] text-[#9B2C20]'
-                  }`}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+        onClick={onClick}
+        testId={testId}
+      />
     );
   }
 );
 
 WeekChartThumbnail.displayName = 'WeekChartThumbnail';
+
+export { isMinorMistake };

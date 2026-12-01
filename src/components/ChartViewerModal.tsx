@@ -10,18 +10,16 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   Edit3,
   Copy,
   Check,
-  Link2,
-  Image as ImageIcon,
   PanelRightClose,
   PanelRightOpen,
-  Maximize2,
   Move,
+  Plus,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
@@ -56,8 +54,8 @@ export interface DayChartViewerItem {
 
 export type ViewerChartFilter = 'all' | 'losses' | 'mistakes';
 
-// Remember the "Hide panel" choice while the app is open (Phase B §2)
-let rememberedViewerSidePanelHidden = false;
+// Remember desktop "Hide panel" choice while the app is open (Phase B §2)
+let rememberedDesktopSidePanelHidden = false;
 
 export function buildOrderedDayCharts(day: DayRecord): DayChartViewerItem[] {
   const list: DayChartViewerItem[] = [];
@@ -114,26 +112,87 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   onUpdateTradeForDate,
   onEditTrade,
   onJumpDay,
-  canJumpPrevDay,
-  canJumpNextDay,
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const transformLayerRef = useRef<HTMLDivElement | null>(null);
   const stripThumbRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const reasonPopoverRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  const [isSidePanelHidden, setIsSidePanelHidden] = useState<boolean>(
-    () => rememberedViewerSidePanelHidden
+  // Track whether viewport is desktop (>= 1024px) or tablet/phone (< 1024px)
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
 
-  const toggleSidePanelHidden = useCallback(() => {
-    setIsSidePanelHidden((prev) => {
-      const next = !prev;
-      rememberedViewerSidePanelHidden = next;
-      return next;
-    });
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setIsDesktopViewport(window.innerWidth >= 1024);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Desktop side panel state (remembered in session) vs Tablet/Phone bottom sheet (hidden by default)
+  const [isDesktopPanelHidden, setIsDesktopPanelHidden] = useState<boolean>(
+    () => rememberedDesktopSidePanelHidden
+  );
+  const [isMobileSheetOpen, setIsMobileSheetOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsMobileSheetOpen(false);
+    }
+  }, [isOpen]);
+
+  const isSidePanelVisible = isDesktopViewport
+    ? !isDesktopPanelHidden
+    : isMobileSheetOpen;
+
+  const toggleSidePanel = useCallback(() => {
+    if (isDesktopViewport) {
+      setIsDesktopPanelHidden((prev) => {
+        const next = !prev;
+        rememberedDesktopSidePanelHidden = next;
+        return next;
+      });
+    } else {
+      setIsMobileSheetOpen((prev) => !prev);
+    }
+  }, [isDesktopViewport]);
+
+  // Filter dropdown popover & Review "+ Reason" popover
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+  const [isReasonPopoverOpen, setIsReasonPopoverOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isFilterMenuOpen && !isReasonPopoverOpen) return;
+    const handlePointerDownOutside = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (
+        isFilterMenuOpen &&
+        filterMenuRef.current &&
+        target &&
+        !filterMenuRef.current.contains(target)
+      ) {
+        setIsFilterMenuOpen(false);
+      }
+      if (
+        isReasonPopoverOpen &&
+        reasonPopoverRef.current &&
+        target &&
+        !reasonPopoverRef.current.contains(target)
+      ) {
+        setIsReasonPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDownOutside);
+    };
+  }, [isFilterMenuOpen, isReasonPopoverOpen]);
 
   const allItems = useMemo(
     () =>
@@ -149,6 +208,8 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setViewerFilter('all');
+      setIsFilterMenuOpen(false);
+      setIsReasonPopoverOpen(false);
     }
   }, [isOpen]);
 
@@ -223,7 +284,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   const activeDateIso =
     activeItem?.date || activeItem?.day?.date || day.date || '';
 
-  // Find Entry and Result chart indices in `items` for the current trade (for top bar Entry/Result switch)
+  // Find Entry and Result chart indices in `items` for the current trade (for always-reserved ENTRY | RESULT switch)
   const sameTradeSlotIndices = useMemo(() => {
     if (!activeItem) return { entryIdx: -1, resultIdx: -1 };
     const tId = activeItem.trade.id;
@@ -240,16 +301,11 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     return { entryIdx, resultIdx };
   }, [activeItem, items, day.date]);
 
-  const tradeHasBothSlotsInFilter =
-    sameTradeSlotIndices.entryIdx >= 0 && sameTradeSlotIndices.resultIdx >= 0;
-
   // ============================================================================
-  // HIGH-PERFORMANCE 60FPS ZOOM & PAN ENGINE (Phase B §1)
-  // - Uses direct DOM transform writes during drag/pinch/wheel so the entire modal
-  //   does not re-render on every pointermove frame.
-  // - Clamps pan so the chart never leaves the visible stage.
-  // - Keeps zoom & position when switching between Entry and Result of the same trade,
-  //   and resets to Fit (100%) when changing trades.
+  // HIGH-PERFORMANCE 60FPS ZOOM & PAN ENGINE
+  // - Direct DOM transform writes during drag/pinch/wheel (zero modal re-renders per frame)
+  // - Clamped pan so chart never leaves view
+  // - Keeps zoom & position when switching Entry <-> Result of same trade; resets to Fit on new trade
   // ============================================================================
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [isDraggingState, setIsDraggingState] = useState<boolean>(false);
@@ -303,13 +359,12 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       const { sw, sh, fittedW, fittedH } = getStageMetrics();
       const scaledW = fittedW * scale;
       const scaledH = fittedH * scale;
-      // Allow panning across the full scaled image while keeping at least 25% of the stage covered
       const maxX = Math.max(
-        (scaledW - sw) / 2 + sw * 0.18,
+        (scaledW - sw) / 2 + sw * 0.16,
         ((scale - 1) * sw) / 2
       );
       const maxY = Math.max(
-        (scaledH - sh) / 2 + sh * 0.18,
+        (scaledH - sh) / 2 + sh * 0.16,
         ((scale - 1) * sh) / 2
       );
       return {
@@ -359,7 +414,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     [clampPan, triggerDragHint]
   );
 
-  // Zoom toward a point (offsetX, offsetY relative to stage center)
   const zoomTowardPoint = useCallback(
     (
       targetScale: number,
@@ -381,8 +435,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     [applyTransformToDom]
   );
 
-  // Keep zoom & pan when switching between Entry and Result of the SAME trade;
-  // reset to Fit (100%) when changing trades or opening/closing the modal.
+  // Keep zoom/pan across Entry <-> Result of same trade; reset to Fit on trade change
   useEffect(() => {
     if (!isOpen || !activeItem) {
       lastTradeKeyRef.current = '';
@@ -395,14 +448,13 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     } else if (!lastTradeKeyRef.current) {
       applyTransformToDom(1, 0, 0, false, true);
     } else {
-      // Same trade (Entry <-> Result switch): keep current zoom and pan!
       const cur = transformRef.current;
       applyTransformToDom(cur.scale, cur.x, cur.y, false, true);
     }
     lastTradeKeyRef.current = tradeKey;
   }, [isOpen, activeDateIso, activeTradeId, activeItem, applyTransformToDom]);
 
-  // Re-clamp when side panel collapses/expands
+  // Re-clamp when desktop side panel collapses/expands
   useEffect(() => {
     const cur = transformRef.current;
     if (cur.scale > 1.01) {
@@ -410,9 +462,9 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         applyTransformToDom(cur.scale, cur.x, cur.y, true, false);
       });
     }
-  }, [isSidePanelHidden, applyTransformToDom]);
+  }, [isDesktopPanelHidden, applyTransformToDom]);
 
-  // Scroll the active bottom-strip thumbnail chip into view smoothly
+  // Scroll the active bottom-strip thumbnail into view
   useEffect(() => {
     const btn = stripThumbRefs.current[safeIndex];
     if (btn && typeof btn.scrollIntoView === 'function') {
@@ -423,7 +475,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
           inline: 'center',
         });
       } catch {
-        // Ignore in headless/non-scrolling environments
+        // Ignore
       }
     }
   }, [safeIndex]);
@@ -465,8 +517,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     initialPanY: 0,
   });
 
-  // Attach native non-passive wheel listener on the stage so Ctrl+wheel zooms toward cursor
-  // and plain wheel / two-finger scroll pans when zoomed (shift+wheel pans sideways).
+  // Native non-passive wheel listener on stage
   useEffect(() => {
     const stageEl = stageRef.current;
     if (!isOpen || !stageEl) return;
@@ -478,7 +529,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       const offsetY = e.clientY - (rect.top + rect.height / 2);
       const cur = transformRef.current;
 
-      // Trackpad pinch (ctrlKey) or mouse wheel when not zoomed or when Ctrl/Meta held -> Zoom toward cursor
       const isMouseWheelStep =
         !e.ctrlKey && !e.shiftKey && Math.abs(e.deltaX) === 0 && cur.scale <= 1.01;
 
@@ -496,7 +546,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         return;
       }
 
-      // When zoomed in: plain wheel or two-finger trackpad scroll pans (shift+wheel pans sideways)
       if (cur.scale > 1.01) {
         const dx = e.shiftKey && e.deltaX === 0 ? -e.deltaY : -e.deltaX;
         const dy = e.shiftKey && e.deltaX === 0 ? 0 : -e.deltaY;
@@ -518,13 +567,12 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     try {
       stageEl.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore synthetic events without capture
+      // Ignore synthetic events
     }
 
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2) {
-      // Begin two-finger pinch zoom anchored at the pinch midpoint
       const pts = Array.from(activePointersRef.current.values());
       const dx = pts[0].x - pts[1].x;
       const dy = pts[0].y - pts[1].y;
@@ -638,7 +686,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     }
   };
 
-  // Double-click toggles Fit (100%) and 250% at the clicked point (Phase B §1)
   const handleDoubleClickZoom = (e: React.MouseEvent<HTMLDivElement>) => {
     const stageEl = stageRef.current;
     const cur = transformRef.current;
@@ -671,16 +718,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   const handleFitZoom = useCallback(() => {
     applyTransformToDom(1, 0, 0, true, true);
   }, [applyTransformToDom]);
-
-  // "100% pixels" button: displays image at 1:1 native pixel resolution (or 200% if already larger than native)
-  const handleNativePixelsZoom = useCallback(() => {
-    const { fitRatio } = getStageMetrics();
-    const nativeScale =
-      fitRatio > 0 && fitRatio < 0.96
-        ? Math.min(5, Math.max(1.35, 1 / fitRatio))
-        : 2;
-    zoomTowardPoint(nativeScale, 0, 0, true);
-  }, [getStageMetrics, zoomTowardPoint]);
 
   // Review note auto-save with 600ms debounce
   const [reviewDraft, setReviewDraft] = useState<string>('');
@@ -715,6 +752,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     flushPendingReview();
     setReviewDraft(activeItem?.trade.reviewNote || '');
     setReviewSaveStatus('saved');
+    setIsReasonPopoverOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeItem?.trade.id, isOpen]);
 
@@ -749,11 +787,13 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         : `${trimmed} • ${chip}`
       : chip;
     handleReviewChange(nextText);
+    setIsReasonPopoverOpen(false);
   };
 
   // Copy original TradingView link
   const [copiedTvLink, setCopiedTvLink] = useState(false);
-  const handleCopyTvLink = () => {
+  const handleCopyTvLink = (e: React.MouseEvent) => {
+    e.stopPropagation();
     if (!activeItem?.chart.tvLink) return;
     try {
       void navigator.clipboard.writeText(activeItem.chart.tvLink);
@@ -764,7 +804,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     }
   };
 
-  // Preload adjacent chart images so switching feels instant
+  // Preload adjacent chart images
   useEffect(() => {
     if (!isOpen || items.length <= 1) return;
     const neighborIndices = [
@@ -824,12 +864,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
 
   const hasMultipleDaysInItems = distinctDatesInItems.length > 1;
   const showDayJumpControls = Boolean(onJumpDay) || hasMultipleDaysInItems;
-  const effectiveCanJumpPrevDay = onJumpDay
-    ? Boolean(canJumpPrevDay)
-    : hasMultipleDaysInItems;
-  const effectiveCanJumpNextDay = onJumpDay
-    ? Boolean(canJumpNextDay)
-    : hasMultipleDaysInItems;
 
   const handleJumpDay = useCallback(
     (direction: 'prev' | 'next') => {
@@ -864,10 +898,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   );
 
   // Body scroll lock, focus restore, keyboard navigation, and focus trap
-  // Keyboard rules (Phase B §1):
-  // - When zoomed in (scale > 1.01), arrow keys pan in all 4 directions!
-  // - When NOT zoomed in, Left/Right arrows switch charts (Shift+Left/Right jumps days).
-  // - N / P keys (and Prev/Next buttons) ALWAYS switch charts.
   useEffect(() => {
     if (!isOpen) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
@@ -881,6 +911,18 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        if (isFilterMenuOpen) {
+          setIsFilterMenuOpen(false);
+          return;
+        }
+        if (isReasonPopoverOpen) {
+          setIsReasonPopoverOpen(false);
+          return;
+        }
+        if (!isDesktopViewport && isMobileSheetOpen) {
+          setIsMobileSheetOpen(false);
+          return;
+        }
         handleClose();
         return;
       }
@@ -931,46 +973,22 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       if (isZoomed && !e.shiftKey) {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          applyTransformToDom(
-            cur.scale,
-            cur.x + panStep,
-            cur.y,
-            true,
-            false
-          );
+          applyTransformToDom(cur.scale, cur.x + panStep, cur.y, true, false);
           return;
         }
         if (e.key === 'ArrowRight') {
           e.preventDefault();
-          applyTransformToDom(
-            cur.scale,
-            cur.x - panStep,
-            cur.y,
-            true,
-            false
-          );
+          applyTransformToDom(cur.scale, cur.x - panStep, cur.y, true, false);
           return;
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault();
-          applyTransformToDom(
-            cur.scale,
-            cur.x,
-            cur.y + panStep,
-            true,
-            false
-          );
+          applyTransformToDom(cur.scale, cur.x, cur.y + panStep, true, false);
           return;
         }
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          applyTransformToDom(
-            cur.scale,
-            cur.x,
-            cur.y - panStep,
-            true,
-            false
-          );
+          applyTransformToDom(cur.scale, cur.x, cur.y - panStep, true, false);
           return;
         }
       }
@@ -991,10 +1009,10 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         }
       } else if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        handleZoomStep(0.35);
+        handleZoomStep(0.5);
       } else if (e.key === '-' || e.key === '_') {
         e.preventDefault();
-        handleZoomStep(-0.35);
+        handleZoomStep(-0.5);
       } else if (e.key === '0') {
         e.preventDefault();
         handleFitZoom();
@@ -1009,6 +1027,10 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     };
   }, [
     isOpen,
+    isFilterMenuOpen,
+    isReasonPopoverOpen,
+    isDesktopViewport,
+    isMobileSheetOpen,
     handleClose,
     goPrev,
     goNext,
@@ -1041,6 +1063,194 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     : '';
 
   const isZoomedIn = zoomPercent > 101;
+  const captionText = (chart.label || '').trim();
+
+  const currentFilterLabel =
+    viewerFilter === 'all'
+      ? `All (${filterCounts.all})`
+      : viewerFilter === 'losses'
+        ? `Losses only (${filterCounts.losses})`
+        : `Mistakes only (${filterCounts.mistakes})`;
+
+  // Reusable Side Panel content (used in desktop right column and tablet/phone bottom sheet)
+  const renderSidePanelCards = () => (
+    <div className="flex flex-col gap-2">
+      {/* Card 1: "#1 XAUUSD - London", Result pill (-$205, -1.00R), small muted "Risk $205 (0.82%)", Edit trade icon button, full date */}
+      <div
+        data-testid="viewer-side-card-summary"
+        className="p-2.5 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C] space-y-1.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              data-testid="viewer-side-pair"
+              className={`font-heading text-[17px] font-bold leading-snug break-words ${
+                overLimit ? 'text-[#9B2C20]' : 'text-[#5C3D2E]'
+              }`}
+            >
+              #{tradeIndex + 1} {trade.asset} - {trade.session}
+            </span>
+          </div>
+
+          {onEditTrade && (
+            <button
+              type="button"
+              data-testid="viewer-edit-trade-btn"
+              title="Edit trade"
+              aria-label="Edit trade"
+              onClick={() => {
+                flushPendingReview();
+                onClose();
+                onEditTrade(trade);
+              }}
+              className="w-[34px] h-[34px] rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            data-testid="viewer-side-result"
+            className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold ${
+              isWin
+                ? 'bg-[#BFE3C0]/85 text-[#2F6B3A]'
+                : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
+            }`}
+          >
+            {formatWholeDollarViewer(trade.outcome)}, {rString}
+          </span>
+          <span
+            data-testid="viewer-side-risk"
+            className="text-[14.5px] font-bold text-[#8B5E3C]"
+          >
+            Risk ${Math.round(trade.riskAmount).toLocaleString('en-US')} (
+            {trade.riskPercent}%)
+          </span>
+        </div>
+
+        {activeDateIso && (
+          <div
+            data-testid="viewer-side-date"
+            className="text-[14.5px] font-bold text-[#8B5E3C]"
+          >
+            {formatReadableDate(activeDateIso)}
+          </div>
+        )}
+      </div>
+
+      {/* Card 2: Mistake tag chips (full names) or green "Clean trade" chip */}
+      <div
+        data-testid="viewer-side-mistakes"
+        className="p-2.5 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C] flex flex-wrap gap-1.5"
+      >
+        {effectiveMistakes.length === 0 ? (
+          <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/75 border border-[#8B5E3C] text-[15px] font-extrabold text-[#2F6B3A]">
+            Clean trade
+          </span>
+        ) : (
+          effectiveMistakes.map((m) => {
+            const minor = isMinorMistake(m);
+            return (
+              <span
+                key={m}
+                className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[15px] font-extrabold ${
+                  minor
+                    ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                    : 'bg-[#F8D0CC] text-[#9B2C20]'
+                }`}
+              >
+                {m}
+              </span>
+            );
+          })
+        )}
+      </div>
+
+      {/* Card 3: Trade note, fully wrapped (hidden if empty) */}
+      {trade.notes && trade.notes.trim().length > 0 && (
+        <div
+          data-testid="viewer-side-trade-note"
+          className="p-2.5 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]"
+        >
+          <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
+            {trade.notes}
+          </p>
+        </div>
+      )}
+
+      {/* Card 4: "My review": ONE textarea with auto-save "Saved" indicator and single "+ Reason" popover chip */}
+      <div
+        data-testid="viewer-side-review-card"
+        className="p-2.5 rounded-xl bg-[#E8E0A9]/55 border border-[#8B5E3C] space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="viewer-review-note"
+              className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]"
+            >
+              My review
+            </label>
+            <span
+              data-testid="viewer-review-note-status"
+              className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12.5px] font-extrabold ${
+                reviewSaveStatus === 'saved'
+                  ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                  : 'bg-[#F7E2A0] text-[#5C3D2E]'
+              }`}
+            >
+              {reviewSaveStatus === 'saved' ? 'Saved' : 'Saving...'}
+            </span>
+          </div>
+
+          {/* Single "+ Reason" chip opening a small popover with quick-pick reasons */}
+          <div ref={reasonPopoverRef} className="relative">
+            <button
+              type="button"
+              data-testid="viewer-add-reason-btn"
+              aria-expanded={isReasonPopoverOpen}
+              onClick={() => setIsReasonPopoverOpen((prev) => !prev)}
+              className="px-2.5 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#8B5E3C]" />
+              <span>Reason</span>
+            </button>
+
+            {isReasonPopoverOpen && (
+              <div
+                data-testid="viewer-reason-popover"
+                className="absolute right-0 mt-1.5 w-[220px] p-2 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-md z-50 flex flex-col gap-1"
+              >
+                {QUICK_REVIEW_REASON_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    data-testid={`review-reason-chip-${chip}`}
+                    onClick={() => handleAppendReasonChip(chip)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFBF2] hover:bg-[#F2D29B]/60 border border-[#8B5E3C]/60 text-left text-[14.5px] font-bold text-[#5C3D2E] cursor-pointer"
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <textarea
+          id="viewer-review-note"
+          data-testid="viewer-review-note-input"
+          rows={4}
+          value={reviewDraft}
+          onChange={(e) => handleReviewChange(e.target.value)}
+          placeholder="Why did this trade go this way?"
+          className="w-full p-2.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
+        />
+      </div>
+    </div>
+  );
 
   return createPortal(
     <div
@@ -1051,301 +1261,285 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       ref={dialogRef}
       tabIndex={-1}
       onClick={handleClose}
-      className="no-print fixed inset-0 z-[10000] bg-[#5C3D2E]/82 flex items-center justify-center p-1 sm:p-1.5 outline-none viewer-fade-enter"
+      className="no-print fixed inset-0 z-[10000] bg-[#5C3D2E]/72 flex items-center justify-center p-2 outline-none"
     >
       <div
         data-testid="chart-viewer-modal-frame"
         onClick={(e) => e.stopPropagation()}
-        className="w-[97vw] h-[95vh] max-w-[97vw] max-h-[95vh] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col overflow-hidden"
+        className="viewer-fade-enter w-[96vw] h-[94vh] max-w-[96vw] max-h-[94vh] rounded-[16px] bg-[#FFFDF7] border border-[#8B5E3C] shadow-[0_18px_48px_rgba(92,61,46,0.22)] flex flex-col overflow-hidden relative"
       >
-        {/* Top Viewer Bar (one slim row): "Chart 4 of 14 - Mon Nov 23", Entry/Result switch (when trade has both), filters, zoom controls, Fit, 100% pixels, Reset, Hide panel, Prev/Next, Close */}
-        <div className="px-2.5 py-1.5 bg-[#F2D29B] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-1.5 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span
-              data-testid="viewer-chart-counter"
-              className="font-heading text-[17px] sm:text-[18px] font-bold uppercase text-[#8B5E3C] whitespace-nowrap"
-            >
-              {items.length > 0
-                ? `Chart ${safeIndex + 1} of ${items.length}${formattedHeaderDate ? ` - ${formattedHeaderDate}` : ''}`
-                : '0 Charts in Filter'}
-            </span>
-
-            {/* Entry / Result Switch (shown when the trade has both charts) */}
-            {tradeHasBothSlotsInFilter ? (
-              <div
-                role="group"
-                aria-label="Switch Entry or Result chart for this trade"
-                data-testid="viewer-slot-switch"
-                className="inline-flex items-center rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] p-0.5 gap-0.5"
+        {/* ZONE 1: FIXED 56px TOP BAR (NO user-written text here — nothing moves or resizes when captions/tags change) */}
+        <header
+          data-testid="viewer-top-bar"
+          className="h-[56px] shrink-0 px-3 bg-[#F2D29B] border-b border-[#8B5E3C] flex items-center justify-between gap-2 relative z-30"
+        >
+          {/* LEFT (fixed space): "Chart 4 of 14" + small date "Mon Nov 23" + always-reserved ENTRY | RESULT segmented switch */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-baseline gap-2 min-w-[190px] sm:min-w-[225px] shrink-0">
+              <span
+                data-testid="viewer-chart-counter"
+                className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] whitespace-nowrap"
               >
-                <button
-                  type="button"
-                  data-testid="viewer-slot-switch-entry"
-                  aria-pressed={chart.slot === 'entry'}
-                  onClick={() => {
-                    if (sameTradeSlotIndices.entryIdx >= 0) {
-                      flushPendingReview();
-                      setCurrentIndex(sameTradeSlotIndices.entryIdx);
-                    }
-                  }}
-                  className={`px-2.5 py-0.5 rounded-lg text-[13.5px] font-extrabold cursor-pointer transition-colors ${
-                    chart.slot === 'entry'
-                      ? 'bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E]'
-                      : 'text-[#8B5E3C]'
-                  }`}
-                >
-                  Entry
-                </button>
-                <button
-                  type="button"
-                  data-testid="viewer-slot-switch-result"
-                  aria-pressed={chart.slot === 'result'}
-                  onClick={() => {
-                    if (sameTradeSlotIndices.resultIdx >= 0) {
-                      flushPendingReview();
-                      setCurrentIndex(sameTradeSlotIndices.resultIdx);
-                    }
-                  }}
-                  className={`px-2.5 py-0.5 rounded-lg text-[13.5px] font-extrabold cursor-pointer transition-colors ${
-                    chart.slot === 'result'
-                      ? 'bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E]'
-                      : 'text-[#8B5E3C]'
-                  }`}
-                >
-                  Result
-                </button>
-              </div>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E]">
-                {chart.slot === 'entry' ? 'Entry chart' : 'Result chart'}
-                {chart.label ? ` • ${chart.label}` : ''}
+                {items.length > 0
+                  ? `Chart ${safeIndex + 1} of ${items.length}`
+                  : '0 Charts'}
               </span>
-            )}
+              {formattedHeaderDate && (
+                <span
+                  data-testid="viewer-header-date"
+                  className="text-[14.5px] font-extrabold text-[#8B5E3C] whitespace-nowrap hidden sm:inline"
+                >
+                  {formattedHeaderDate}
+                </span>
+              )}
+            </div>
 
-            {/* Filter inside the Viewer: All / Losses only / Mistakes only */}
-            {allItems.length > 1 && (
-              <div
-                role="group"
-                aria-label="Filter charts in viewer"
-                data-testid="viewer-filter-group"
-                className="inline-flex items-center rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] p-0.5 gap-0.5"
+            {/* Always-reserved ENTRY | RESULT segmented switch (disables missing slot) */}
+            <div
+              role="group"
+              aria-label="Switch Entry or Result chart"
+              data-testid="viewer-slot-switch"
+              className="h-[40px] inline-flex items-center rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] p-0.5 gap-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                data-testid="viewer-slot-switch-entry"
+                aria-pressed={chart.slot === 'entry'}
+                disabled={sameTradeSlotIndices.entryIdx < 0}
+                onClick={() => {
+                  if (sameTradeSlotIndices.entryIdx >= 0) {
+                    flushPendingReview();
+                    setCurrentIndex(sameTradeSlotIndices.entryIdx);
+                  }
+                }}
+                title={
+                  sameTradeSlotIndices.entryIdx >= 0
+                    ? 'Show Entry chart'
+                    : 'No Entry chart for this trade'
+                }
+                className={`h-[34px] w-[72px] rounded-lg text-[14px] font-extrabold transition-colors ${
+                  chart.slot === 'entry'
+                    ? 'bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] cursor-pointer'
+                    : sameTradeSlotIndices.entryIdx >= 0
+                      ? 'text-[#5C3D2E] cursor-pointer'
+                      : 'text-[#8B5E3C]/40 cursor-not-allowed'
+                }`}
               >
+                ENTRY
+              </button>
+              <button
+                type="button"
+                data-testid="viewer-slot-switch-result"
+                aria-pressed={chart.slot === 'result'}
+                disabled={sameTradeSlotIndices.resultIdx < 0}
+                onClick={() => {
+                  if (sameTradeSlotIndices.resultIdx >= 0) {
+                    flushPendingReview();
+                    setCurrentIndex(sameTradeSlotIndices.resultIdx);
+                  }
+                }}
+                title={
+                  sameTradeSlotIndices.resultIdx >= 0
+                    ? 'Show Result chart'
+                    : 'No Result chart for this trade'
+                }
+                className={`h-[34px] w-[72px] rounded-lg text-[14px] font-extrabold transition-colors ${
+                  chart.slot === 'result'
+                    ? 'bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] cursor-pointer'
+                    : sameTradeSlotIndices.resultIdx >= 0
+                      ? 'text-[#5C3D2E] cursor-pointer'
+                      : 'text-[#8B5E3C]/40 cursor-not-allowed'
+                }`}
+              >
+                RESULT
+              </button>
+            </div>
+          </div>
+
+          {/* CENTER: ONE Filter Dropdown Button ("All (14)") */}
+          <div ref={filterMenuRef} className="relative shrink-0 hidden md:block">
+            {allItems.length > 1 && (
+              <>
                 <button
                   type="button"
-                  data-testid="viewer-filter-all"
-                  aria-pressed={viewerFilter === 'all'}
-                  onClick={() => setViewerFilter('all')}
-                  className={`px-2 py-0.5 rounded-lg text-[13px] font-extrabold cursor-pointer transition-colors ${
-                    viewerFilter === 'all'
-                      ? 'bg-[#8B5E3C] text-[#FFFDF7]'
-                      : 'text-[#5C3D2E]'
-                  }`}
+                  data-testid="viewer-filter-dropdown-btn"
+                  aria-haspopup="menu"
+                  aria-expanded={isFilterMenuOpen}
+                  onClick={() => setIsFilterMenuOpen((prev) => !prev)}
+                  title="Filter charts in viewer"
+                  className="h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  All ({filterCounts.all})
+                  <span>{currentFilterLabel}</span>
+                  <ChevronDown className="w-4 h-4 text-[#8B5E3C]" />
                 </button>
-                <button
-                  type="button"
-                  data-testid="viewer-filter-losses"
-                  aria-pressed={viewerFilter === 'losses'}
-                  onClick={() => setViewerFilter('losses')}
-                  className={`px-2 py-0.5 rounded-lg text-[13px] font-extrabold cursor-pointer transition-colors ${
-                    viewerFilter === 'losses'
-                      ? 'bg-[#9B2C20] text-[#FFFDF7]'
-                      : 'text-[#5C3D2E]'
-                  }`}
-                >
-                  Losses only ({filterCounts.losses})
-                </button>
-                <button
-                  type="button"
-                  data-testid="viewer-filter-mistakes"
-                  aria-pressed={viewerFilter === 'mistakes'}
-                  onClick={() => setViewerFilter('mistakes')}
-                  className={`px-2 py-0.5 rounded-lg text-[13px] font-extrabold cursor-pointer transition-colors ${
-                    viewerFilter === 'mistakes'
-                      ? 'bg-[#8B5E3C] text-[#FFFDF7]'
-                      : 'text-[#5C3D2E]'
-                  }`}
-                >
-                  Mistakes only ({filterCounts.mistakes})
-                </button>
-              </div>
+
+                {isFilterMenuOpen && (
+                  <div
+                    role="menu"
+                    data-testid="viewer-filter-menu"
+                    className="absolute left-1/2 -translate-x-1/2 mt-1.5 w-[210px] p-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-md z-50 flex flex-col gap-1"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="viewer-filter-all"
+                      onClick={() => {
+                        setViewerFilter('all');
+                        setIsFilterMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer ${
+                        viewerFilter === 'all'
+                          ? 'bg-[#8B5E3C] text-[#FFFDF7]'
+                          : 'text-[#5C3D2E] hover:bg-[#FFFBF2]'
+                      }`}
+                    >
+                      All ({filterCounts.all})
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="viewer-filter-losses"
+                      onClick={() => {
+                        setViewerFilter('losses');
+                        setIsFilterMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer ${
+                        viewerFilter === 'losses'
+                          ? 'bg-[#9B2C20] text-[#FFFDF7]'
+                          : 'text-[#5C3D2E] hover:bg-[#FFFBF2]'
+                      }`}
+                    >
+                      Losses only ({filterCounts.losses})
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="viewer-filter-mistakes"
+                      onClick={() => {
+                        setViewerFilter('mistakes');
+                        setIsFilterMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer ${
+                        viewerFilter === 'mistakes'
+                          ? 'bg-[#8B5E3C] text-[#FFFDF7]'
+                          : 'text-[#5C3D2E] hover:bg-[#FFFBF2]'
+                      }`}
+                    >
+                      Mistakes only ({filterCounts.mistakes})
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
-            {/* On-Screen Day Arrows */}
-            {showDayJumpControls && (
-              <div className="inline-flex items-center gap-1 mr-0.5">
-                <button
-                  type="button"
-                  data-testid="viewer-prev-day-btn"
-                  disabled={!effectiveCanJumpPrevDay}
-                  onClick={() => handleJumpDay('prev')}
-                  title="Previous day with charts (Shift + Left Arrow)"
-                  aria-label="Previous day with charts"
-                  className="h-9 px-2 rounded-xl bg-[#E8E0A9] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-0.5 cursor-pointer disabled:opacity-40"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">Prev day</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="viewer-next-day-btn"
-                  disabled={!effectiveCanJumpNextDay}
-                  onClick={() => handleJumpDay('next')}
-                  title="Next day with charts (Shift + Right Arrow)"
-                  aria-label="Next day with charts"
-                  className="h-9 px-2 rounded-xl bg-[#E8E0A9] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-0.5 cursor-pointer disabled:opacity-40"
-                >
-                  <span className="hidden 2xl:inline">Next day</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Zoom Controls (-, level, +, Fit, 100% pixels, Reset) */}
+          {/* RIGHT: Zoom out, "100%" (fixed-width click=Fit), Zoom in, Panel toggle icon, Prev, Next, Close (all 40px) */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               data-testid="viewer-zoom-out"
               onClick={() => handleZoomStep(-0.5)}
-              title="Zoom out"
+              title="Zoom out (-)"
               aria-label="Zoom out"
-              className="h-9 px-2 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+              className="w-[40px] h-[40px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
-            <span
+
+            <button
+              type="button"
               data-testid="viewer-zoom-level"
-              className="px-2 py-0.5 rounded-lg bg-[#FFFBF2] border border-[#8B5E3C]/70 text-[13.5px] font-extrabold text-[#5C3D2E] min-w-[52px] text-center"
+              onClick={handleFitZoom}
+              title="Click to Fit chart (100%)"
+              aria-label={`Current zoom ${zoomPercent}%. Click to Fit.`}
+              className={`w-[66px] h-[40px] rounded-xl border border-[#8B5E3C] text-[14.5px] font-extrabold flex items-center justify-center cursor-pointer ${
+                isZoomedIn
+                  ? 'bg-[#DCEEF2] text-[#5C3D2E]'
+                  : 'bg-[#FFFDF7] text-[#5C3D2E]'
+              }`}
             >
               {zoomPercent}%
-            </span>
+            </button>
+
             <button
               type="button"
               data-testid="viewer-zoom-in"
               onClick={() => handleZoomStep(0.5)}
-              title="Zoom in (up to 500%)"
+              title="Zoom in (+)"
               aria-label="Zoom in"
-              className="h-9 px-2 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+              className="w-[40px] h-[40px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              data-testid="viewer-zoom-fit"
-              onClick={handleFitZoom}
-              title="Fit chart to viewer (100%)"
-              className={`h-9 px-2.5 rounded-xl border border-[#8B5E3C] text-[13px] font-extrabold flex items-center gap-1 cursor-pointer ${
-                !isZoomedIn
-                  ? 'bg-[#8B5E3C] text-[#FFFDF7]'
-                  : 'bg-[#FFFDF7] text-[#5C3D2E]'
-              }`}
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>Fit</span>
-            </button>
-            <button
-              type="button"
-              data-testid="viewer-zoom-100px"
-              onClick={handleNativePixelsZoom}
-              title="View at 100% native pixels"
-              className="h-9 px-2.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center cursor-pointer"
-            >
-              <span>100% pixels</span>
-            </button>
-            <button
-              type="button"
-              data-testid="viewer-zoom-reset"
-              onClick={handleFitZoom}
-              title="Reset zoom and position"
-              className="h-9 px-2.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] flex items-center gap-1 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Reset</span>
-            </button>
 
-            {/* Hide / Show Side Panel Toggle */}
             <button
               type="button"
               data-testid="viewer-toggle-panel-btn"
-              aria-pressed={isSidePanelHidden}
-              onClick={toggleSidePanelHidden}
+              aria-pressed={isSidePanelVisible}
+              onClick={toggleSidePanel}
               title={
-                isSidePanelHidden
-                  ? 'Show trade details side panel'
-                  : 'Hide side panel so chart uses full width'
+                isSidePanelVisible ? 'Hide trade panel' : 'Show trade panel'
               }
-              className={`h-9 px-2.5 rounded-xl border-2 border-[#8B5E3C] text-[13.5px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors ${
-                isSidePanelHidden
-                  ? 'bg-[#8B5E3C] text-[#FFFDF7]'
-                  : 'bg-[#FFFDF7] text-[#5C3D2E]'
+              aria-label={
+                isSidePanelVisible ? 'Hide trade panel' : 'Show trade panel'
+              }
+              className={`w-[40px] h-[40px] rounded-xl border border-[#8B5E3C] flex items-center justify-center cursor-pointer transition-colors ${
+                isSidePanelVisible
+                  ? 'bg-[#FFFDF7] text-[#5C3D2E]'
+                  : 'bg-[#8B5E3C] text-[#FFFDF7]'
               }`}
             >
-              {isSidePanelHidden ? (
-                <>
-                  <PanelRightOpen className="w-4 h-4" />
-                  <span>Show panel</span>
-                </>
+              {isSidePanelVisible ? (
+                <PanelRightClose className="w-4 h-4" />
               ) : (
-                <>
-                  <PanelRightClose className="w-4 h-4" />
-                  <span>Hide panel</span>
-                </>
+                <PanelRightOpen className="w-4 h-4" />
               )}
             </button>
 
-            {/* Prev / Next Chart Buttons */}
             <button
               type="button"
               data-testid="viewer-prev-btn"
               disabled={items.length <= 1}
               onClick={goPrev}
-              aria-label="Previous chart (P)"
-              title="Previous chart (P)"
-              className="h-9 px-2.5 rounded-xl bg-[#DCEEF2] border-2 border-[#8B5E3C] text-[#5C3D2E] text-[13.5px] font-extrabold flex items-center gap-0.5 cursor-pointer disabled:opacity-40"
+              title="Previous chart (P • Shift+Left for previous day)"
+              aria-label="Previous chart"
+              className="w-[40px] h-[40px] rounded-xl bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-40"
             >
-              <ChevronLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Prev</span>
+              <ChevronLeft className="w-5 h-5" />
             </button>
+
             <button
               type="button"
               data-testid="viewer-next-btn"
               disabled={items.length <= 1}
               onClick={goNext}
-              aria-label="Next chart (N)"
-              title="Next chart (N)"
-              className="h-9 px-2.5 rounded-xl bg-[#DCEEF2] border-2 border-[#8B5E3C] text-[#5C3D2E] text-[13.5px] font-extrabold flex items-center gap-0.5 cursor-pointer disabled:opacity-40"
+              title="Next chart (N • Shift+Right for next day)"
+              aria-label="Next chart"
+              className="w-[40px] h-[40px] rounded-xl bg-[#DCEEF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-40"
             >
-              <span className="hidden sm:inline">Next</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-5 h-5" />
             </button>
 
-            {/* Close X Button */}
             <button
               type="button"
               data-testid="viewer-close-btn"
               onClick={handleClose}
+              title="Close (Esc)"
               aria-label="Close chart viewer"
-              className="w-9 h-9 rounded-full bg-[#F8D0CC] border-2 border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer ml-0.5"
+              className="w-[40px] h-[40px] rounded-xl bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Main Viewer Body: Chart Stage (full width when panel hidden, ~74% when visible) + Calm Pastel Side Panel */}
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden bg-[#FFFBF2]">
-          {/* Left / Top: Zero-Padding Warm Beige Interactive Zoom & Pan Image Stage */}
-          <div
-            className={`${
-              isSidePanelHidden
-                ? 'w-full h-full'
-                : 'lg:w-[74%] h-[58%] lg:h-full border-b-2 lg:border-b-0 lg:border-r-2 border-[#8B5E3C]'
-            } flex flex-col min-h-0 bg-[#FFFBF2]`}
-          >
+        {/* MAIN VIEWER BODY: Left = Stage Column (Stage + Bottom Strip INSIDE it), Right = Fixed-Width Desktop Side Panel */}
+        <div className="flex-1 min-h-0 flex overflow-hidden bg-[#FFFDF7]">
+          {/* STAGE COLUMN (contains flexible STAGE + fixed 72px BOTTOM STRIP inside itself) */}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#F3E7D6]">
+            {/* ZONE 2: STAGE (zero padding, chart beige #F3E7D6, rounded inner area) */}
             {items.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3">
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#F3E7D6]">
                 <p className="text-[17px] font-extrabold text-[#5C3D2E] m-0">
                   No charts match the &ldquo;
                   {viewerFilter === 'losses' ? 'Losses only' : 'Mistakes only'}
@@ -1354,7 +1548,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewerFilter('all')}
-                  className="touch-btn px-4 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold text-[#5C3D2E] cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#F2D29B] border border-[#8B5E3C] font-heading text-[16px] font-bold text-[#5C3D2E] cursor-pointer"
                 >
                   Show all charts ({allItems.length})
                 </button>
@@ -1369,7 +1563,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                 onPointerUp={handleStagePointerUpOrCancel}
                 onPointerCancel={handleStagePointerUpOrCancel}
                 style={{ touchAction: 'none' }}
-                className={`flex-1 min-h-0 relative overflow-hidden flex items-center justify-center select-none p-0 bg-[#FFFBF2] ${
+                className={`flex-1 min-h-0 relative overflow-hidden rounded-xl flex items-center justify-center select-none p-0 bg-[#F3E7D6] ${
                   isDraggingState && isZoomedIn
                     ? 'cursor-grabbing'
                     : isZoomedIn
@@ -1385,13 +1579,15 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                     transformOrigin: 'center center',
                     willChange: 'transform',
                   }}
-                  className="w-full h-full flex items-center justify-center bg-[#FFFBF2]"
+                  className="w-full h-full flex items-center justify-center bg-[#F3E7D6]"
                 >
                   <ChartImageSurface
                     chart={chart}
                     variant="viewer"
                     alt={`Trade #${tradeIndex + 1} ${chart.slot} chart`}
-                    imgClassName="w-full h-full object-contain bg-[#FFFBF2]"
+                    applySafeTrim={true}
+                    surfaceBgClass="bg-[#F3E7D6]"
+                    imgClassName="w-full h-full object-contain bg-[#F3E7D6]"
                     onImageDimensions={(dims) => {
                       naturalDimsRef.current = {
                         width: dims.naturalWidth,
@@ -1401,7 +1597,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   />
                 </div>
 
-                {/* Small "Drag to move" hint when zoomed (fades out after 2 seconds) */}
+                {/* Floating Top-Center "Drag to move" hint when zoomed (fades out after 2s) */}
                 {isZoomedIn && (
                   <div
                     data-testid="viewer-drag-to-move-hint"
@@ -1409,297 +1605,191 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                     style={{
                       opacity: showDragHint ? 1 : 0,
                       transform: showDragHint
-                        ? 'translate3d(0, 0, 0)'
-                        : 'translate3d(0, -4px, 0)',
-                      transition: 'opacity 220ms ease-out, transform 220ms ease-out',
+                        ? 'translate3d(-50%, 0, 0)'
+                        : 'translate3d(-50%, -4px, 0)',
+                      transition:
+                        'opacity 220ms ease-out, transform 220ms ease-out',
                     }}
-                    className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5"
+                    className="pointer-events-none absolute top-3 left-1/2 px-3 py-1 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5"
                   >
                     <Move className="w-4 h-4 text-[#8B5E3C]" />
-                    <span>Drag to move • Arrow keys pan • Double-click to Fit</span>
+                    <span>Drag to move</span>
                   </div>
+                )}
+
+                {/* Floating Bottom-Left Caption Pill (hidden when there is no caption, no blur) */}
+                {captionText.length > 0 && (
+                  <div
+                    data-testid="viewer-stage-caption-pill"
+                    title={captionText}
+                    className="pointer-events-none absolute bottom-2.5 left-3 max-w-[70%] px-3 py-1 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] truncate"
+                  >
+                    {captionText}
+                  </div>
+                )}
+
+                {/* Floating Bottom-Right Icon Button: Copy original link */}
+                {chart.type === 'tv' && chart.tvLink && (
+                  <button
+                    type="button"
+                    data-testid="viewer-copy-tv-link"
+                    onClick={handleCopyTvLink}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    title={
+                      copiedTvLink
+                        ? 'Copied original TradingView link!'
+                        : 'Copy original link'
+                    }
+                    aria-label="Copy original link"
+                    className="absolute bottom-2.5 right-3 w-[38px] h-[38px] rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+                  >
+                    {copiedTvLink ? (
+                      <Check className="w-4 h-4 text-[#2F6B3A]" />
+                    ) : (
+                      <Copy className="w-4 h-4 text-[#8B5E3C]" />
+                    )}
+                  </button>
                 )}
               </div>
             )}
 
-            {/* Slim Bottom Thumbnail Strip: Full labels like "Mon #1 Result -$205 - Overleveraged" with no "..." truncation */}
-            {items.length > 1 && (
-              <div
-                data-testid="viewer-bottom-strip"
-                className="px-2.5 py-1.5 bg-[#F0DED4]/80 border-t border-[#8B5E3C]/65 flex items-center gap-2 overflow-x-auto shrink-0"
-              >
-                {items.map((item, idx) => {
-                  const isCurrent = idx === safeIndex;
-                  const slotShort =
-                    item.chart.slot === 'entry' ? 'Entry' : 'Result';
-                  const itemDateShort = item.date
-                    ? formatShortWeekdayMonthDay(item.date).split(' ')[0]
-                    : '';
-                  const itemDay = item.day || day;
-                  const itemTags = getEffectiveTradeMistakes(
-                    item.trade,
-                    item.tradeIndex,
-                    itemDay,
-                    settings
-                  );
-                  const outcomeFormatted = formatWholeDollarViewer(
-                    item.trade.outcome
-                  );
-                  const tagsSuffix =
-                    itemTags.length > 0 ? ` - ${itemTags.join(', ')}` : '';
-                  const fullStripLabel = `${
-                    itemDateShort ? `${itemDateShort} ` : ''
-                  }#${item.tradeIndex + 1} ${slotShort} ${outcomeFormatted}${tagsSuffix}`;
+            {/* ZONE 3: FIXED 72px BOTTOM STRIP (INSIDE stage column — 88x52 thumbnails, win/loss dot, day separators, full info in tooltip only) */}
+            <div
+              data-testid="viewer-bottom-strip"
+              className="h-[72px] shrink-0 px-3 bg-[#FFFBF2] border-t border-[#8B5E3C]/65 flex items-center gap-2 overflow-x-auto"
+            >
+              {items.map((item, idx) => {
+                const isCurrent = idx === safeIndex;
+                const itemDate = item.date || item.day?.date || day.date;
+                const prevDate =
+                  idx > 0
+                    ? items[idx - 1].date || items[idx - 1].day?.date || day.date
+                    : null;
+                const showDaySep =
+                  Boolean(itemDate) && (idx === 0 || itemDate !== prevDate);
+                const dayShortLabel = itemDate
+                  ? formatShortWeekdayMonthDay(itemDate).split(' ')[0].replace(',', '')
+                  : '';
 
-                  return (
+                const slotShort =
+                  item.chart.slot === 'entry' ? 'Entry' : 'Result';
+                const itemDay = item.day || day;
+                const itemTags = getEffectiveTradeMistakes(
+                  item.trade,
+                  item.tradeIndex,
+                  itemDay,
+                  settings
+                );
+                const outcomeFormatted = formatWholeDollarViewer(
+                  item.trade.outcome
+                );
+                const tagsSuffix =
+                  itemTags.length > 0 ? ` - ${itemTags.join(', ')}` : '';
+                const tooltipText = `${
+                  dayShortLabel ? `${dayShortLabel} ` : ''
+                }#${item.tradeIndex + 1} ${slotShort} ${outcomeFormatted}${tagsSuffix}`;
+                const itemIsWin = item.trade.outcome >= 0;
+
+                return (
+                  <React.Fragment
+                    key={`${itemDate || ''}-${item.trade.id}-${item.chart.slot}`}
+                  >
+                    {showDaySep && dayShortLabel && (
+                      <button
+                        type="button"
+                        data-testid={`viewer-strip-day-sep-${itemDate}`}
+                        title={`Jump to ${formatReadableDate(itemDate)}`}
+                        onClick={() => {
+                          flushPendingReview();
+                          setCurrentIndex(idx);
+                        }}
+                        className="h-[46px] px-2 rounded-lg bg-[#F0DED4] border border-[#8B5E3C]/70 text-[13px] font-extrabold text-[#5C3D2E] shrink-0 cursor-pointer flex items-center justify-center"
+                      >
+                        {dayShortLabel}
+                      </button>
+                    )}
+
                     <button
-                      key={`${item.date || ''}-${item.trade.id}-${item.chart.slot}`}
                       ref={(el) => {
                         stripThumbRefs.current[idx] = el;
                       }}
                       type="button"
                       data-testid={`viewer-strip-thumb-${idx}`}
                       aria-current={isCurrent ? 'true' : undefined}
+                      aria-label={tooltipText}
+                      title={tooltipText}
                       onClick={() => {
                         flushPendingReview();
                         setCurrentIndex(idx);
                       }}
-                      className={`px-2.5 py-1 rounded-xl border-2 flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors text-left ${
+                      className={`relative w-[88px] h-[52px] rounded-lg overflow-hidden bg-[#F3E7D6] shrink-0 cursor-pointer p-0 transition-transform ${
                         isCurrent
-                          ? 'bg-[#F2D29B] border-[#8B5E3C] text-[#5C3D2E] font-extrabold ring-1 ring-[#8B5E3C]'
-                          : 'bg-[#FFFDF7] border-[#8B5E3C]/55 text-[#5C3D2E] font-bold'
+                          ? 'border-2 border-[#8B5E3C]'
+                          : 'border border-[#8B5E3C]/45 opacity-85 hover:opacity-100'
                       }`}
                     >
-                      {item.chart.type === 'tv' ? (
-                        <Link2 className="w-3.5 h-3.5 shrink-0 text-[#8B5E3C]" />
-                      ) : (
-                        <ImageIcon className="w-3.5 h-3.5 shrink-0 text-[#2F6B3A]" />
-                      )}
-                      <span className="text-[13.5px] leading-snug whitespace-normal max-w-[290px]">
-                        {fullStripLabel}
-                      </span>
+                      <ChartImageSurface
+                        chart={item.chart}
+                        variant="thumb"
+                        alt={tooltipText}
+                        surfaceBgClass="bg-[#F3E7D6]"
+                        imgClassName="w-full h-full object-contain bg-[#F3E7D6]"
+                      />
+                      {/* Tiny win (green) / loss (red) dot */}
+                      <span
+                        data-testid={`viewer-strip-dot-${idx}`}
+                        className={`pointer-events-none absolute top-1 right-1 w-2.5 h-2.5 rounded-full border border-[#FFFDF7] ${
+                          itemIsWin ? 'bg-[#2F6B3A]' : 'bg-[#9B2C20]'
+                        }`}
+                      />
                     </button>
-                  );
-                })}
-              </div>
-            )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Right / Bottom: Compact Calm Pastel Side Panel (~26% on desktop, hidden when isSidePanelHidden) */}
-          {!isSidePanelHidden && (
-            <div
+          {/* DESKTOP FIXED-WIDTH SIDE PANEL (clamp 300px to 360px, scrolls inside itself, never affects top bar or bottom strip) */}
+          {isDesktopViewport && !isDesktopPanelHidden && (
+            <aside
               data-testid="viewer-side-panel"
-              className="lg:w-[26%] flex-1 lg:h-full panel-scroll p-2.5 sm:p-3 space-y-2 bg-[#FFFDF7]"
+              className="viewer-side-panel-fixed h-full panel-scroll p-2.5 bg-[#FFFDF7] border-l border-[#8B5E3C]"
             >
-              {/* Day and Date Card */}
-              {activeDateIso && (
-                <div
-                  data-testid="viewer-side-date"
-                  className="px-2.5 py-1.5 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex items-center justify-between gap-2"
-                >
-                  <span className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]">
-                    {formatReadableDate(activeDateIso)}
-                  </span>
-                  {onEditTrade && (
-                    <button
-                      type="button"
-                      data-testid="viewer-edit-trade-btn"
-                      onClick={() => {
-                        flushPendingReview();
-                        onClose();
-                        onEditTrade(trade);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit trade</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Trade Pair & Session Card */}
-              <div className="px-2.5 py-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2 py-0.5 rounded-lg border font-heading text-[16px] font-bold ${
-                      overLimit
-                        ? 'bg-[#F5B8B0] border-[#9B2C20] text-[#9B2C20]'
-                        : 'bg-[#DCEEF2] border-[#8B5E3C] text-[#8B5E3C]'
-                    }`}
-                  >
-                    Trade #{tradeIndex + 1}
-                  </span>
-                  <span
-                    data-testid="viewer-side-pair"
-                    className="text-[19px] font-extrabold text-[#5C3D2E]"
-                  >
-                    {trade.asset}
-                  </span>
-                </div>
-                <span
-                  data-testid="viewer-side-session"
-                  className="px-2.5 py-0.5 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E]"
-                >
-                  {trade.session} session
-                </span>
-              </div>
-
-              {/* Risk $ & Result with R Cards */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="p-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
-                  <div className="text-[14px] font-bold text-[#8B5E3C]">
-                    Risked
-                  </div>
-                  <div
-                    data-testid="viewer-side-risk"
-                    className="text-[16.5px] font-extrabold text-[#5C3D2E]"
-                  >
-                    {formatCurrency(trade.riskAmount)} ({trade.riskPercent}%)
-                  </div>
-                </div>
-
-                <div
-                  className={`p-2 rounded-xl border-2 border-[#8B5E3C] ${
-                    isWin
-                      ? 'bg-[#BFE3C0]/75 text-[#2F6B3A]'
-                      : 'bg-[#F5B8B0]/75 text-[#9B2C20]'
-                  }`}
-                >
-                  <div className="text-[14px] font-bold">Result</div>
-                  <div
-                    data-testid="viewer-side-result"
-                    className="text-[16.5px] font-extrabold"
-                  >
-                    {formatCurrency(trade.outcome, true)} ({rString})
-                  </div>
-                </div>
-              </div>
-
-              {/* Chart Slot & Copy Original Link */}
-              <div className="px-2.5 py-1.5 rounded-xl bg-[#DCEEF2]/65 border border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[15.5px] font-bold text-[#5C3D2E]">
-                  <strong>
-                    {chart.slot === 'entry' ? 'Entry chart' : 'Result chart'}
-                  </strong>
-                  {chart.label ? `: ${chart.label}` : ''}
-                </div>
-
-                {chart.type === 'tv' && chart.tvLink && (
-                  <button
-                    type="button"
-                    data-testid="viewer-copy-tv-link"
-                    onClick={handleCopyTvLink}
-                    className="px-2.5 py-1 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedTvLink ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#2F6B3A]" />
-                        <span>Copied!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy original link</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-
-              {/* Mistake Tags (Full tags appear in the viewer) */}
-              <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C] space-y-1">
-                <div className="text-[14px] font-bold text-[#8B5E3C]">
-                  Mistake Tags
-                </div>
-                {effectiveMistakes.length === 0 ? (
-                  <div className="text-[16px] font-extrabold text-[#2F6B3A]">
-                    Clean trade — no mistakes tagged
-                  </div>
-                ) : (
-                  <div
-                    data-testid="viewer-side-mistakes"
-                    className="flex flex-wrap gap-1.5"
-                  >
-                    {effectiveMistakes.map((m) => {
-                      const minor = isMinorMistake(m);
-                      return (
-                        <span
-                          key={m}
-                          className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[15px] font-extrabold ${
-                            minor
-                              ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                              : 'bg-[#F8D0CC] text-[#9B2C20]'
-                          }`}
-                        >
-                          {m}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Quick Note */}
-              {trade.notes && (
-                <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]">
-                  <div className="text-[14px] font-bold text-[#8B5E3C]">
-                    Trade note
-                  </div>
-                  <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 mt-0.5 leading-snug">
-                    {trade.notes}
-                  </p>
-                </div>
-              )}
-
-              {/* Review Note Box with 600ms Debounced Auto-Save & Quick-Pick Reason Chips */}
-              <div className="p-2.5 rounded-xl bg-[#E8E0A9]/65 border-2 border-[#8B5E3C] space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="viewer-review-note"
-                    className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]"
-                  >
-                    Review note
-                  </label>
-                  <span
-                    data-testid="viewer-review-note-status"
-                    className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12.5px] font-extrabold ${
-                      reviewSaveStatus === 'saved'
-                        ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                        : 'bg-[#F7E2A0] text-[#5C3D2E]'
-                    }`}
-                  >
-                    {reviewSaveStatus === 'saved' ? 'Saved ✓' : 'Saving...'}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-1">
-                  {QUICK_REVIEW_REASON_CHIPS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      data-testid={`review-reason-chip-${chip}`}
-                      onClick={() => handleAppendReasonChip(chip)}
-                      className="px-2 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-bold text-[#5C3D2E] cursor-pointer"
-                    >
-                      + {chip}
-                    </button>
-                  ))}
-                </div>
-
-                <textarea
-                  id="viewer-review-note"
-                  data-testid="viewer-review-note-input"
-                  rows={2}
-                  value={reviewDraft}
-                  onChange={(e) => handleReviewChange(e.target.value)}
-                  placeholder="Why did this trade go this way?"
-                  className="w-full p-2 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
-                />
-              </div>
-            </div>
+              {renderSidePanelCards()}
+            </aside>
           )}
         </div>
+
+        {/* TABLET & PHONE BOTTOM SHEET (< 1024px, hidden by default, opens from top-bar panel icon) */}
+        {!isDesktopViewport && isMobileSheetOpen && (
+          <div
+            data-testid="viewer-mobile-sheet-backdrop"
+            onClick={() => setIsMobileSheetOpen(false)}
+            className="absolute inset-0 z-40 bg-[#5C3D2E]/45 flex items-end"
+          >
+            <div
+              data-testid="viewer-side-panel"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-h-[72%] rounded-t-2xl bg-[#FFFDF7] border-t-2 border-[#8B5E3C] p-3 panel-scroll space-y-2"
+            >
+              <div className="flex items-center justify-between pb-1 border-b border-[#8B5E3C]/40">
+                <span className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]">
+                  Trade Details &amp; Review
+                </span>
+                <button
+                  type="button"
+                  data-testid="viewer-mobile-sheet-close"
+                  onClick={() => setIsMobileSheetOpen(false)}
+                  aria-label="Close trade panel"
+                  className="w-9 h-9 rounded-lg bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {renderSidePanelCards()}
+            </div>
+          </div>
+        )}
       </div>
     </div>,
     document.body
