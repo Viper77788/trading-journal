@@ -48,11 +48,7 @@ import {
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
-import {
-  TradeEntry,
-  MistakeTag,
-  QUICK_REVIEW_REASON_CHIPS,
-} from '../types/trade';
+import { TradeEntry, MistakeTag } from '../types/trade';
 import {
   WeekAnalytics,
   WeekLessonNoteItem,
@@ -80,10 +76,7 @@ import {
 } from '../utils/formatters';
 import { prefetchWeekSignedUrls } from '../utils/chartStorage';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
-import {
-  WeekChartThumbnail,
-  ChartImageSurface,
-} from '../components/ChartThumbnail';
+import { ChartThumb } from '../components/ChartThumbnail';
 import { DayChartViewerItem } from '../components/ChartViewerModal';
 import { createEmptyDay } from '../hooks/useTrades';
 
@@ -196,13 +189,14 @@ const VsLastWeekPill: React.FC<VsLastWeekPillProps> = React.memo(
 VsLastWeekPill.displayName = 'VsLastWeekPill';
 
 // ============================================================================
-// SHARED COMPONENT: TradeWithChartsRow (Phase C §4 — Used in DAY REVIEW and Expanded MISTAKES rows)
-// - Two columns on desktop & tablet when trade has 1 chart:
-//   Left (~55%): trade #, pair, session, risk $ & %, result pill with R, mistake tags (full names),
-//   trade note, and saved review note with quick-pick reason chips.
-//   Right (~45%): 16:10 chart thumbnail, rounded corners, thin brown border (#8B5E3C).
-// - When a trade has 2 charts (Entry and Result): shows them side by side under the details (50% each).
-// - Compact height so at least 4 trades fit in DAY REVIEW at 1920x1080 and 80% zoom without scrolling.
+// SHARED COMPACT TRADE ROW (Phase C §7 — Used in DAY REVIEW and Expanded MISTAKES rows)
+// - Target height ~120-130px so 5+ trades fit in DAY REVIEW at 1920x1080 (80% zoom) without scrolling
+// - Left:
+//   Line 1: "#1 XAUUSD - London - $205 (0.82%)" with result pill (-$205 -1.00R) at right + small Open day icon button
+//   Line 2: mistake tag chips (full names) or green "Clean" chip + tiny "✓ Review" chip if a review note exists
+//   Line 3: trade note, fully wrapped (no "...")
+// - Right: 16:9 ChartThumb (~240-260px wide); or 2 thumbnails side by side (~200px each) when trade has 2 charts
+// - No inline review chips, Edit note buttons, or yellow review box (reviewing is done in the viewer only)
 // ============================================================================
 interface TradeWithChartsRowProps {
   dateIso: string;
@@ -217,11 +211,6 @@ interface TradeWithChartsRowProps {
     tradeId: string,
     slot: 'entry' | 'result',
     dateIso: string
-  ) => void;
-  onUpdateTradeForDate: (
-    dateIso: string,
-    tradeId: string,
-    patch: Partial<TradeEntry>
   ) => void;
   onOpenDay?: (dateIso: string) => void;
   testIdPrefix: string;
@@ -238,7 +227,6 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
     settings,
     effectiveTags,
     onOpenWeekChartViewer,
-    onUpdateTradeForDate,
     onOpenDay,
     testIdPrefix,
   }) => {
@@ -256,252 +244,150 @@ const TradeWithChartsRow: React.FC<TradeWithChartsRowProps> = React.memo(
 
     const hasSingleChart = orderedCharts.length === 1;
     const hasTwoCharts = orderedCharts.length >= 2;
-
-    const [isEditingReview, setIsEditingReview] = useState(false);
-    const [reviewDraft, setReviewDraft] = useState(trade.reviewNote || '');
-    const debounceRef = useRef<number | null>(null);
-
-    useEffect(() => {
-      setReviewDraft(trade.reviewNote || '');
-    }, [trade.reviewNote, trade.id]);
-
-    useEffect(() => {
-      return () => {
-        if (debounceRef.current !== null) {
-          window.clearTimeout(debounceRef.current);
-        }
-      };
-    }, []);
-
-    const persistReviewNote = useCallback(
-      (nextVal: string, immediate = false) => {
-        setReviewDraft(nextVal);
-        if (debounceRef.current !== null) {
-          window.clearTimeout(debounceRef.current);
-          debounceRef.current = null;
-        }
-        if (immediate) {
-          onUpdateTradeForDate(dateIso, trade.id, { reviewNote: nextVal });
-        } else {
-          debounceRef.current = window.setTimeout(() => {
-            onUpdateTradeForDate(dateIso, trade.id, { reviewNote: nextVal });
-          }, 500);
-        }
-      },
-      [dateIso, onUpdateTradeForDate, trade.id]
-    );
-
-    const handleQuickReasonToggle = (chip: string) => {
-      const current = reviewDraft.trim();
-      if (!current) {
-        persistReviewNote(chip, true);
-        return;
-      }
-      const parts = current
-        .split('•')
-        .map((p) => p.trim())
-        .filter(Boolean);
-      if (parts.includes(chip)) {
-        const filtered = parts.filter((p) => p !== chip).join(' • ');
-        persistReviewNote(filtered, true);
-      } else {
-        persistReviewNote(`${current} • ${chip}`, true);
-      }
-    };
+    const hasReviewNote = Boolean(trade.reviewNote && trade.reviewNote.trim().length > 0);
+    const firstChartSlot = orderedCharts[0]?.slot || 'result';
 
     return (
       <div
         data-testid={`${testIdPrefix}-trade-card-${tradeIndex + 1}`}
-        className={`px-2.5 py-2 rounded-2xl bg-[#FFFBF2] border-2 ${
+        className={`week-compact-trade-row px-3 py-2 rounded-2xl bg-[#FFFBF2] border-2 ${
           overLimit ? 'border-[#9B2C20]' : 'border-[#8B5E3C]'
-        } space-y-1.5`}
+        }`}
       >
-        <div
-          className={`week-trade-with-chart-row ${
-            hasSingleChart ? 'has-single-chart' : ''
-          }`}
-        >
-          {/* LEFT COLUMN (~67% when 1 chart, full width when 0 or 2 charts) */}
-          <div className="space-y-1 min-w-0">
-            {/* Row 1: Trade #, Pair, Session, Risk $ & %, Result Pill with R */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {showDateBadge && (
-                  <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E]">
-                    {weekdayShort ? `${weekdayShort} ` : ''}
-                    {formatShortMonthDay(dateIso)}
-                  </span>
-                )}
-                <span
-                  className={`px-2 py-0.5 rounded-lg border font-heading text-[16px] font-bold ${
-                    overLimit
-                      ? 'bg-[#F5B8B0] border-[#9B2C20] text-[#9B2C20]'
-                      : 'bg-[#DCEEF2] border-[#8B5E3C] text-[#5C3D2E]'
-                  }`}
-                >
-                  #{tradeIndex + 1} {trade.asset}
+        {/* LEFT COLUMN: 3 clean lines */}
+        <div className="flex-1 min-w-0 space-y-1.5">
+          {/* Line 1: "#1 XAUUSD - London - $205 (0.82%)" + result pill at right + small Open day icon button */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {showDateBadge && (
+                <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] shrink-0">
+                  {weekdayShort ? `${weekdayShort} ` : ''}
+                  {formatShortMonthDay(dateIso)}
                 </span>
-                <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E]">
-                  {trade.session}
-                </span>
-                <span className="text-[15.5px] font-bold text-[#5C3D2E]">
-                  Risk: <strong>{formatCurrency(trade.riskAmount)}</strong> (
+              )}
+              <span
+                className={`font-heading text-[16.5px] font-bold leading-snug ${
+                  overLimit ? 'text-[#9B2C20]' : 'text-[#5C3D2E]'
+                }`}
+              >
+                #{tradeIndex + 1} {trade.asset} - {trade.session} -{' '}
+                <span className="font-sans text-[16px] font-bold text-[#8B5E3C]">
+                  ${Math.round(trade.riskAmount).toLocaleString('en-US')} (
                   {trade.riskPercent}%)
                 </span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <span
-                  data-testid={`${testIdPrefix}-result-pill-${tradeIndex + 1}`}
-                  className={`px-2.5 py-0.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold ${
-                    isWin
-                      ? 'bg-[#BFE3C0]/85 text-[#2F6B3A]'
-                      : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
-                  }`}
-                >
-                  {formatCurrency(trade.outcome, true)} (
-                  {formatRMultiple(rMult)})
-                </span>
-
-                {onOpenDay && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenDay(dateIso)}
-                    className="px-2 py-0.5 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Open day</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+              </span>
             </div>
 
-            {/* Row 2: Mistake Tags (full names, never cut with "...") + Trade Note */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {effectiveTags.length === 0 ? (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/65 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]">
-                  Clean trade
-                </span>
-              ) : (
-                effectiveTags.map((tag) => (
-                  <span
-                    key={tag}
-                    className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14.5px] font-extrabold ${
-                      isMinorMistake(tag)
-                        ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                        : 'bg-[#F8D0CC] text-[#9B2C20]'
-                    }`}
-                  >
-                    {tag}
-                  </span>
-                ))
-              )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                data-testid={`${testIdPrefix}-result-pill-${tradeIndex + 1}`}
+                className={`px-2.5 py-0.5 rounded-xl border border-[#8B5E3C] text-[16px] font-extrabold whitespace-nowrap ${
+                  isWin
+                    ? 'bg-[#BFE3C0]/85 text-[#2F6B3A]'
+                    : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
+                }`}
+              >
+                {formatWholeDollarsSigned(trade.outcome)}{' '}
+                {formatRMultiple(rMult)}
+              </span>
 
-              {trade.notes && (
-                <span className="text-[16px] font-semibold text-[#5C3D2E] break-words">
-                  • &ldquo;{trade.notes}&rdquo;
-                </span>
-              )}
-            </div>
-
-            {/* Row 3: Saved Review Note + Quick-Pick Reason Chips */}
-            <div
-              data-testid={`${testIdPrefix}-review-note-block-${tradeIndex + 1}`}
-              className="pt-0.5 space-y-1"
-            >
-              <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[13.5px] font-extrabold uppercase text-[#8B5E3C] mr-0.5">
-                  Review:
-                </span>
-                {QUICK_REVIEW_REASON_CHIPS.map((chip) => {
-                  const isActive = reviewDraft.includes(chip);
-                  return (
-                    <button
-                      key={chip}
-                      type="button"
-                      data-testid={`${testIdPrefix}-quick-reason-${tradeIndex + 1}-${chip}`}
-                      onClick={() => handleQuickReasonToggle(chip)}
-                      className={`px-2 py-0.5 rounded-full border text-[13px] font-extrabold cursor-pointer transition-colors ${
-                        isActive
-                          ? 'bg-[#E8E0A9] border-[#8B5E3C] text-[#5C3D2E]'
-                          : 'bg-[#FFFDF7] border-[#8B5E3C]/65 text-[#8B5E3C]'
-                      }`}
-                    >
-                      {isActive ? `✓ ${chip}` : `+ ${chip}`}
-                    </button>
-                  );
-                })}
+              {onOpenDay && (
                 <button
                   type="button"
-                  data-testid={`${testIdPrefix}-toggle-review-input-${tradeIndex + 1}`}
-                  onClick={() => setIsEditingReview((prev) => !prev)}
-                  className="px-2 py-0.5 rounded-lg bg-[#DCEEF2]/80 border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] cursor-pointer"
+                  data-testid={`${testIdPrefix}-open-day-btn-${tradeIndex + 1}`}
+                  onClick={() => onOpenDay(dateIso)}
+                  title="Open day on TODAY"
+                  aria-label="Open day on TODAY"
+                  className="w-[32px] h-[32px] rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0"
                 >
-                  {isEditingReview
-                    ? 'Done'
-                    : reviewDraft.trim()
-                      ? 'Edit note'
-                      : 'Write note'}
+                  <ExternalLink className="w-4 h-4" />
                 </button>
-              </div>
-
-              {reviewDraft.trim() && !isEditingReview && (
-                <div
-                  data-testid={`${testIdPrefix}-saved-review-text-${tradeIndex + 1}`}
-                  className="px-2 py-0.5 rounded-lg bg-[#E8E0A9]/55 border border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] break-words"
-                >
-                  {reviewDraft}
-                </div>
-              )}
-
-              {isEditingReview && (
-                <input
-                  type="text"
-                  data-testid={`${testIdPrefix}-review-note-input-${tradeIndex + 1}`}
-                  value={reviewDraft}
-                  onChange={(e) => persistReviewNote(e.target.value, false)}
-                  placeholder="Write review note for this trade..."
-                  className="w-full px-2.5 py-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] outline-none"
-                />
               )}
             </div>
           </div>
 
-          {/* RIGHT COLUMN (~33% of card width when trade has 1 chart) */}
-          {hasSingleChart && (
-            <div className="w-full">
-              <WeekChartThumbnail
-                chart={orderedCharts[0]}
-                pair={trade.asset}
-                tradeNumber={tradeIndex + 1}
-                outcome={trade.outcome}
-                mistakeTags={effectiveTags}
-                compactHeight={true}
-                testId={`${testIdPrefix}-thumb-${trade.id}-${orderedCharts[0].slot}`}
-                onClick={() =>
-                  onOpenWeekChartViewer(
-                    trade.id,
-                    orderedCharts[0].slot,
-                    dateIso
-                  )
-                }
-              />
-            </div>
+          {/* Line 2: Mistake tag chips (full names) or green "Clean" chip + tiny "✓ Review" chip if review exists */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {effectiveTags.length === 0 ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/70 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]">
+                Clean
+              </span>
+            ) : (
+              effectiveTags.map((tag) => (
+                <span
+                  key={tag}
+                  className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14.5px] font-extrabold ${
+                    isMinorMistake(tag)
+                      ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                      : 'bg-[#F8D0CC] text-[#9B2C20]'
+                  }`}
+                >
+                  {tag}
+                </span>
+              ))
+            )}
+
+            {hasReviewNote &&
+              (orderedCharts.length > 0 ? (
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
+                  onClick={() =>
+                    onOpenWeekChartViewer(trade.id, firstChartSlot, dateIso)
+                  }
+                  title={`Review saved: "${trade.reviewNote}" — Click to view in chart viewer`}
+                  className="px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 text-[#2F6B3A] stroke-[3]" />
+                  <span>Review</span>
+                </button>
+              ) : (
+                <span
+                  data-testid={`${testIdPrefix}-review-chip-${tradeIndex + 1}`}
+                  title={`Review saved: "${trade.reviewNote}"`}
+                  className="px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5 text-[#2F6B3A] stroke-[3]" />
+                  <span>Review</span>
+                </span>
+              ))}
+          </div>
+
+          {/* Line 3: Trade note, fully wrapped (NO "...") */}
+          {trade.notes && trade.notes.trim().length > 0 && (
+            <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
+              {trade.notes}
+            </p>
           )}
         </div>
 
-        {/* When a trade has 2 charts (Entry and Result): show them side by side under the details, each 50% wide */}
+        {/* RIGHT COLUMN: 1 chart (~240-256px wide) or 2 charts side-by-side (~200px each) */}
+        {hasSingleChart && (
+          <div className="w-full sm:w-[244px] xl:w-[252px] shrink-0">
+            <ChartThumb
+              chart={orderedCharts[0]}
+              alt={`#${tradeIndex + 1} ${trade.asset} ${orderedCharts[0].slot} chart`}
+              title={`Open #${tradeIndex + 1} ${trade.asset} ${orderedCharts[0].slot} chart`}
+              testId={`${testIdPrefix}-thumb-${trade.id}-${orderedCharts[0].slot}`}
+              onClick={() =>
+                onOpenWeekChartViewer(
+                  trade.id,
+                  orderedCharts[0].slot,
+                  dateIso
+                )
+              }
+            />
+          </div>
+        )}
+
         {hasTwoCharts && (
-          <div className="week-trade-two-charts-grid pt-1">
+          <div className="w-full sm:w-[408px] grid grid-cols-2 gap-2 shrink-0">
             {orderedCharts.map((chart) => (
-              <WeekChartThumbnail
+              <ChartThumb
                 key={`${trade.id}-${chart.slot}`}
                 chart={chart}
-                pair={trade.asset}
-                tradeNumber={tradeIndex + 1}
-                outcome={trade.outcome}
-                mistakeTags={effectiveTags}
-                compactHeight={true}
+                alt={`#${tradeIndex + 1} ${trade.asset} ${chart.slot} chart`}
+                title={`Open #${tradeIndex + 1} ${trade.asset} ${chart.slot} chart`}
                 testId={`${testIdPrefix}-thumb-${trade.id}-${chart.slot}`}
                 onClick={() =>
                   onOpenWeekChartViewer(trade.id, chart.slot, dateIso)
@@ -1139,11 +1025,6 @@ interface DayReviewSubTabProps {
   onToggleChartsOnlyMode: () => void;
   onSelectDayIso: (dateIso: string) => void;
   onOpenOnToday: (dateIso: string) => void;
-  onUpdateTradeForDate: (
-    dateIso: string,
-    tradeId: string,
-    patch: Partial<TradeEntry>
-  ) => void;
   onOpenWeekChartViewer: (
     tradeId: string,
     slot: 'entry' | 'result',
@@ -1161,7 +1042,6 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
     onToggleChartsOnlyMode,
     onSelectDayIso,
     onOpenOnToday,
-    onUpdateTradeForDate,
     onOpenWeekChartViewer,
   }) => {
     const dayRecord =
@@ -1393,7 +1273,6 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                   const orderedCharts = [...(trade.charts || [])].sort((a, b) =>
                     a.slot === 'entry' ? -1 : b.slot === 'entry' ? 1 : 0
                   );
-                  const noteStr = (trade.notes || '').trim().slice(0, 140);
 
                   return orderedCharts.map((chart) => {
                     const slotUpper =
@@ -1422,58 +1301,52 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                             );
                           }
                         }}
-                        className="week-thumb-card group rounded-2xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer outline-none"
+                        className="week-thumb-card group rounded-2xl border border-[#8B5E3C] bg-[#FFFDF7] overflow-hidden flex flex-col text-left cursor-pointer outline-none"
                       >
-                        {/* Large 16:10 Image Box */}
-                        <div className="relative w-full aspect-[16/10] bg-[#FFFBF2] overflow-hidden flex items-center justify-center">
-                          <ChartImageSurface
-                            chart={chart}
-                            variant="thumb"
-                            alt={`${slotUpper} chart - Trade #${idx + 1} ${trade.asset}`}
-                            imgClassName="w-full h-full object-cover bg-[#FFFBF2]"
-                          />
-                        </div>
+                        {/* Shared 16:9 ChartThumb (object-fit: contain, safe trim, no cropping of axis or logo) */}
+                        <ChartThumb
+                          chart={chart}
+                          interactive={false}
+                          alt={`${slotUpper} - #${idx + 1} ${trade.asset} - ${trade.session}`}
+                          className="rounded-none border-0 border-b border-[#8B5E3C]"
+                        />
 
-                        {/* Full 4-Line Description Under Chart (NO "..." anywhere, wraps cleanly) */}
-                        <div className="p-3 bg-[#FFFDF7] border-t-2 border-[#8B5E3C] space-y-1.5">
-                          {/* Line 1: "RESULT chart - Trade #1 XAUUSD - London" */}
+                        {/* Two short lines under ChartThumb (NO trade note, NO "...") */}
+                        <div className="p-2.5 bg-[#FFFDF7] space-y-1.5">
+                          {/* Line 1: "RESULT - #1 XAUUSD - London" */}
                           <div
                             data-testid={`contact-card-line1-${trade.id}-${chart.slot}`}
-                            className="font-heading text-[17px] font-bold text-[#5C3D2E] leading-snug break-words"
+                            className="font-heading text-[16px] font-bold text-[#5C3D2E] leading-snug break-words"
                           >
-                            {slotUpper} chart - Trade #{idx + 1} {trade.asset} -{' '}
+                            {slotUpper} - #{idx + 1} {trade.asset} -{' '}
                             {trade.session}
                           </div>
 
-                          {/* Line 2: result pill (-$205 and -1.00R, green for wins, red for losses) */}
-                          <div>
+                          {/* Line 2: result pill + full mistake tag chips (wrapped) */}
+                          <div
+                            data-testid={`contact-card-line2-${trade.id}-${chart.slot}`}
+                            className="flex flex-wrap items-center gap-1.5"
+                          >
                             <span
-                              data-testid={`contact-card-line2-${trade.id}-${chart.slot}`}
-                              className={`inline-block px-2.5 py-0.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold ${
+                              className={`inline-block px-2 py-0.5 rounded-lg border border-[#8B5E3C] text-[14.5px] font-extrabold ${
                                 isWin
                                   ? 'bg-[#BFE3C0]/85 text-[#2F6B3A]'
                                   : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
                               }`}
                             >
-                              {formatWholeDollarsSigned(trade.outcome)} (
-                              {formatRMultiple(rMult)})
+                              {formatWholeDollarsSigned(trade.outcome)}{' '}
+                              {formatRMultiple(rMult)}
                             </span>
-                          </div>
 
-                          {/* Line 3: full mistake tag chips, or green "Clean trade" chip if none */}
-                          <div
-                            data-testid={`contact-card-line3-${trade.id}-${chart.slot}`}
-                            className="flex flex-wrap items-center gap-1.5"
-                          >
                             {effectiveTags.length === 0 ? (
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#BFE3C0]/70 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]">
-                                Clean trade
+                              <span className="px-2 py-0.5 rounded-full bg-[#BFE3C0]/70 border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#2F6B3A]">
+                                Clean
                               </span>
                             ) : (
                               effectiveTags.map((tag) => (
                                 <span
                                   key={tag}
-                                  className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14.5px] font-extrabold ${
+                                  className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[13.5px] font-extrabold ${
                                     isMinorMistake(tag)
                                       ? 'bg-[#F7E2A0] text-[#5C3D2E]'
                                       : 'bg-[#F8D0CC] text-[#9B2C20]'
@@ -1484,16 +1357,6 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                               ))
                             )}
                           </div>
-
-                          {/* Line 4: trade note (if any), wrapped fully (up to 140 characters) */}
-                          {noteStr && (
-                            <p
-                              data-testid={`contact-card-line4-${trade.id}-${chart.slot}`}
-                              className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words"
-                            >
-                              &ldquo;{noteStr}&rdquo;
-                            </p>
-                          )}
                         </div>
                       </div>
                     );
@@ -1555,7 +1418,6 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                         settings={settings}
                         effectiveTags={effectiveTags}
                         onOpenWeekChartViewer={onOpenWeekChartViewer}
-                        onUpdateTradeForDate={onUpdateTradeForDate}
                         testIdPrefix="day-review"
                       />
                     );
@@ -1804,11 +1666,6 @@ interface MistakesSubTabProps {
   daysMap: Record<string, DayRecord>;
   settings: AccountSettings;
   onSelectDate: (dateIso: string) => void;
-  onUpdateTradeForDate: (
-    dateIso: string,
-    tradeId: string,
-    patch: Partial<TradeEntry>
-  ) => void;
   onOpenWeekChartViewer: (
     tradeId: string,
     slot: 'entry' | 'result',
@@ -1822,7 +1679,6 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
     daysMap,
     settings,
     onSelectDate,
-    onUpdateTradeForDate,
     onOpenWeekChartViewer,
   }) => {
     const [expandedTag, setExpandedTag] = useState<string | null>(null);
@@ -2084,7 +1940,6 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                                 settings={settings}
                                 effectiveTags={inst.effectiveTags}
                                 onOpenWeekChartViewer={onOpenWeekChartViewer}
-                                onUpdateTradeForDate={onUpdateTradeForDate}
                                 onOpenDay={onSelectDate}
                                 testIdPrefix={`week-mistake-${row.tag}-${inst.date}`}
                               />
@@ -3222,7 +3077,6 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
               onToggleChartsOnlyMode={() => setChartsOnlyMode((prev) => !prev)}
               onSelectDayIso={setSelectedDayIso}
               onOpenOnToday={onSelectDayToEdit}
-              onUpdateTradeForDate={onUpdateTradeForDate}
               onOpenWeekChartViewer={handleOpenWeekChartViewer}
             />
           )}
@@ -3233,7 +3087,6 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
               daysMap={daysMap}
               settings={settings}
               onSelectDate={onSelectDayToEdit}
-              onUpdateTradeForDate={onUpdateTradeForDate}
               onOpenWeekChartViewer={handleOpenWeekChartViewer}
             />
           )}

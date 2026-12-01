@@ -702,11 +702,25 @@ button:active:not(:disabled),
   gap: 12px;
 }
 
-/* Contact Sheet ("Charts only") Grid: ~3 per row on desktop (min 360px per chart), 2 on tablet, 1 on phone */
+/* Contact Sheet ("Charts only") Grid: 5 per row on desktop, 4 at 1280px, 2 on tablet, 1 on phone */
 .week-contact-large-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(360px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1499.98px) {
+  .week-contact-large-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 1199.98px) {
+  .week-contact-large-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
 }
 
 @media (max-width: 767.98px) {
@@ -716,37 +730,19 @@ button:active:not(:disabled),
   }
 }
 
-@media (min-width: 768px) and (max-width: 1199.98px) {
-  .week-contact-large-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-}
-
-/* Shared Trade-with-Charts 2-column row (Left ~67%, Right ~33% when trade has 1 chart so 4 trades fit above fold at 80% zoom) */
-.week-trade-with-chart-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-
-@media (min-width: 640px) {
-  .week-trade-with-chart-row.has-single-chart {
-    grid-template-columns: minmax(0, 67fr) minmax(0, 33fr);
-    gap: 10px;
-  }
-}
-
-.week-trade-two-charts-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+/* Shared Compact Trade-with-Charts Row (target height ~120-130px; phone stacks to 1 column) */
+.week-compact-trade-row {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
 @media (min-width: 640px) {
-  .week-trade-two-charts-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .week-compact-trade-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
 }
 
