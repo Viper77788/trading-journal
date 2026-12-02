@@ -325,11 +325,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
         <span
           data-testid="backtest-practice-chip"
           title="PRACTICE MODE - not counted in journal stats"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] lg:text-[14px] font-extrabold text-[#5C3D2E] whitespace-nowrap truncate min-w-0"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] lg:text-[14px] font-extrabold text-[#5C3D2E] whitespace-nowrap shrink-0"
         >
           <FlaskConical className="w-3.5 h-3.5 text-[#5C3D2E] shrink-0" />
-          <span className="truncate">
-            PRACTICE MODE - not counted in journal stats
+          <span>
+            PRACTICE MODE
+            <span className="hidden lg:inline">
+              {' '}
+              - not counted in journal stats
+            </span>
           </span>
         </span>
       </div>

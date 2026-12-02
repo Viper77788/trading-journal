@@ -824,13 +824,17 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
                 const isNewAnim = trade.id === lastAddedTradeId;
                 const sessionLabel = formatBacktestSessionLabel(trade.session);
 
+                const isThreeCharts = tradeCharts.length >= 3;
+
                 return (
                   <article
                     key={trade.id}
                     data-testid={`bt-trade-row-${trade.n}`}
-                    className={`week-compact-trade-row p-3 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] ${
-                      isNewAnim ? 'backtest-trade-enter' : ''
-                    }`}
+                    className={`p-3 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] flex flex-col gap-2.5 ${
+                      isThreeCharts
+                        ? '2xl:flex-row 2xl:items-center 2xl:justify-between'
+                        : 'sm:flex-row sm:items-center sm:justify-between'
+                    } ${isNewAnim ? 'backtest-trade-enter' : ''}`}
                   >
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -942,11 +946,21 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
                     </div>
 
                     {tradeCharts.length > 0 && activeAttempt && (
-                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap">
+                      <div
+                        className={
+                          isThreeCharts
+                            ? 'grid grid-cols-3 gap-1.5 w-full max-w-[492px] 2xl:w-[492px] shrink-0'
+                            : 'flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap'
+                        }
+                      >
                         {tradeCharts.map((ch) => (
                           <div
                             key={ch.slot}
-                            className="w-[144px] xl:w-[164px] shrink-0"
+                            className={
+                              isThreeCharts
+                                ? 'w-full min-w-0'
+                                : 'w-[136px] xl:w-[158px] shrink-0'
+                            }
                           >
                             <ChartThumb
                               chart={ch}
