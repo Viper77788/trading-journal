@@ -894,6 +894,16 @@ button:active:not(:disabled),
     top: 0;
     z-index: 30;
     background-color: #FFFDF7;
+    height: auto;
+    min-height: 54px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .backtest-page-shell .touch-btn,
+  .backtest-page-shell .trade-icon-btn {
+    min-height: 48px;
+    min-width: 48px;
   }
 
   .backtest-subtab-body {

@@ -574,19 +574,13 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
     resetFormForNextTrade(payload.setup, String(numericRiskPct));
   };
 
-  // Allow Enter key inside form inputs (except buttons/textareas) to save immediately
+  // Handle Enter inside TradingView link input without submitting the whole trade form
   const handleQuickEntryKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter') return;
-    const tag = (e.target as HTMLElement)?.tagName;
-    if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
-    if (addingNewSetup) return;
     if (showTvLinkRow && (e.target as HTMLElement)?.dataset.tvInput === 'true') {
       e.preventDefault();
       handleAttachTvLink();
-      return;
     }
-    e.preventDefault();
-    handleSaveTrade();
   };
 
   // New attempt modal submit
@@ -1472,7 +1466,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
             )}
 
             {/* g) Big SAVE TRADE Button */}
-            <div className="flex items-center gap-2 pt-0.5 shrink-0 mt-auto">
+            <div className="flex items-center gap-2 pt-1 shrink-0">
               {editingTradeId && (
                 <button
                   type="button"
