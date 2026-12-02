@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { X, Plus, Image as ImageIcon } from 'lucide-react';
+import { Plus, Image as ImageIcon } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { TradeEntry, TradeChartAttachment } from '../types/trade';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { TradeChartsFormSection } from './TradeChartsFormSection';
+import { Overlay, OverlayHeader } from './Overlay';
 
 export interface AddChartModalProps {
   isOpen: boolean;
@@ -81,7 +80,6 @@ export const AddChartModal: React.FC<AddChartModalProps> = ({
   onOpenAddTrade,
   onNotify,
 }) => {
-  const shouldReduceMotion = useReducedMotion();
   const trades = day.trades || [];
 
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
@@ -146,19 +144,6 @@ export const AddChartModal: React.FC<AddChartModalProps> = ({
       vv.removeEventListener('scroll', updateMetrics);
     };
   }, [isOpen]);
-
-  // Esc key closes the modal when not actively uploading
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isChartUploading) {
-        handleCancelAndClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, isChartUploading, draftChartsMap, initialChartsMap]);
 
   const handleCancelAndClose = () => {
     if (isChartUploading) return;
@@ -276,72 +261,44 @@ export const AddChartModal: React.FC<AddChartModalProps> = ({
     }
   };
 
-  if (!isOpen || typeof document === 'undefined') {
-    return null;
-  }
-
   const activeTrade =
     trades.find((t) => t.id === selectedTradeId) || trades[0] || null;
   const activeCharts = activeTrade
     ? draftChartsMap[activeTrade.id] || []
     : [];
 
-  return createPortal(
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          data-testid="add-chart-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-chart-modal-title"
-          onClick={handleCancelAndClose}
-          className="no-print fixed inset-0 z-[9999] bg-[#5C3D2E]/45 flex items-center justify-center p-3"
-        >
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={
-              shouldReduceMotion
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.96 }
-            }
-            transition={{ duration: 0.14 }}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              maxHeight: vvMetrics.maxHeightPx
-                ? `${vvMetrics.maxHeightPx}px`
-                : '90dvh',
-              transform:
-                vvMetrics.offsetY !== 0
-                  ? `translate3d(0, ${vvMetrics.offsetY}px, 0)`
-                  : undefined,
-            }}
-            className="w-full max-w-[620px] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-xl flex flex-col overflow-hidden"
-          >
-            {/* Sticky Top Header */}
-            <div className="px-5 pt-3.5 pb-2.5 border-b-2 border-dotted border-[#8B5E3C]/50 flex items-center justify-between shrink-0 bg-[#FFFDF7]">
-              <div className="flex items-center gap-2">
-                <ImageIcon className="w-5 h-5 text-[#8B5E3C]" />
-                <h3
-                  id="add-chart-modal-title"
-                  className="font-heading text-[21px] font-bold uppercase text-[#8B5E3C] m-0"
-                >
-                  ADD CHART
-                </h3>
-              </div>
-              <button
-                type="button"
-                data-testid="add-chart-modal-close-x"
-                onClick={handleCancelAndClose}
-                aria-label="Close Add chart modal"
-                className="touch-btn w-11 h-11 rounded-full bg-[#F0DED4] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+  return (
+    <Overlay
+      isOpen={isOpen}
+      onClose={handleCancelAndClose}
+      variant="modal"
+      layer="modal"
+      closeOnScrimClick={false}
+      closeOnEscape={!isChartUploading}
+      ariaLabelledBy="add-chart-modal-title"
+      testId="add-chart-modal"
+      surfaceTestId="add-chart-modal-surface"
+      surfaceClassName="max-w-[620px]"
+      surfaceStyle={{
+        maxHeight: vvMetrics.maxHeightPx ? `${vvMetrics.maxHeightPx}px` : '90dvh',
+        transform:
+          vvMetrics.offsetY !== 0
+            ? `translate3d(0, ${vvMetrics.offsetY}px, 0)`
+            : undefined,
+      }}
+    >
+      {/* Solid Dark Brown Header (#5C3D2E + cream text & X button) */}
+      <OverlayHeader
+        title="ADD CHART"
+        titleId="add-chart-modal-title"
+        icon={<ImageIcon className="w-5 h-5" />}
+        onClose={handleCancelAndClose}
+        closeLabel="Close Add chart modal"
+        closeTestId="add-chart-modal-close-x"
+      />
 
-            {/* Body */}
-            <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 panel-scroll">
+      {/* Cream Body */}
+      <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 panel-scroll bg-[#FFFBF2]">
               {trades.length === 0 ? (
                 /* Rule 5: If the day has no trades, show "Log a trade first" with an ADD TRADE button (§1) */
                 <div
@@ -473,10 +430,6 @@ export const AddChartModal: React.FC<AddChartModalProps> = ({
                 </div>
               )}
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>,
-    document.body
+    </Overlay>
   );
 };

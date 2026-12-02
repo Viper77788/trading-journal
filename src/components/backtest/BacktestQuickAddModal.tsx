@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import {
   X,
   Upload,
@@ -10,6 +9,7 @@ import {
   AlertCircle,
   Plus,
 } from 'lucide-react';
+import { Overlay, OverlayHeader } from '../Overlay';
 import {
   BACKTEST_SESSIONS,
   BacktestDirection,
@@ -436,20 +436,6 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     return () => window.removeEventListener('paste', onPaste);
   }, [isOpen, confirmDiscardOpen, confirmDeleteOpen, handleAttachImageFile]);
 
-  // Esc key handler inside modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleRequestClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen, handleRequestClose]);
-
   const handleAttachTvLink = () => {
     setChartError(null);
     const trimmed = tvLinkDraft.trim();
@@ -590,62 +576,49 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     }
   };
 
-  if (!isOpen || typeof document === 'undefined') return null;
-
   const displayTradeNumber = editingTrade ? editingTrade.n : nextTradeNumber;
   const showMistakeChips = !followedPlan || mistakesExpanded || selectedTags.length > 0;
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={
-        isEditing
-          ? `Edit practice trade #${displayTradeNumber}`
-          : `Add practice trade #${displayTradeNumber}`
-      }
-      data-testid="bt-quick-add-modal-backdrop"
-      onClick={handleRequestClose}
-      className="no-print fixed inset-0 z-[10020] bg-[#5C3D2E]/55 flex items-center justify-center p-0 md:p-4"
-    >
-      <div
-        data-testid="bt-quick-add-modal"
-        onClick={(e) => e.stopPropagation()}
-        className="viewer-fade-enter w-full h-full md:h-auto md:max-h-[94vh] md:max-w-[760px] rounded-none md:rounded-[16px] bg-[#FFFDF7] border-0 md:border-2 border-[#8B5E3C] shadow-[0_18px_48px_rgba(92,61,46,0.22)] flex flex-col overflow-hidden"
+  return (
+    <>
+      <Overlay
+        isOpen={isOpen}
+        onClose={handleRequestClose}
+        variant="modal"
+        layer="modal"
+        closeOnScrimClick={false}
+        closeOnEscape={true}
+        initialFocusRef={resultInputRef}
+        ariaLabel={
+          isEditing
+            ? `Edit practice trade #${displayTradeNumber}`
+            : `Add practice trade #${displayTradeNumber}`
+        }
+        testId="bt-quick-add-modal-backdrop"
+        surfaceTestId="bt-quick-add-modal"
+        backdropClassName="p-0 md:p-6"
+        surfaceClassName="h-full md:h-auto md:max-h-[92vh] md:max-w-[760px] rounded-none md:rounded-[16px] border-0 md:border-[3px]"
       >
-        {/* FIXED HEADER (56px) — never changes height or shifts */}
-        <header
-          data-testid="bt-modal-header"
-          className="h-[56px] min-h-[56px] max-h-[56px] shrink-0 px-4 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-3"
-        >
-          <div className="min-w-0 flex flex-col justify-center">
-            <h2 className="font-heading text-[18px] sm:text-[19px] font-bold uppercase text-[#5C3D2E] leading-tight m-0 truncate">
-              {isEditing
-                ? `EDIT PRACTICE TRADE - #${displayTradeNumber}`
-                : `ADD PRACTICE TRADE - #${displayTradeNumber}`}
-            </h2>
-            <div className="text-[13.5px] font-bold text-[#8B5E3C] leading-tight truncate">
-              {dateIso} · {symbol} · Attempt {attemptNumber}
-            </div>
-          </div>
+        {/* FIXED DARK BROWN HEADER (56px) + 6px LAVENDER PRACTICE STRIPE */}
+        <OverlayHeader
+          testId="bt-modal-header"
+          title={
+            isEditing
+              ? `EDIT PRACTICE TRADE - #${displayTradeNumber}`
+              : `ADD PRACTICE TRADE - #${displayTradeNumber}`
+          }
+          subtitle={`${dateIso} · ${symbol} · Attempt ${attemptNumber}`}
+          onClose={handleRequestClose}
+          closeLabel="Close modal"
+          closeTestId="bt-modal-close-btn"
+          practiceStripe={true}
+        />
 
-          <button
-            type="button"
-            data-testid="bt-modal-close-btn"
-            onClick={handleRequestClose}
-            aria-label="Close modal"
-            title="Close (Esc)"
-            className="w-[40px] h-[40px] rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </header>
-
-        {/* FORM WRAPPER (BODY + FIXED 64px FOOTER) */}
+        {/* FORM WRAPPER (CREAM BODY + FIXED 64px FOOTER) */}
         <form
           onSubmit={handleFormSubmit}
           onKeyDown={handleFormKeyDown}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFBF2]"
         >
           {/* BODY: 16px gaps, fits 1920x1080 at 80% zoom without scrolling */}
           <div
@@ -1300,28 +1273,28 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
             </div>
           </footer>
         </form>
+      </Overlay>
 
-        {/* Delete confirmation dialog from inside Edit modal */}
-        {isEditing && editingTrade && onDeleteTrade && (
-          <BacktestConfirmDialog
-            isOpen={confirmDeleteOpen}
-            title="Delete practice trade?"
-            message={`Remove Trade #${editingTrade.n} (${formatBacktestResultPair(
-              editingTrade.usdResult,
-              calculateBacktestTradeR(editingTrade)
-            )}) from this attempt? Any uploaded charts for this trade will also be removed.`}
-            confirmLabel="Delete trade"
-            onCancel={() => setConfirmDeleteOpen(false)}
-            onConfirm={() => {
-              onDeleteTrade(editingTrade);
-              setConfirmDeleteOpen(false);
-              onClose();
-            }}
-          />
-        )}
-      </div>
-    </div>,
-    document.body
+      {/* Nested Delete confirmation dialog on top of Edit modal (0.5 scrim, confirm layer 110) */}
+      {isEditing && editingTrade && onDeleteTrade && (
+        <BacktestConfirmDialog
+          isOpen={confirmDeleteOpen}
+          nested={true}
+          title="Delete practice trade?"
+          message={`Remove Trade #${editingTrade.n} (${formatBacktestResultPair(
+            editingTrade.usdResult,
+            calculateBacktestTradeR(editingTrade)
+          )}) from this attempt? Any uploaded charts for this trade will also be removed.`}
+          confirmLabel="Delete trade"
+          onCancel={() => setConfirmDeleteOpen(false)}
+          onConfirm={() => {
+            onDeleteTrade(editingTrade);
+            setConfirmDeleteOpen(false);
+            onClose();
+          }}
+        />
+      )}
+    </>
   );
 };
 

@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Plus,
   Trash2,
   Edit3,
   ChevronDown,
   ChevronUp,
-  X,
   AlertTriangle,
   Image as ImageIcon,
   Lock,
 } from 'lucide-react';
+import { Overlay, OverlayHeader } from './Overlay';
 import {
   TradeEntry,
   TradingSession,
@@ -313,9 +311,10 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
     onOpenAddChartModal,
     externalModalRequest,
   }) => {
-    const shouldReduceMotion = useReducedMotion();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isOverLimitConfirmOpen, setIsOverLimitConfirmOpen] = useState(false);
+    const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+    const overLimitCancelRef = useRef<HTMLButtonElement | null>(null);
     const [editingTradeId, setEditingTradeId] = useState<string | null>(null);
     const [draftTradeId, setDraftTradeId] = useState<string>('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(
@@ -424,6 +423,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       setCharts([]);
       setIsChartUploading(false);
       setShowMoreDetails(shouldOpenCharts);
+      setConfirmDiscardOpen(false);
       setIsOverLimitConfirmOpen(false);
       setIsModalOpen(true);
       if (shouldOpenCharts) {
@@ -467,6 +467,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       setCharts(t.charts || []);
       setIsChartUploading(false);
       setShowMoreDetails(openCharts);
+      setConfirmDiscardOpen(false);
       setIsModalOpen(true);
       if (openCharts) {
         scrollToChartsSection();
@@ -497,6 +498,24 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [externalModalRequest]);
 
+    const hasTypedTradeData =
+      notes.trim().length > 0 ||
+      (!editingTradeId && charts.length > 0) ||
+      (!editingTradeId && mistakes.some((m) => m !== 'None'));
+
+    const handleRequestCloseModal = () => {
+      if (isChartUploading) return;
+      if (confirmDiscardOpen) {
+        setConfirmDiscardOpen(false);
+        return;
+      }
+      if (hasTypedTradeData) {
+        setConfirmDiscardOpen(true);
+        return;
+      }
+      handleCloseModalWithoutSaving();
+    };
+
     const handleCloseModalWithoutSaving = () => {
       if (isChartUploading) return;
       // If cancelling a brand-new trade draft, clean up any uploaded draft chart files
@@ -508,6 +527,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
           void removeChartFilesFromStorage(draftUploadPaths);
         }
       }
+      setConfirmDiscardOpen(false);
       setIsModalOpen(false);
     };
 
@@ -589,138 +609,124 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
         ? (((Number(riskDollar) || 0) / settings.accountSize) * 100).toFixed(1)
         : '0.0';
 
-    const modalsPortal =
-      typeof document !== 'undefined'
-        ? createPortal(
-            <>
-              {/* PART 1.1: OVER-LIMIT CONFIRMATION DIALOG */}
-              <AnimatePresence>
-                {isOverLimitConfirmOpen && (
-                  <div
-                    data-testid="over-limit-dialog"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="over-limit-dialog-title"
-                    onClick={() => setIsOverLimitConfirmOpen(false)}
-                    className="no-print fixed inset-0 z-[9998] bg-[#5C3D2E]/45 flex items-center justify-center p-3"
-                  >
-                    <motion.div
-                      initial={
-                        shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }
-                      }
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={
-                        shouldReduceMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.96 }
-                      }
-                      transition={{ duration: 0.14 }}
-                      onClick={(e) => e.stopPropagation()}
-                      style={
-                        vvMetrics.offsetY !== 0
-                          ? {
-                              transform: `translate3d(0, ${vvMetrics.offsetY}px, 0)`,
-                            }
-                          : undefined
-                      }
-                      className="w-full max-w-[500px] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-xl p-5 space-y-4"
+    const modalsPortal = (
+      <>
+        {/* PART 1.1: OVER-LIMIT CONFIRMATION DIALOG (shared Overlay, 420px, Cancel focused left, red action right) */}
+        <Overlay
+          isOpen={isOverLimitConfirmOpen}
+          onClose={() => setIsOverLimitConfirmOpen(false)}
+          variant="confirm"
+          layer="confirm"
+          closeOnScrimClick={true}
+          initialFocusRef={overLimitCancelRef}
+          ariaLabelledBy="over-limit-dialog-title"
+          testId="over-limit-dialog"
+          surfaceTestId="over-limit-dialog-surface"
+          surfaceClassName="max-w-[440px]"
+          surfaceStyle={
+            vvMetrics.offsetY !== 0
+              ? { transform: `translate3d(0, ${vvMetrics.offsetY}px, 0)` }
+              : undefined
+          }
+        >
+          <OverlayHeader
+            title="Over your daily limit"
+            titleId="over-limit-dialog-title"
+            icon={<AlertTriangle className="w-5 h-5 text-[#F5B8B0]" />}
+            onClose={() => setIsOverLimitConfirmOpen(false)}
+            closeLabel="Close dialog"
+          />
+
+          <div className="p-5 bg-[#FFFBF2] space-y-5">
+            <p className="text-[16px] font-bold text-[#5C3D2E] m-0 leading-relaxed">
+              You already logged {trades.length} of {maxTradesLimit} trades
+              today. Log this extra trade anyway? It will be tagged Over Trading
+              and lower your discipline score.
+            </p>
+
+            <div className="flex items-center justify-between gap-3">
+              <button
+                ref={overLimitCancelRef}
+                type="button"
+                onClick={() => setIsOverLimitConfirmOpen(false)}
+                className="touch-btn min-h-[46px] px-5 rounded-xl bg-[#FFFDF7] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-log-extra-trade"
+                onClick={() => prepareAndOpenAddModal(false)}
+                className="touch-btn min-h-[46px] px-5 rounded-xl bg-[#9B2C20] border-2 border-[#5C3D2E] font-heading text-[16px] font-bold uppercase text-[#FFFBF2] cursor-pointer"
+              >
+                Log it anyway
+              </button>
+            </div>
+          </div>
+        </Overlay>
+
+        {/* PART 3.6 & SECTION 1: CENTERED 2-COLUMN ADD / EDIT TRADE MODAL (shared Overlay, dark header, cream body) */}
+        <Overlay
+          isOpen={isModalOpen}
+          onClose={handleRequestCloseModal}
+          variant="modal"
+          layer="modal"
+          closeOnScrimClick={false}
+          closeOnEscape={!isChartUploading}
+          ariaLabelledBy="add-trade-modal-title"
+          testId="add-trade-modal"
+          surfaceTestId="add-trade-modal-surface"
+          surfaceClassName="max-w-[640px]"
+          surfaceStyle={{
+            maxHeight: vvMetrics.maxHeightPx
+              ? `${vvMetrics.maxHeightPx}px`
+              : '90dvh',
+            transform:
+              vvMetrics.offsetY !== 0
+                ? `translate3d(0, ${vvMetrics.offsetY}px, 0)`
+                : undefined,
+          }}
+        >
+          {/* Dark Brown Header (#5C3D2E + cream text & cream X button) */}
+          <OverlayHeader
+            title={editingTradeId ? 'EDIT TRADE' : 'ADD A TRADE'}
+            titleId="add-trade-modal-title"
+            onClose={handleRequestCloseModal}
+            closeLabel="Close modal"
+          />
+
+          {/* Form with Cream Scrollable Body + Sticky Footer */}
+          <form
+            onSubmit={handleSaveModal}
+            className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#FFFBF2]"
+          >
+            <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 panel-scroll">
+              {confirmDiscardOpen && (
+                <div
+                  data-testid="add-trade-discard-confirm"
+                  className="p-3 rounded-xl bg-[#F7E2A0] border-2 border-[#5C3D2E] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span className="text-[15.5px] font-extrabold text-[#5C3D2E]">
+                    Discard this unsaved trade?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDiscardOpen(false)}
+                      className="h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] border-2 border-[#5C3D2E] text-[14.5px] font-extrabold text-[#5C3D2E] cursor-pointer"
                     >
-                      <div className="px-4 py-2.5 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] flex items-center gap-2.5">
-                        <AlertTriangle className="w-5 h-5 text-[#9B2C20] shrink-0 stroke-[2.5]" />
-                        <h3
-                          id="over-limit-dialog-title"
-                          className="font-heading text-[22px] font-bold uppercase text-[#9B2C20] m-0 leading-tight"
-                        >
-                          Over your daily limit
-                        </h3>
-                      </div>
-
-                      <p className="text-[17px] font-bold text-[#5C3D2E] m-0 leading-relaxed">
-                        You already logged {trades.length} of {maxTradesLimit}{' '}
-                        trades today. Log this extra trade anyway? It will be
-                        tagged Over Trading and lower your discipline score.
-                      </p>
-
-                      <div className="flex items-center justify-end gap-3 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setIsOverLimitConfirmOpen(false)}
-                          className="touch-btn min-h-[48px] px-5 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] text-[17px] font-bold text-[#5C3D2E] cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="confirm-log-extra-trade"
-                          onClick={() => prepareAndOpenAddModal(false)}
-                          className="touch-btn min-h-[48px] px-5 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#9B2C20] cursor-pointer"
-                        >
-                          Log it anyway
-                        </button>
-                      </div>
-                    </motion.div>
+                      Keep editing
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseModalWithoutSaving}
+                      className="h-[40px] px-3.5 rounded-xl bg-[#9B2C20] border-2 border-[#5C3D2E] text-[14.5px] font-extrabold text-[#FFFBF2] cursor-pointer"
+                    >
+                      Discard
+                    </button>
                   </div>
-                )}
-              </AnimatePresence>
-
-              {/* PART 3.6 & SECTION 1: CENTERED 2-COLUMN ADD / EDIT TRADE MODAL WITH CHARTS & STICKY FOOTER */}
-              <AnimatePresence>
-                {isModalOpen && (
-                  <div
-                    data-testid="add-trade-modal"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="add-trade-modal-title"
-                    onClick={handleCloseModalWithoutSaving}
-                    className="no-print fixed inset-0 z-[9999] bg-[#5C3D2E]/45 flex items-center justify-center p-3"
-                  >
-                    <motion.div
-                      initial={
-                        shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }
-                      }
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={
-                        shouldReduceMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, scale: 0.96 }
-                      }
-                      transition={{ duration: 0.14 }}
-                      onClick={(e) => e.stopPropagation()}
-                      style={{
-                        maxHeight: vvMetrics.maxHeightPx
-                          ? `${vvMetrics.maxHeightPx}px`
-                          : '90dvh',
-                        transform:
-                          vvMetrics.offsetY !== 0
-                            ? `translate3d(0, ${vvMetrics.offsetY}px, 0)`
-                            : undefined,
-                      }}
-                      className="w-full max-w-[640px] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-xl flex flex-col overflow-hidden"
-                    >
-                      {/* Sticky Top Header */}
-                      <div className="px-5 pt-3.5 pb-2.5 border-b-2 border-dotted border-[#8B5E3C]/50 flex items-center justify-between shrink-0 bg-[#FFFDF7]">
-                        <h3
-                          id="add-trade-modal-title"
-                          className="font-heading text-[22px] font-bold uppercase text-[#8B5E3C] m-0"
-                        >
-                          {editingTradeId ? 'EDIT TRADE' : 'ADD A TRADE'}
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={handleCloseModalWithoutSaving}
-                          aria-label="Close modal"
-                          className="touch-btn w-12 h-12 rounded-full bg-[#F0DED4] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer"
-                        >
-                          <X className="w-5 h-5" />
-                        </button>
-                      </div>
-
-                      {/* Form with Scrollable Body + Sticky Footer */}
-                      <form
-                        onSubmit={handleSaveModal}
-                        className="flex-1 flex flex-col min-h-0 overflow-hidden"
-                      >
-                        <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 panel-scroll">
+                </div>
+              )}
                           {/* Row 1 (2 Columns): Pair / Asset (with 4 recent pair chips) + Session */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
@@ -1035,12 +1041,12 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                         </div>
 
                         {/* Sticky Footer (Close and SAVE TRADE always visible — blocked only while upload is running) */}
-                        <div className="px-5 py-3 border-t-2 border-dotted border-[#8B5E3C]/50 bg-[#FFFDF7] flex items-center gap-3 shrink-0">
+                        <div className="px-5 py-3 border-t-2 border-[#5C3D2E]/35 bg-[#FFFDF7] flex items-center gap-3 shrink-0">
                           <button
                             type="button"
                             disabled={isChartUploading}
-                            onClick={handleCloseModalWithoutSaving}
-                            className="touch-btn min-h-[48px] px-5 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] text-[17px] font-bold text-[#5C3D2E] cursor-pointer disabled:opacity-50"
+                            onClick={handleRequestCloseModal}
+                            className="touch-btn min-h-[48px] px-5 rounded-xl bg-[#FFFBF2] border-2 border-[#5C3D2E] text-[17px] font-bold text-[#5C3D2E] cursor-pointer disabled:opacity-50"
                           >
                             Close
                           </button>
@@ -1048,7 +1054,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                             type="submit"
                             disabled={isChartUploading}
                             data-testid="save-trade-submit"
-                            className="touch-btn flex-1 min-h-[48px] px-6 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] font-heading text-[18px] font-bold uppercase text-[#2F6B3A] cursor-pointer disabled:opacity-50"
+                            className="touch-btn flex-1 min-h-[48px] px-6 rounded-xl bg-[#BFE3C0] border-2 border-[#5C3D2E] font-heading text-[18px] font-bold uppercase text-[#2F6B3A] cursor-pointer disabled:opacity-50"
                           >
                             {isChartUploading
                               ? 'UPLOADING CHART...'
@@ -1058,14 +1064,9 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                           </button>
                         </div>
                       </form>
-                    </motion.div>
-                  </div>
-                )}
-              </AnimatePresence>
-            </>,
-            document.body
-          )
-        : null;
+        </Overlay>
+      </>
+    );
 
     return (
       <section

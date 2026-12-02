@@ -28,6 +28,14 @@
   --input-min-h: 40px;
   --icon-btn-size: 38px;
   --circle-btn-size: 40px;
+
+  /* Single shared Z-Index Scale */
+  --z-page: 0;
+  --z-sticky: 10;
+  --z-popover: 50;
+  --z-modal: 100;
+  --z-confirm: 110;
+  --z-toast: 120;
 }
 
 [data-layout='tablet'] {
@@ -218,6 +226,74 @@ button:active:not(:disabled),
   animation: viewerFadeIn 150ms ease-out;
 }
 
+/* ==========================================================================
+   SHARED OVERLAY ANIMATIONS & POPOVER SURFACE (NO blur, NO backdrop-filter)
+   - Scrim open: opacity 0 -> 1 (150ms); close: opacity 1 -> 0 (100ms)
+   - Dialog open: opacity 0 -> 1 + scale 0.98 -> 1 (150ms); close: opacity only (100ms)
+   ========================================================================== */
+@keyframes overlayScrimIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlayScrimOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes overlayDialogIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.overlay-scrim-enter {
+  animation: overlayScrimIn 150ms ease-out forwards;
+}
+
+.overlay-scrim-exit {
+  animation: overlayScrimOut 100ms ease-in forwards;
+}
+
+.overlay-dialog-enter {
+  animation: overlayDialogIn 150ms ease-out forwards;
+}
+
+.overlay-dialog-exit {
+  animation: overlayScrimOut 100ms ease-in forwards;
+}
+
+.overlay-popover-surface {
+  background-color: #FFFBF2;
+  border: 2px solid #5C3D2E;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  z-index: var(--z-popover, 50);
+}
+
+/* Visible 2px focus ring inside any shared Overlay dialog */
+[role='dialog'] button:focus-visible,
+[role='dialog'] input:focus-visible,
+[role='dialog'] select:focus-visible,
+[role='dialog'] textarea:focus-visible,
+[role='dialog'] [role='button']:focus-visible {
+  outline: 2px solid #8B5E3C;
+  outline-offset: 2px;
+}
+
 .viewer-side-panel-fixed {
   width: clamp(300px, 24vw, 360px);
   min-width: 300px;
@@ -227,8 +303,12 @@ button:active:not(:disabled),
 
 @media (prefers-reduced-motion: reduce) {
   .tab-fade-pane,
-  .viewer-fade-enter {
-    animation: none;
+  .viewer-fade-enter,
+  .overlay-scrim-enter,
+  .overlay-scrim-exit,
+  .overlay-dialog-enter,
+  .overlay-dialog-exit {
+    animation: none !important;
   }
   button:active:not(:disabled) {
     transform: none;
@@ -760,7 +840,7 @@ button:active:not(:disabled),
   .week-subtabs-sticky-row {
     position: sticky;
     top: 0;
-    z-index: 30;
+    z-index: var(--z-sticky, 10);
     background-color: #FFFDF7;
   }
 
@@ -892,7 +972,7 @@ button:active:not(:disabled),
   .backtest-subtabs-sticky-row {
     position: sticky;
     top: 0;
-    z-index: 30;
+    z-index: var(--z-sticky, 10);
     background-color: #FFFDF7;
     height: auto;
     min-height: 54px;

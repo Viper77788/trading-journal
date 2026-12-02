@@ -9,6 +9,7 @@ import { getTodayDateISO } from './utils/formatters';
 import { computeBacktestFutureStats } from './utils/backtestCalculations';
 import { Sidebar, NavPageId } from './components/Sidebar';
 import { ToastContainer, ToastMessage } from './components/ToastContainer';
+import { Overlay, OverlayHeader } from './components/Overlay';
 import { DailyTracker } from './pages/DailyTracker';
 import { LoginPage } from './pages/LoginPage';
 
@@ -500,44 +501,46 @@ export default function App() {
         )}
       </main>
 
-      {/* One-time Browser LocalStorage -> Cloud Migration Pop-up */}
-      {migrationPromptOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#5C3D2E]/40 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="paper-sheet w-full max-w-[460px] p-6 space-y-4">
-            <div className="px-4 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C]">
-              <h2 className="font-heading text-[22px] font-bold uppercase text-[#8B5E3C] m-0">
-                MOVE SAVED TRADES?
-              </h2>
-            </div>
-            <p className="text-[17px] font-bold text-[#5C3D2E] m-0 leading-relaxed">
-              We found trades saved in this browser. Move them to your private
-              account?
-            </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                disabled={isMigrating}
-                onClick={skipMigrationToCloud}
-                className="touch-btn h-[48px] px-5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold text-[#8B5E3C] cursor-pointer disabled:opacity-50"
-              >
-                Skip
-              </button>
-              <button
-                type="button"
-                disabled={isMigrating}
-                onClick={confirmMigrationToCloud}
-                className="touch-btn h-[48px] px-6 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold text-[#2F6B3A] cursor-pointer disabled:opacity-50"
-              >
-                {isMigrating ? 'Moving...' : 'Move them'}
-              </button>
-            </div>
+      {/* One-time Browser LocalStorage -> Cloud Migration Pop-up (shared Overlay) */}
+      <Overlay
+        isOpen={migrationPromptOpen}
+        onClose={() => {
+          if (!isMigrating) skipMigrationToCloud();
+        }}
+        variant="confirm"
+        layer="confirm"
+        closeOnScrimClick={false}
+        closeOnEscape={!isMigrating}
+        ariaLabel="Move saved trades?"
+        testId="migration-confirm-overlay"
+        surfaceClassName="max-w-[440px]"
+      >
+        <OverlayHeader title="MOVE SAVED TRADES?" />
+        <div className="p-5 bg-[#FFFBF2] space-y-5">
+          <p className="text-[16px] font-bold text-[#5C3D2E] m-0 leading-relaxed">
+            We found trades saved in this browser. Move them to your private
+            account?
+          </p>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={isMigrating}
+              onClick={skipMigrationToCloud}
+              className="touch-btn h-[46px] px-5 rounded-xl bg-[#FFFDF7] border-2 border-[#5C3D2E] font-heading text-[16px] font-bold text-[#5C3D2E] cursor-pointer disabled:opacity-50"
+            >
+              Skip
+            </button>
+            <button
+              type="button"
+              disabled={isMigrating}
+              onClick={confirmMigrationToCloud}
+              className="touch-btn h-[46px] px-6 rounded-xl bg-[#BFE3C0] border-2 border-[#5C3D2E] font-heading text-[16px] font-bold text-[#2F6B3A] cursor-pointer disabled:opacity-50"
+            >
+              {isMigrating ? 'Moving...' : 'Move them'}
+            </button>
           </div>
         </div>
-      )}
+      </Overlay>
     </div>
   );
 }

@@ -5,7 +5,6 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
-import { createPortal } from 'react-dom';
 import {
   X,
   ChevronLeft,
@@ -44,6 +43,7 @@ import {
 import { parseTradingViewSnapshotLink } from '../utils/tradingView';
 import { getOrRefreshSignedChartUrl } from '../utils/chartStorage';
 import { ChartImageSurface } from './ChartThumbnail';
+import { Overlay } from './Overlay';
 
 export interface DayChartViewerItem {
   date?: string;
@@ -120,13 +120,11 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   onEditTrade,
   onJumpDay,
 }) => {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const transformLayerRef = useRef<HTMLDivElement | null>(null);
   const stripThumbRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const reasonPopoverRef = useRef<HTMLDivElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // Track whether viewport is desktop (>= 1024px) or tablet/phone (< 1024px)
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
@@ -919,52 +917,26 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     ]
   );
 
-  // Body scroll lock, focus restore, keyboard navigation, and focus trap
+  // Viewer keyboard navigation (body scroll lock, inert #root, Tab focus trap, Escape-to-close & focus restore are handled by shared <Overlay>)
   useEffect(() => {
     if (!isOpen) return;
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    window.setTimeout(() => {
-      dialogRef.current?.focus();
-    }, 20);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        e.preventDefault();
         if (isFilterMenuOpen) {
+          e.preventDefault();
           setIsFilterMenuOpen(false);
           return;
         }
         if (isReasonPopoverOpen) {
+          e.preventDefault();
           setIsReasonPopoverOpen(false);
           return;
         }
         if (!isDesktopViewport && isMobileSheetOpen) {
+          e.preventDefault();
           setIsMobileSheetOpen(false);
           return;
-        }
-        handleClose();
-        return;
-      }
-
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusable = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
-        );
-        if (focusable.length > 0) {
-          const first = focusable[0];
-          const last = focusable[focusable.length - 1];
-          if (e.shiftKey && document.activeElement === first) {
-            e.preventDefault();
-            last.focus();
-          } else if (!e.shiftKey && document.activeElement === last) {
-            e.preventDefault();
-            first.focus();
-          }
         }
         return;
       }
@@ -1043,9 +1015,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
-      previousFocusRef.current?.focus?.();
     };
   }, [
     isOpen,
@@ -1053,7 +1023,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     isReasonPopoverOpen,
     isDesktopViewport,
     isMobileSheetOpen,
-    handleClose,
     goPrev,
     goNext,
     showDayJumpControls,
@@ -1063,7 +1032,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     handleFitZoom,
   ]);
 
-  if (!isOpen || !activeItem || typeof document === 'undefined') {
+  if (!activeItem) {
     return null;
   }
 
@@ -1273,23 +1242,21 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
     </div>
   );
 
-  return createPortal(
-    <div
-      data-testid="chart-viewer-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="In-app trade chart viewer"
-      ref={dialogRef}
-      tabIndex={-1}
-      onClick={handleClose}
-      className="no-print fixed inset-0 z-[10000] bg-[#5C3D2E]/72 flex items-center justify-center p-2 outline-none"
+  const canCloseViewerOnEscape =
+    !isFilterMenuOpen && !isReasonPopoverOpen && !isMobileSheetOpen;
+
+  return (
+    <Overlay
+      isOpen={isOpen}
+      onClose={handleClose}
+      variant="viewer"
+      closeOnScrimClick={false}
+      closeOnEscape={canCloseViewerOnEscape}
+      ariaLabel="In-app trade chart viewer"
+      testId="chart-viewer-overlay"
+      surfaceTestId="chart-viewer-modal-frame"
     >
-      <div
-        data-testid="chart-viewer-modal-frame"
-        onClick={(e) => e.stopPropagation()}
-        className="viewer-fade-enter w-[96vw] h-[94vh] max-w-[96vw] max-h-[94vh] rounded-[16px] bg-[#FFFDF7] border border-[#8B5E3C] shadow-[0_18px_48px_rgba(92,61,46,0.22)] flex flex-col overflow-hidden relative"
-      >
-        {/* ZONE 1: FIXED 56px TOP BAR (NO user-written text here — nothing moves or resizes when captions/tags change) */}
+      {/* ZONE 1: FIXED 56px TOP BAR (NO user-written text here — nothing moves or resizes when captions/tags change) */}
         <header
           data-testid="viewer-top-bar"
           className={`h-[56px] shrink-0 px-2.5 lg:px-3 border-b border-[#8B5E3C] flex items-center justify-between gap-1.5 lg:gap-2 relative z-30 ${
@@ -1849,9 +1816,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             </div>
           </div>
         )}
-      </div>
-    </div>,
-    document.body
+    </Overlay>
   );
 };
 

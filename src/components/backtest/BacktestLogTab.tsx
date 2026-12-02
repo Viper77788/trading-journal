@@ -6,17 +6,16 @@ import React, {
   useRef,
   Suspense,
 } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
   Plus,
   Edit3,
   Trash2,
-  X,
   ArrowUpDown,
   MessageSquareCheck,
 } from 'lucide-react';
+import { Overlay, OverlayHeader } from '../Overlay';
 import {
   BACKTEST_SESSIONS,
   BacktestAttempt,
@@ -1179,106 +1178,90 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
         </Suspense>
       )}
 
-      {/* New Attempt Modal */}
-      {isNewAttemptOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="New practice attempt"
-            data-testid="backtest-new-attempt-modal"
-            onClick={() => setIsNewAttemptOpen(false)}
-            className="no-print fixed inset-0 z-[10050] bg-[#5C3D2E]/45 flex items-center justify-center p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[480px] rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-[0_14px_36px_rgba(92,61,46,0.18)] overflow-hidden"
-            >
-              <div className="h-[52px] px-4 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
-                <h3 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0">
-                  NEW ATTEMPT ({selectedDate} · {selectedSymbol})
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setIsNewAttemptOpen(false)}
-                  aria-label="Close modal"
-                  title="Close (Esc)"
-                  className="w-8 h-8 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+      {/* New Attempt Modal (shared Overlay + dark header + 6px lavender practice stripe) */}
+      <Overlay
+        isOpen={isNewAttemptOpen}
+        onClose={() => setIsNewAttemptOpen(false)}
+        variant="modal"
+        layer="modal"
+        closeOnScrimClick={false}
+        ariaLabel="New practice attempt"
+        testId="backtest-new-attempt-modal"
+        surfaceClassName="max-w-[480px]"
+      >
+        <OverlayHeader
+          title={`NEW ATTEMPT (${selectedDate} · ${selectedSymbol})`}
+          onClose={() => setIsNewAttemptOpen(false)}
+          closeLabel="Close modal"
+          practiceStripe={true}
+        />
 
-              <form
-                onSubmit={handleCreateNewAttemptSubmit}
-                className="p-4 space-y-3"
-              >
-                {attempts.length >= 1 && (
-                  <div className="p-2.5 rounded-xl bg-[#F7E2A0] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E]">
-                    This will be marked as &ldquo;day already known&rdquo;
-                    automatically so your main practice stats stay honest.
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="bt-new-attempt-label"
-                    className="block text-[15px] font-extrabold text-[#5C3D2E]"
-                  >
-                    Attempt label
-                  </label>
-                  <input
-                    id="bt-new-attempt-label"
-                    type="text"
-                    autoFocus
-                    data-testid="bt-new-attempt-label-input"
-                    value={newAttemptLabel}
-                    onChange={(e) => setNewAttemptLabel(e.target.value)}
-                    placeholder="e.g. After risk management study"
-                    className="touch-input w-full h-[44px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] outline-none"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="bt-new-attempt-learned"
-                    className="block text-[15px] font-extrabold text-[#5C3D2E]"
-                  >
-                    What changed since attempt 1 (optional)
-                  </label>
-                  <textarea
-                    id="bt-new-attempt-learned"
-                    rows={3}
-                    data-testid="bt-new-attempt-learned-input"
-                    value={newAttemptLearned}
-                    onChange={(e) => setNewAttemptLearned(e.target.value)}
-                    placeholder="e.g. Wait for 5m close after liquidity sweep, no revenge entries"
-                    className="w-full p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] outline-none resize-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setIsNewAttemptOpen(false)}
-                    className="touch-btn h-[44px] px-4 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    data-testid="bt-new-attempt-submit"
-                    className="touch-btn h-[44px] px-5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] cursor-pointer"
-                  >
-                    Create attempt
-                  </button>
-                </div>
-              </form>
+        <form
+          onSubmit={handleCreateNewAttemptSubmit}
+          className="p-4 bg-[#FFFBF2] space-y-3"
+        >
+          {attempts.length >= 1 && (
+            <div className="p-2.5 rounded-xl bg-[#F7E2A0] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E]">
+              This will be marked as &ldquo;day already known&rdquo;
+              automatically so your main practice stats stay honest.
             </div>
-          </div>,
-          document.body
-        )}
+          )}
+
+          <div className="space-y-1">
+            <label
+              htmlFor="bt-new-attempt-label"
+              className="block text-[15px] font-extrabold text-[#5C3D2E]"
+            >
+              Attempt label
+            </label>
+            <input
+              id="bt-new-attempt-label"
+              type="text"
+              autoFocus
+              data-testid="bt-new-attempt-label-input"
+              value={newAttemptLabel}
+              onChange={(e) => setNewAttemptLabel(e.target.value)}
+              placeholder="e.g. After risk management study"
+              className="touch-input w-full h-[44px] px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] outline-none"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="bt-new-attempt-learned"
+              className="block text-[15px] font-extrabold text-[#5C3D2E]"
+            >
+              What changed since attempt 1 (optional)
+            </label>
+            <textarea
+              id="bt-new-attempt-learned"
+              rows={3}
+              data-testid="bt-new-attempt-learned-input"
+              value={newAttemptLearned}
+              onChange={(e) => setNewAttemptLearned(e.target.value)}
+              placeholder="e.g. Wait for 5m close after liquidity sweep, no revenge entries"
+              className="w-full p-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-semibold text-[#5C3D2E] outline-none resize-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setIsNewAttemptOpen(false)}
+              className="touch-btn h-[44px] px-4 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-testid="bt-new-attempt-submit"
+              className="touch-btn h-[44px] px-5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] cursor-pointer"
+            >
+              Create attempt
+            </button>
+          </div>
+        </form>
+      </Overlay>
 
       {/* Delete Trade Confirmation Dialog (from trade row icon) */}
       <BacktestConfirmDialog
