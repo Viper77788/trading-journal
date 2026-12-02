@@ -583,21 +583,21 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
               </div>
             </section>
 
-            {/* CHART 2: R BY SETUP */}
+            {/* CHART 2: R WHEN I FOLLOWED MY PLAN VS WHEN I DID NOT */}
             <section className="paper-sheet flex flex-col min-h-[240px] lg:min-h-0 overflow-hidden">
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
-                  R BY SETUP
+                  R: FOLLOWED PLAN VS DID NOT
                 </h3>
-                <span className="text-[13.5px] font-extrabold text-[#5C3D2E]">
-                  {stats.bySetup.length} setups
+                <span className="text-[13.5px] font-extrabold text-[#5C3D2E] tabular-nums">
+                  {stats.tradesCount} trades
                 </span>
               </div>
               <div className="flex-1 min-h-0 p-2.5">
                 <HorizontalGroupBars
-                  data={stats.bySetup}
-                  emptyText="No setup data yet."
-                  testIdPrefix="bt-chart-by-setup"
+                  data={stats.byFollowedPlan.filter((g) => g.tradesCount > 0)}
+                  emptyText="No plan-adherence data yet."
+                  testIdPrefix="bt-chart-by-followed-plan"
                 />
               </div>
             </section>

@@ -8,8 +8,6 @@ import {
   HardDrive,
   AlertTriangle,
   FlaskConical,
-  Plus,
-  X,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { BacktestRecord } from '../types/backtest';
@@ -75,7 +73,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     const { layoutPreference, setLayoutPreference, effectiveLayout } =
       useLayoutMode();
     const [isZippingCharts, setIsZippingCharts] = useState(false);
-    const [newSetupInput, setNewSetupInput] = useState('');
 
     const backtestSettings: BacktestSettings = {
       ...DEFAULT_BACKTEST_SETTINGS,
@@ -93,32 +90,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
           ...backtestSettings,
           ...patch,
         },
-      });
-    };
-
-    const handleAddSetup = () => {
-      const cleaned = newSetupInput.trim();
-      if (!cleaned) return;
-      if (
-        backtestSettings.setups.some(
-          (s) => s.toLowerCase() === cleaned.toLowerCase()
-        )
-      ) {
-        setNewSetupInput('');
-        return;
-      }
-      updateBacktestSettings({
-        setups: [...backtestSettings.setups, cleaned],
-      });
-      setNewSetupInput('');
-    };
-
-    const handleRemoveSetup = (setupToRemove: string) => {
-      const remaining = backtestSettings.setups.filter(
-        (s) => s !== setupToRemove
-      );
-      updateBacktestSettings({
-        setups: remaining.length > 0 ? remaining : ['General Setup'],
       });
     };
 
@@ -544,61 +515,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
                 <div className="h-[44px] px-3.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[17px] font-extrabold text-[#5C3D2E] tabular-nums flex items-center justify-center shrink-0">
                   {formatCurrency(backtestRiskDollar)}
                 </div>
-              </div>
-            </div>
-
-            {/* Editable Setups List */}
-            <div className="p-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[16px] font-extrabold text-[#5C3D2E]">
-                  Backtest Setups ({backtestSettings.setups.length})
-                </div>
-                <div className="flex items-center gap-2 flex-1 max-w-[380px]">
-                  <input
-                    type="text"
-                    aria-label="New backtest setup name"
-                    data-testid="input-new-backtest-setup"
-                    value={newSetupInput}
-                    onChange={(e) => setNewSetupInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSetup();
-                      }
-                    }}
-                    placeholder="Add a setup (e.g. Asian Range Sweep)"
-                    className="touch-input flex-1 h-[42px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] placeholder-[#8B5E3C]/65 outline-none"
-                  />
-                  <button
-                    type="button"
-                    data-testid="btn-add-backtest-setup"
-                    onClick={handleAddSetup}
-                    className="touch-btn h-[42px] px-3.5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {backtestSettings.setups.map((setup) => (
-                  <span
-                    key={setup}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E]"
-                  >
-                    <span>{setup}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove setup ${setup}`}
-                      title={`Remove ${setup}`}
-                      onClick={() => handleRemoveSetup(setup)}
-                      className="w-5 h-5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[#9B2C20] inline-flex items-center justify-center cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
               </div>
             </div>
           </div>

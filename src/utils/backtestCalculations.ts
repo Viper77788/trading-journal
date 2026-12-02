@@ -2,6 +2,8 @@ import {
   BacktestAttempt,
   BacktestRecord,
   BacktestTrade,
+  formatBacktestSessionLabel,
+  isKnownBacktestSession,
 } from '../types/backtest';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
@@ -328,6 +330,7 @@ export interface ComparisonTradeRow {
   orderNumber: number;
   direction?: 'long' | 'short';
   pair: string;
+  sessionLabel: string;
   setupOrSession: string;
   rResult: number;
   usdResult: number;
@@ -371,7 +374,8 @@ export function buildAttemptComparisonSide(
     orderNumber: t.n || idx + 1,
     direction: t.direction,
     pair: symbol,
-    setupOrSession: t.setup || t.session || 'Practice',
+    sessionLabel: formatBacktestSessionLabel(t.session),
+    setupOrSession: t.setup || formatBacktestSessionLabel(t.session),
     rResult: calculateBacktestTradeR(t),
     usdResult: Number(t.usdResult) || 0,
     followedPlan: t.followedPlan,
@@ -427,7 +431,8 @@ export function buildJournalComparisonSide(
       id: trade.id,
       orderNumber: trade.tradeNumber || idx + 1,
       pair: trade.asset || 'TRADE',
-      setupOrSession: trade.session || 'NY',
+      sessionLabel: trade.session || '-',
+      setupOrSession: trade.session || '-',
       rResult: calculateTradeR(trade),
       usdResult: Number(trade.outcome) || 0,
       followedPlan: followed,
@@ -585,6 +590,7 @@ export interface BacktestStatsResult {
   bestDay: { date: string; symbol: string; totalR: number } | null;
   worstDay: { date: string; symbol: string; totalR: number } | null;
   equityCurve: BacktestEquityPoint[];
+  byFollowedPlan: BacktestGroupStat[];
   bySetup: BacktestGroupStat[];
   bySession: BacktestGroupStat[];
   byWeekday: BacktestGroupStat[];
@@ -692,6 +698,10 @@ export function computeBacktestStats(
   let maxDrawdownR = 0;
 
   const equityCurve: BacktestEquityPoint[] = [];
+  const planAgg = new Map<string, { totalR: number; count: number; wins: number }>([
+    ['Followed plan', { totalR: 0, count: 0, wins: 0 }],
+    ['Did not follow plan', { totalR: 0, count: 0, wins: 0 }],
+  ]);
   const setupAgg = new Map<string, { totalR: number; count: number; wins: number }>();
   const sessionAgg = new Map<string, { totalR: number; count: number; wins: number }>();
   const weekdayAgg = new Map<string, { totalR: number; count: number; wins: number }>();
@@ -728,6 +738,14 @@ export function computeBacktestStats(
       tradeR: r,
     });
 
+    const planKey = ft.trade.followedPlan
+      ? 'Followed plan'
+      : 'Did not follow plan';
+    const pCur = planAgg.get(planKey)!;
+    pCur.totalR = round2(pCur.totalR + r);
+    pCur.count += 1;
+    if (r > 0) pCur.wins += 1;
+
     const setupKey = (ft.trade.setup || '').trim() || 'Unspecified';
     const sCur = setupAgg.get(setupKey) || { totalR: 0, count: 0, wins: 0 };
     sCur.totalR = round2(sCur.totalR + r);
@@ -735,7 +753,9 @@ export function computeBacktestStats(
     if (r > 0) sCur.wins += 1;
     setupAgg.set(setupKey, sCur);
 
-    const sessionKey = ft.trade.session || 'Unset';
+    const sessionKey = isKnownBacktestSession(ft.trade.session)
+      ? ft.trade.session
+      : 'Unknown';
     const sessCur = sessionAgg.get(sessionKey) || { totalR: 0, count: 0, wins: 0 };
     sessCur.totalR = round2(sessCur.totalR + r);
     sessCur.count += 1;
@@ -810,12 +830,16 @@ export function computeBacktestStats(
     return arr.sort((a, b) => b.totalR - a.totalR);
   };
 
+  const byFollowedPlan = mapToGroupArray(planAgg, [
+    'Followed plan',
+    'Did not follow plan',
+  ]);
   const bySetup = mapToGroupArray(setupAgg);
   const bySession = mapToGroupArray(sessionAgg, [
     'London',
     'NY',
-    'Outside',
-    'Unset',
+    'Asia',
+    'Unknown',
   ]);
   const byWeekday = mapToGroupArray(weekdayAgg, [
     'Mon',
@@ -840,10 +864,12 @@ export function computeBacktestStats(
   // Only show conclusion sentence when >= 30 trades
   let conclusionSentence: string | null = null;
   if (tradesCount >= 30) {
-    const reliableSetups = bySetup.filter((s) => s.isReliable);
-    if (reliableSetups.length > 0) {
-      const top = reliableSetups[0];
-      conclusionSentence = `With ${tradesCount} practice trades (${expectancyR >= 0 ? '+' : ''}${expectancyR.toFixed(2)}R expectancy), "${top.name}" leads at ${formatBacktestSignedR(top.totalR)} across ${top.tradesCount} trades.`;
+    const followed = byFollowedPlan.find((g) => g.name === 'Followed plan');
+    const offPlan = byFollowedPlan.find(
+      (g) => g.name === 'Did not follow plan'
+    );
+    if (followed && offPlan && followed.tradesCount > 0 && offPlan.tradesCount > 0) {
+      conclusionSentence = `Across ${tradesCount} practice trades (${expectancyR >= 0 ? '+' : ''}${expectancyR.toFixed(2)}R expectancy), following your plan averaged ${formatBacktestSignedR(followed.avgR)}/trade vs ${formatBacktestSignedR(offPlan.avgR)}/trade off-plan.`;
     } else {
       conclusionSentence = `Across ${tradesCount} practice trades, your average expectancy is ${expectancyR >= 0 ? '+' : ''}${expectancyR.toFixed(2)}R with a ${winRate.toFixed(1)}% win rate.`;
     }
@@ -866,6 +892,7 @@ export function computeBacktestStats(
     bestDay,
     worstDay,
     equityCurve,
+    byFollowedPlan,
     bySetup,
     bySession,
     byWeekday,

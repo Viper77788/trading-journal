@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, Suspense } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, Suspense } from 'react';
 import {
   FlaskConical,
   ClipboardEdit,
@@ -43,6 +43,20 @@ export type BacktestSubTabId = 'log' | 'days' | 'compare' | 'stats';
 // Remember last sub-tab while the app is open
 let rememberedBacktestSubTab: BacktestSubTabId = 'log';
 
+function getLatestBacktestedRecord(
+  backtestsMap: Record<string, BacktestRecord>
+): BacktestRecord | null {
+  const valid = Object.values(backtestsMap || {}).filter(
+    (rec) => (rec.data?.attempts?.length || 0) > 0
+  );
+  if (valid.length === 0) return null;
+  valid.sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return (b.updated_at || '').localeCompare(a.updated_at || '');
+  });
+  return valid[0];
+}
+
 export interface BacktestPageProps {
   userId: string;
   effectiveLayout?: EffectiveLayout;
@@ -59,6 +73,12 @@ export interface BacktestPageProps {
     symbol: string,
     opts?: { label?: string; learnedSince?: string }
   ) => BacktestAttempt;
+  onUpdateAttemptMeta: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string,
+    patch: Partial<Pick<BacktestAttempt, 'label' | 'learnedSince' | 'notes'>>
+  ) => void;
   onAddTrade: (
     dateIso: string,
     symbol: string,
@@ -108,6 +128,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   settings,
   onUpdateSettings,
   onCreateAttempt,
+  onUpdateAttemptMeta,
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
@@ -123,24 +144,40 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     () => ({
       ...DEFAULT_BACKTEST_SETTINGS,
       ...(settings.backtestSettings || {}),
-      setups:
-        settings.backtestSettings?.setups &&
-        settings.backtestSettings.setups.length > 0
-          ? settings.backtestSettings.setups
-          : DEFAULT_BACKTEST_SETTINGS.setups,
     }),
     [settings.backtestSettings]
   );
 
-  const [selectedDate, setSelectedDate] = useState<string>(() =>
-    getTodayDateISO()
+  const initialLatest = useMemo(
+    () => getLatestBacktestedRecord(backtestsMap),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [selectedDate, setSelectedDate] = useState<string>(
+    () => initialLatest?.date || getTodayDateISO()
   );
   const [selectedSymbol, setSelectedSymbol] = useState<string>(() =>
-    normalizeBacktestSymbol(btSettings.lastPair || 'XAUUSD')
+    normalizeBacktestSymbol(
+      initialLatest?.symbol || btSettings.lastPair || 'XAUUSD'
+    )
   );
   const [selectedAttemptId, setSelectedAttemptId] = useState<string | null>(
     null
   );
+
+  // If backtests finish loading asynchronously and the user hasn't picked a date yet, default to last backtested date
+  const userPickedDateRef = useRef<boolean>(Boolean(initialLatest));
+  useEffect(() => {
+    if (userPickedDateRef.current || isLoadingBacktests) return;
+    const latest = getLatestBacktestedRecord(backtestsMap);
+    if (latest) {
+      userPickedDateRef.current = true;
+      setSelectedDate(latest.date);
+      setSelectedSymbol(normalizeBacktestSymbol(latest.symbol));
+      setSelectedAttemptId(null);
+    }
+  }, [backtestsMap, isLoadingBacktests]);
 
   const handleSelectSubTab = useCallback((next: BacktestSubTabId) => {
     rememberedBacktestSubTab = next;
@@ -250,28 +287,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       data-testid="backtest-page-root"
       className="backtest-page-shell h-full min-h-0"
     >
-      {/* FIXED 36px PRACTICE MODE BANNER (lavender, single line, never wraps) */}
-      <div
-        data-testid="backtest-practice-banner"
-        className="h-[36px] min-h-[36px] max-h-[36px] shrink-0 px-3 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 overflow-hidden"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <FlaskConical className="w-4 h-4 text-[#5C3D2E] shrink-0" />
-          <span className="text-[14.5px] sm:text-[15.5px] font-extrabold text-[#5C3D2E] whitespace-nowrap truncate">
-            PRACTICE MODE - not real money, not counted in your journal stats
-          </span>
-        </div>
-      </div>
-
-      {/* FIXED 48px SUB-TAB ROW (sticky on tablet) */}
+      {/* FIXED 48px SUB-TAB ROW with integrated lavender PRACTICE MODE chip on the right */}
       <div
         data-testid="backtest-subtabs-bar"
-        className="backtest-subtabs-sticky-row h-[48px] min-h-[48px] shrink-0 px-2 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-2"
+        className="backtest-subtabs-sticky-row h-[48px] min-h-[48px] shrink-0 px-2 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 overflow-hidden"
       >
         <div
           role="tablist"
           aria-label="Backtest sections"
-          className="flex items-center gap-1.5"
+          className="flex items-center gap-1.5 shrink-0"
         >
           {SUB_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -297,8 +321,16 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
           })}
         </div>
 
-        <span className="hidden md:inline-block text-[14.5px] font-extrabold text-[#8B5E3C] whitespace-nowrap pr-1">
-          MT5 Replay Practice Lab
+        {/* Integrated lavender PRACTICE MODE chip (replaces separate banner row) */}
+        <span
+          data-testid="backtest-practice-chip"
+          title="PRACTICE MODE - not counted in journal stats"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] lg:text-[14px] font-extrabold text-[#5C3D2E] whitespace-nowrap truncate min-w-0"
+        >
+          <FlaskConical className="w-3.5 h-3.5 text-[#5C3D2E] shrink-0" />
+          <span className="truncate">
+            PRACTICE MODE - not counted in journal stats
+          </span>
         </span>
       </div>
 
@@ -327,16 +359,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       <div className="backtest-subtab-body flex-1 min-h-0 overflow-hidden">
         {isLoadingBacktests ? (
           <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-3">
-            <div className="lg:col-span-5 paper-sheet p-4 space-y-3 animate-pulse">
+            <div className="lg:col-span-8 paper-sheet p-4 space-y-3 animate-pulse">
               <div className="h-10 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
-              <div className="h-14 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
-              <div className="h-24 rounded-xl bg-[#E2DCEB]/50 border border-[#8B5E3C]/35" />
-              <div className="h-12 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
+              <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+              <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
             </div>
-            <div className="lg:col-span-7 paper-sheet p-4 space-y-3 animate-pulse">
+            <div className="lg:col-span-4 paper-sheet p-4 space-y-3 animate-pulse">
               <div className="h-10 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
-              <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
-              <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+              <div className="h-24 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+              <div className="h-28 rounded-xl bg-[#E2DCEB]/45 border border-[#8B5E3C]/35" />
             </div>
           </div>
         ) : (
@@ -346,11 +377,13 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 userId={userId}
                 selectedDate={selectedDate}
                 onSelectDate={(d) => {
+                  userPickedDateRef.current = true;
                   setSelectedDate(d);
                   setSelectedAttemptId(null);
                 }}
                 selectedSymbol={selectedSymbol}
                 onSelectSymbol={(s) => {
+                  userPickedDateRef.current = true;
                   setSelectedSymbol(s);
                   setSelectedAttemptId(null);
                 }}
@@ -361,6 +394,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 backtestSyncStatus={backtestSyncStatus}
                 onUpdateBacktestSettings={handleUpdateBacktestSettings}
                 onCreateAttempt={onCreateAttempt}
+                onUpdateAttemptMeta={onUpdateAttemptMeta}
                 onAddTrade={onAddTrade}
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
@@ -374,6 +408,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 backtestsMap={backtestsMap}
                 daysMap={daysMap}
                 onOpenDayInLog={(dateIso, symbol, attemptId) => {
+                  userPickedDateRef.current = true;
                   setSelectedDate(dateIso);
                   setSelectedSymbol(normalizeBacktestSymbol(symbol));
                   setSelectedAttemptId(attemptId || null);
@@ -393,6 +428,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 initialDate={selectedDate}
                 initialSymbol={selectedSymbol}
                 onAddAnotherAttempt={(dateIso, symbol) => {
+                  userPickedDateRef.current = true;
                   const sym = normalizeBacktestSymbol(symbol);
                   const created = onCreateAttempt(dateIso, sym);
                   setSelectedDate(dateIso);

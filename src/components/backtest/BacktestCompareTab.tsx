@@ -278,8 +278,11 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = ({
               <span className="font-heading text-[15px] font-bold text-[#5C3D2E]">
                 {row.pair}
               </span>
-              <span className="text-[13.5px] font-bold text-[#8B5E3C]">
-                • {row.setupOrSession}
+              <span
+                data-testid={`${testPrefix}-session-${rowIdx + 1}`}
+                className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E]"
+              >
+                {row.sessionLabel || '-'}
               </span>
             </div>
 
@@ -457,7 +460,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = ({
                 title={sideB?.title || ''}
                 value={sideBId}
                 onChange={(e) => setSideBId(e.target.value)}
-                className="touch-input h-[38px] w-[195px] xl:w-[240px] px-2.5 rounded-xl bg-[#F2D29B]/65 border-2 border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] truncate cursor-pointer"
+                className="touch-input h-[38px] w-[180px] sm:w-[195px] xl:w-[240px] max-w-full px-2.5 rounded-xl bg-[#F2D29B]/65 border-2 border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] truncate cursor-pointer"
               >
                 {availableSides.map((s) => (
                   <option

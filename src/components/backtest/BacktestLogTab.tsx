@@ -3,6 +3,7 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
+  useRef,
   Suspense,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,6 +18,7 @@ import {
   MessageSquareCheck,
 } from 'lucide-react';
 import {
+  BACKTEST_SESSIONS,
   BacktestAttempt,
   BacktestRecord,
   BacktestSession,
@@ -36,6 +38,8 @@ import {
   calculateAttemptTotals,
   calculateBacktestTradeR,
   formatBacktestResultPair,
+  formatBacktestSignedR,
+  round2,
 } from '../../utils/backtestCalculations';
 import { shiftDateISO, formatReadableDate } from '../../utils/formatters';
 import { prefetchBacktestSignedUrls } from '../../utils/chartStorage';
@@ -66,7 +70,7 @@ interface BacktestLogTabProps {
     symbol: string,
     opts?: { label?: string; learnedSince?: string }
   ) => BacktestAttempt;
-  onUpdateAttemptMeta?: (
+  onUpdateAttemptMeta: (
     dateIso: string,
     symbol: string,
     attemptId: string,
@@ -104,6 +108,128 @@ interface BacktestLogTabProps {
   ) => void;
 }
 
+// ============================================================================
+// MINI R EQUITY LINE (Straight SVG segments, zero-bundle, crisp at any zoom)
+// ============================================================================
+const MiniAttemptEquityChart: React.FC<{ trades: BacktestTrade[] }> = React.memo(
+  ({ trades }) => {
+    const points = useMemo(() => {
+      const arr: Array<{ xIdx: number; r: number }> = [{ xIdx: 0, r: 0 }];
+      let cum = 0;
+      for (let i = 0; i < trades.length; i++) {
+        cum = round2(cum + calculateBacktestTradeR(trades[i]));
+        arr.push({ xIdx: i + 1, r: cum });
+      }
+      return arr;
+    }, [trades]);
+
+    const W = 320;
+    const H = 104;
+    const padX = 16;
+    const padY = 14;
+    const innerW = W - padX * 2;
+    const innerH = H - padY * 2;
+
+    const minR = Math.min(0, ...points.map((p) => p.r));
+    const maxR = Math.max(0, ...points.map((p) => p.r));
+    const span = Math.max(1, maxR - minR);
+
+    const mapX = (idx: number) =>
+      points.length <= 1
+        ? padX
+        : padX + (idx / (points.length - 1)) * innerW;
+    const mapY = (rVal: number) => padY + ((maxR - rVal) / span) * innerH;
+
+    const zeroY = mapY(0);
+    const polyPoints = points
+      .map((p) => `${mapX(p.xIdx).toFixed(1)},${mapY(p.r).toFixed(1)}`)
+      .join(' ');
+
+    const finalR = points[points.length - 1]?.r ?? 0;
+    const lineColor =
+      finalR > 0 ? '#2F6B3A' : finalR < 0 ? '#9B2C20' : '#8B5E3C';
+
+    return (
+      <div
+        data-testid="bt-mini-equity-chart"
+        className="rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-2.5 space-y-1"
+      >
+        <div className="flex items-center justify-between text-[13px] font-extrabold uppercase text-[#8B5E3C]">
+          <span>Attempt R Curve</span>
+          <span
+            className={`tabular-nums ${
+              finalR > 0
+                ? 'text-[#2F6B3A]'
+                : finalR < 0
+                  ? 'text-[#9B2C20]'
+                  : 'text-[#5C3D2E]'
+            }`}
+          >
+            {formatBacktestSignedR(finalR)}
+          </span>
+        </div>
+
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full h-[104px] block overflow-visible"
+          role="img"
+          aria-label={`Attempt R equity line ending at ${formatBacktestSignedR(finalR)}`}
+        >
+          {/* 0R Baseline */}
+          <line
+            x1={padX}
+            y1={zeroY}
+            x2={W - padX}
+            y2={zeroY}
+            stroke="#8B5E3C"
+            strokeOpacity={0.45}
+            strokeWidth={1.5}
+            strokeDasharray="4 4"
+          />
+
+          {trades.length > 0 ? (
+            <>
+              <polyline
+                fill="none"
+                stroke={lineColor}
+                strokeWidth={2.5}
+                strokeLinejoin="miter"
+                points={polyPoints}
+              />
+              {points.slice(1).map((p) => (
+                <circle
+                  key={p.xIdx}
+                  cx={mapX(p.xIdx)}
+                  cy={mapY(p.r)}
+                  r={3.8}
+                  fill="#E2DCEB"
+                  stroke="#5C3D2E"
+                  strokeWidth={1.8}
+                >
+                  <title>{`Trade #${p.xIdx}: ${formatBacktestSignedR(p.r)}`}</title>
+                </circle>
+              ))}
+            </>
+          ) : (
+            <text
+              x={W / 2}
+              y={zeroY - 8}
+              textAnchor="middle"
+              fill="#8B5E3C"
+              fontSize="13"
+              fontWeight="700"
+            >
+              0.00R — add trades to plot curve
+            </text>
+          )}
+        </svg>
+      </div>
+    );
+  }
+);
+
+MiniAttemptEquityChart.displayName = 'MiniAttemptEquityChart';
+
 export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   userId,
   selectedDate,
@@ -116,6 +242,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   settings,
   onUpdateBacktestSettings,
   onCreateAttempt,
+  onUpdateAttemptMeta,
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
@@ -187,6 +314,86 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   const [pendingDeleteTrade, setPendingDeleteTrade] =
     useState<BacktestTrade | null>(null);
 
+  // Right-card Notes box (Attempt 1 -> attempt.notes; Attempt 2+ -> attempt.learnedSince), debounced 600ms
+  const currentAttemptNumber = activeAttempt?.number ?? 1;
+  const isAttempt2Plus = currentAttemptNumber >= 2;
+  const activeAttemptId = activeAttempt?.id || null;
+
+  const [notesDraft, setNotesDraft] = useState<string>('');
+  const notesTimerRef = useRef<number | null>(null);
+  const pendingNotesRef = useRef<{
+    dateIso: string;
+    symbol: string;
+    attemptId: string | null;
+    isLearnedSince: boolean;
+    text: string;
+  } | null>(null);
+
+  const flushPendingNotes = useCallback(() => {
+    if (notesTimerRef.current !== null) {
+      window.clearTimeout(notesTimerRef.current);
+      notesTimerRef.current = null;
+    }
+    const pending = pendingNotesRef.current;
+    if (!pending) return;
+    pendingNotesRef.current = null;
+
+    let targetId = pending.attemptId;
+    if (!targetId) {
+      const created = onCreateAttempt(pending.dateIso, pending.symbol, {
+        label: 'Attempt 1',
+      });
+      targetId = created.id;
+      onSelectAttemptId(created.id);
+    }
+
+    onUpdateAttemptMeta(
+      pending.dateIso,
+      pending.symbol,
+      targetId,
+      pending.isLearnedSince
+        ? { learnedSince: pending.text }
+        : { notes: pending.text }
+    );
+  }, [onCreateAttempt, onSelectAttemptId, onUpdateAttemptMeta]);
+
+  useEffect(() => {
+    flushPendingNotes();
+    if (!activeAttempt) {
+      setNotesDraft('');
+      return;
+    }
+    setNotesDraft(
+      activeAttempt.number >= 2
+        ? activeAttempt.learnedSince || ''
+        : activeAttempt.notes || ''
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeAttemptId, selectedDate, selectedSymbol]);
+
+  useEffect(() => {
+    return () => {
+      flushPendingNotes();
+    };
+  }, [flushPendingNotes]);
+
+  const handleNotesChange = (nextText: string) => {
+    setNotesDraft(nextText);
+    pendingNotesRef.current = {
+      dateIso: selectedDate,
+      symbol: selectedSymbol,
+      attemptId: activeAttemptId,
+      isLearnedSince: isAttempt2Plus,
+      text: nextText,
+    };
+    if (notesTimerRef.current !== null) {
+      window.clearTimeout(notesTimerRef.current);
+    }
+    notesTimerRef.current = window.setTimeout(() => {
+      flushPendingNotes();
+    }, 600);
+  };
+
   const openAddModal = useCallback(() => {
     setEditingTrade(null);
     setIsQuickAddOpen(true);
@@ -213,7 +420,6 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
       ) {
         return;
       }
-      // Do not hijack N when ChartViewerModal is open
       if (document.querySelector('[data-testid="chart-viewer-overlay"]')) {
         return;
       }
@@ -294,6 +500,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   // New attempt modal submit
   const handleCreateNewAttemptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    flushPendingNotes();
     const nextNum =
       attempts.reduce((m, a) => Math.max(m, a.number), 0) + 1;
     const created = onCreateAttempt(selectedDate, selectedSymbol, {
@@ -307,7 +514,6 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
     onNotify?.(`Started Attempt ${created.number}`, 'info');
   };
 
-  // Escape closes New Attempt modal
   useEffect(() => {
     if (!isNewAttemptOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -339,12 +545,32 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
     [activeAttempt]
   );
 
+  // Session split R for London / NY / Asia in this attempt
+  const sessionSplit = useMemo(() => {
+    const sums: Record<BacktestSession, { r: number; count: number }> = {
+      London: { r: 0, count: 0 },
+      NY: { r: 0, count: 0 },
+      Asia: { r: 0, count: 0 },
+    };
+    for (const t of trades) {
+      if (t.session === 'London' || t.session === 'NY' || t.session === 'Asia') {
+        sums[t.session].r = round2(sums[t.session].r + calculateBacktestTradeR(t));
+        sums[t.session].count += 1;
+      }
+    }
+    return sums;
+  }, [trades]);
+
   const isAboveSoftLimit = trades.length > (settings.maxTradesPerDay || 3);
   const isDayKnown = Boolean(
     activeAttempt && (activeAttempt.dayKnown || activeAttempt.number >= 2)
   );
-  const currentAttemptNumber = activeAttempt?.number ?? 1;
   const nextTradeNumber = trades.length + 1;
+  const hasCustomAttemptLabel = Boolean(
+    activeAttempt &&
+      activeAttempt.label &&
+      activeAttempt.label !== `Attempt ${activeAttempt.number}`
+  );
 
   return (
     <div className="flex flex-col gap-2.5 h-full min-h-0">
@@ -454,7 +680,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
             )}
           </div>
 
-          {/* Attempt Selector (shows "Attempt 1", single-line clamped with full tooltip) */}
+          {/* Attempt Selector ("Attempt 1", single-line clamped with full tooltip) */}
           <div className="flex items-center gap-1.5 min-w-0">
             <select
               aria-label="Select attempt"
@@ -468,7 +694,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
               onChange={(e) => {
                 onSelectAttemptId(e.target.value || null);
               }}
-              className="touch-input h-[38px] w-[175px] sm:w-[215px] max-w-[215px] px-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] truncate outline-none cursor-pointer"
+              className="touch-input h-[38px] w-[170px] sm:w-[215px] max-w-[215px] px-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] truncate outline-none cursor-pointer"
             >
               {attempts.length === 0 ? (
                 <option value="">Attempt 1</option>
@@ -531,261 +757,390 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
         </button>
       </div>
 
-      {/* PRACTICE TRADES PANEL (Phase 2 splits this into 66% Trades + 34% This Attempt) */}
-      <section
-        data-testid="backtest-trades-panel"
-        className="paper-sheet flex-1 flex flex-col min-h-0 overflow-hidden"
-      >
-        <div className="h-[44px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+      {/* TWO-COLUMN LOG BODY: LEFT (~66%) PRACTICE TRADES, RIGHT (~34%) THIS ATTEMPT */}
+      <div className="backtest-log-split flex-1 min-h-0">
+        {/* LEFT COLUMN (~66%): PRACTICE TRADES (no bottom totals bar) */}
+        <section
+          data-testid="backtest-trades-panel"
+          className="paper-sheet flex flex-col min-h-0 overflow-hidden"
+        >
+          <div className="h-[44px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
             <h2 className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] m-0 whitespace-nowrap">
               PRACTICE TRADES ({trades.length})
             </h2>
-            {isAboveSoftLimit && (
-              <span
-                data-testid="backtest-soft-limit-chip"
-                title="Soft reminder only — practice mode never blocks adding trades."
-                className="px-2 py-0.5 rounded-full bg-[#F7E2A0] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] whitespace-nowrap"
-              >
-                Above my {settings.maxTradesPerDay || 3}-trade limit
+
+            <button
+              type="button"
+              data-testid="bt-sort-toggle"
+              onClick={() =>
+                setSortOrder((prev) => (prev === 'order' ? 'newest' : 'order'))
+              }
+              title="Toggle trade sort order"
+              className="h-[32px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#8B5E3C]" />
+              <span>
+                {sortOrder === 'order' ? 'Trade order' : 'Newest first'}
               </span>
-            )}
+            </button>
           </div>
 
-          <button
-            type="button"
-            data-testid="bt-sort-toggle"
-            onClick={() =>
-              setSortOrder((prev) => (prev === 'order' ? 'newest' : 'order'))
-            }
-            title="Toggle trade sort order"
-            className="h-[32px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-          >
-            <ArrowUpDown className="w-3.5 h-3.5 text-[#8B5E3C]" />
-            <span>{sortOrder === 'order' ? 'Trade order' : 'Newest first'}</span>
-          </button>
-        </div>
-
-        <div className="flex-1 min-h-0 panel-scroll p-3 space-y-2.5">
-          {displayedTrades.length === 0 ? (
-            <div
-              data-testid="backtest-log-empty-state"
-              className="h-full min-h-[260px] flex flex-col items-center justify-center text-center p-6 rounded-xl bg-[#FFFBF2] border-2 border-dashed border-[#8B5E3C]/65 gap-3"
-            >
-              <div className="font-heading text-[21px] font-bold text-[#8B5E3C] uppercase">
-                No trades in this attempt yet
-              </div>
-              <p className="text-[16px] font-bold text-[#5C3D2E] m-0 max-w-[420px]">
-                Replay {formatReadableDate(selectedDate)} ({selectedSymbol}) in
-                MT5 and press <strong>N</strong> or click below to log your
-                first practice trade.
-              </p>
-              <button
-                type="button"
-                data-testid="bt-empty-quick-add-btn"
-                onClick={openAddModal}
-                className="touch-btn h-[48px] px-6 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
+          <div className="flex-1 min-h-0 panel-scroll p-3 space-y-2.5">
+            {displayedTrades.length === 0 ? (
+              <div
+                data-testid="backtest-log-empty-state"
+                className="h-full min-h-[260px] flex flex-col items-center justify-center text-center p-6 rounded-xl bg-[#FFFBF2] border-2 border-dashed border-[#8B5E3C]/65 gap-3"
               >
-                <Plus className="w-5 h-5 stroke-[2.5]" />
-                <span>Quick add your first trade</span>
-              </button>
-            </div>
-          ) : (
-            displayedTrades.map((trade) => {
-              const tradeR = calculateBacktestTradeR(trade);
-              const isWin = tradeR > 0;
-              const isLoss = tradeR < 0;
-              const cleanTags = (trade.tags || []).filter(
-                (m) => Boolean(m) && m !== 'None'
-              );
-              const tradeCharts = (trade.charts || []).slice().sort((a, b) => {
-                return SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
-              });
-              const showSlotPill = tradeCharts.length >= 2;
-              const isNewAnim = trade.id === lastAddedTradeId;
-              const sessionLabel = formatBacktestSessionLabel(trade.session);
-
-              return (
-                <article
-                  key={trade.id}
-                  data-testid={`bt-trade-row-${trade.n}`}
-                  className={`week-compact-trade-row p-3 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] ${
-                    isNewAnim ? 'backtest-trade-enter' : ''
-                  }`}
+                <div className="font-heading text-[21px] font-bold text-[#8B5E3C] uppercase">
+                  No trades in this attempt yet
+                </div>
+                <p className="text-[16px] font-bold text-[#5C3D2E] m-0 max-w-[420px]">
+                  Replay {formatReadableDate(selectedDate)} ({selectedSymbol}) in
+                  MT5 and press <strong>N</strong> or click below to log your
+                  first practice trade.
+                </p>
+                <button
+                  type="button"
+                  data-testid="bt-empty-quick-add-btn"
+                  onClick={openAddModal}
+                  className="touch-btn h-[48px] px-6 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <span className="font-heading text-[17px] font-bold text-[#5C3D2E] tabular-nums">
-                          #{trade.n}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md border border-[#8B5E3C] text-[13px] font-extrabold uppercase ${
-                            trade.direction === 'long'
-                              ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                              : 'bg-[#F5B8B0] text-[#9B2C20]'
-                          }`}
-                        >
-                          {trade.direction}
-                        </span>
-                        <span className="font-heading text-[16px] font-bold text-[#5C3D2E]">
-                          {selectedSymbol}
-                        </span>
-                        <span
-                          data-testid={`bt-trade-session-${trade.n}`}
-                          className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E]"
-                        >
-                          {sessionLabel}
-                        </span>
-                      </div>
+                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                  <span>Quick add your first trade</span>
+                </button>
+              </div>
+            ) : (
+              displayedTrades.map((trade) => {
+                const tradeR = calculateBacktestTradeR(trade);
+                const isWin = tradeR > 0;
+                const isLoss = tradeR < 0;
+                const cleanTags = (trade.tags || []).filter(
+                  (m) => Boolean(m) && m !== 'None'
+                );
+                const tradeCharts = (trade.charts || []).slice().sort((a, b) => {
+                  return SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
+                });
+                const showSlotPill = tradeCharts.length >= 2;
+                const isNewAnim = trade.id === lastAddedTradeId;
+                const sessionLabel = formatBacktestSessionLabel(trade.session);
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          data-testid={`bt-trade-result-${trade.n}`}
-                          className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold tabular-nums text-right ${
-                            isWin
-                              ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                              : isLoss
-                                ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                                : 'bg-[#FFFDF7] text-[#5C3D2E]'
-                          }`}
-                        >
-                          {formatBacktestResultPair(trade.usdResult, tradeR)}
-                        </span>
-
-                        <button
-                          type="button"
-                          data-testid={`bt-edit-trade-${trade.n}`}
-                          onClick={() => openEditModal(trade)}
-                          aria-label={`Edit trade #${trade.n}`}
-                          title="Edit trade"
-                          className="trade-icon-btn rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`bt-delete-trade-${trade.n}`}
-                          onClick={() => setPendingDeleteTrade(trade)}
-                          aria-label={`Delete trade #${trade.n}`}
-                          title="Delete trade"
-                          className="trade-icon-btn rounded-lg bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
-                          trade.followedPlan
-                            ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
-                            : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
-                        }`}
-                      >
-                        {trade.followedPlan ? 'Followed plan' : 'Off plan'}
-                      </span>
-
-                      {cleanTags.map((tag) => {
-                        const minor = isMinorMistake(tag);
-                        return (
+                return (
+                  <article
+                    key={trade.id}
+                    data-testid={`bt-trade-row-${trade.n}`}
+                    className={`week-compact-trade-row p-3 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] ${
+                      isNewAnim ? 'backtest-trade-enter' : ''
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span className="font-heading text-[17px] font-bold text-[#5C3D2E] tabular-nums">
+                            #{trade.n}
+                          </span>
                           <span
-                            key={tag}
-                            className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
-                              minor
-                                ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                                : 'bg-[#F8D0CC] text-[#9B2C20]'
+                            className={`px-2 py-0.5 rounded-md border border-[#8B5E3C] text-[13px] font-extrabold uppercase ${
+                              trade.direction === 'long'
+                                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                                : 'bg-[#F5B8B0] text-[#9B2C20]'
                             }`}
                           >
-                            {tag}
+                            {trade.direction}
                           </span>
-                        );
-                      })}
+                          <span className="font-heading text-[16px] font-bold text-[#5C3D2E]">
+                            {selectedSymbol}
+                          </span>
+                          <span
+                            data-testid={`bt-trade-session-${trade.n}`}
+                            className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E]"
+                          >
+                            {sessionLabel}
+                          </span>
+                        </div>
 
-                      {trade.reviewNote && trade.reviewNote.trim().length > 0 && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            data-testid={`bt-trade-result-${trade.n}`}
+                            className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold tabular-nums text-right ${
+                              isWin
+                                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                                : isLoss
+                                  ? 'bg-[#F5B8B0] text-[#9B2C20]'
+                                  : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                            }`}
+                          >
+                            {formatBacktestResultPair(trade.usdResult, tradeR)}
+                          </span>
+
+                          <button
+                            type="button"
+                            data-testid={`bt-edit-trade-${trade.n}`}
+                            onClick={() => openEditModal(trade)}
+                            aria-label={`Edit trade #${trade.n}`}
+                            title="Edit trade"
+                            className="trade-icon-btn rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`bt-delete-trade-${trade.n}`}
+                            onClick={() => setPendingDeleteTrade(trade)}
+                            aria-label={`Delete trade #${trade.n}`}
+                            title="Delete trade"
+                            className="trade-icon-btn rounded-lg bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          title={trade.reviewNote}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E]"
+                          className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
+                            trade.followedPlan
+                              ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
+                              : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
+                          }`}
                         >
-                          <MessageSquareCheck className="w-3.5 h-3.5 text-[#2F6B3A]" />
-                          <span>Reviewed</span>
+                          {trade.followedPlan ? 'Followed plan' : 'Off plan'}
                         </span>
+
+                        {cleanTags.map((tag) => {
+                          const minor = isMinorMistake(tag);
+                          return (
+                            <span
+                              key={tag}
+                              className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
+                                minor
+                                  ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                                  : 'bg-[#F8D0CC] text-[#9B2C20]'
+                              }`}
+                            >
+                              {tag}
+                            </span>
+                          );
+                        })}
+
+                        {trade.reviewNote &&
+                          trade.reviewNote.trim().length > 0 && (
+                            <span
+                              title={trade.reviewNote}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E]"
+                            >
+                              <MessageSquareCheck className="w-3.5 h-3.5 text-[#2F6B3A]" />
+                              <span>Reviewed</span>
+                            </span>
+                          )}
+                      </div>
+
+                      {trade.note && (
+                        <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
+                          {trade.note}
+                        </p>
                       )}
                     </div>
 
-                    {trade.note && (
-                      <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
-                        {trade.note}
-                      </p>
+                    {tradeCharts.length > 0 && activeAttempt && (
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap">
+                        {tradeCharts.map((ch) => (
+                          <div
+                            key={ch.slot}
+                            className="w-[144px] xl:w-[164px] shrink-0"
+                          >
+                            <ChartThumb
+                              chart={ch}
+                              showSlotPill={showSlotPill}
+                              testId={`bt-row-${trade.n}-thumb-${ch.slot}`}
+                              onClick={() =>
+                                onOpenViewer(
+                                  selectedDate,
+                                  selectedSymbol,
+                                  activeAttempt,
+                                  trade.id,
+                                  ch.slot
+                                )
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
                     )}
-                  </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </section>
 
-                  {tradeCharts.length > 0 && activeAttempt && (
-                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap">
-                      {tradeCharts.map((ch) => (
-                        <div
-                          key={ch.slot}
-                          className="w-[144px] xl:w-[164px] shrink-0"
-                        >
-                          <ChartThumb
-                            chart={ch}
-                            showSlotPill={showSlotPill}
-                            testId={`bt-row-${trade.n}-thumb-${ch.slot}`}
-                            onClick={() =>
-                              onOpenViewer(
-                                selectedDate,
-                                selectedSymbol,
-                                activeAttempt,
-                                trade.id,
-                                ch.slot
-                              )
-                            }
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              );
-            })
-          )}
-        </div>
-
-        {/* Temporary Phase 1 totals footer (moves into right "THIS ATTEMPT" card in Phase 2) */}
-        <footer
-          data-testid="backtest-log-totals-bar"
-          className="min-h-[50px] shrink-0 px-3.5 py-2 bg-[#E2DCEB]/65 border-t-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3"
+        {/* RIGHT COLUMN (~34%): "THIS ATTEMPT" SUMMARY & NOTES CARD */}
+        <aside
+          data-testid="backtest-this-attempt-card"
+          className="paper-sheet flex flex-col min-h-0 overflow-hidden"
         >
-          <div className="flex flex-wrap items-center gap-4 text-[16px] font-extrabold text-[#5C3D2E] tabular-nums">
-            <span>
-              Trades: <strong>{totals.tradesCount}</strong>
-            </span>
-            <span>
-              W / L:{' '}
-              <strong className="text-[#2F6B3A]">{totals.wins}W</strong>
-              {' / '}
-              <strong className="text-[#9B2C20]">{totals.losses}L</strong>
-            </span>
-            <span>
-              Win rate: <strong>{totals.winRate.toFixed(1)}%</strong>
+          {/* Fixed 44px Lavender Header */}
+          <div className="h-[44px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
+            <h2 className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] m-0 whitespace-nowrap">
+              THIS ATTEMPT
+            </h2>
+            <span className="px-2 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] whitespace-nowrap">
+              Attempt {currentAttemptNumber}
             </span>
           </div>
 
-          <span
-            data-testid="bt-total-result"
-            className={`px-3 py-1 rounded-xl border-2 border-[#8B5E3C] font-heading text-[18px] font-bold tabular-nums ${
-              totals.totalR > 0
-                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                : totals.totalR < 0
-                  ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                  : 'bg-[#FFFDF7] text-[#5C3D2E]'
-            }`}
-          >
-            {formatBacktestResultPair(totals.totalUsd, totals.totalR)}
-          </span>
-        </footer>
-      </section>
+          <div className="flex-1 min-h-0 panel-scroll p-3 flex flex-col gap-3">
+            {/* Full attempt label inside card body (never changes header height) */}
+            {hasCustomAttemptLabel && activeAttempt && (
+              <div
+                data-testid="backtest-attempt-label-body"
+                className="px-3 py-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] break-words"
+              >
+                {activeAttempt.label}
+              </div>
+            )}
+
+            {/* a) 4 Stat Tiles: Trades, W/L, Win rate, Total R & $ */}
+            <div className="grid grid-cols-2 gap-2 shrink-0">
+              <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-col justify-between">
+                <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
+                  Trades
+                </span>
+                <div
+                  data-testid="bt-total-trades"
+                  className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums text-right"
+                >
+                  {totals.tradesCount}
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-col justify-between">
+                <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
+                  W / L
+                </span>
+                <div className="font-heading text-[21px] font-bold tabular-nums text-right">
+                  <span className="text-[#2F6B3A]">{totals.wins}W</span>
+                  <span className="text-[#8B5E3C]"> / </span>
+                  <span className="text-[#9B2C20]">{totals.losses}L</span>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-col justify-between">
+                <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
+                  Win rate
+                </span>
+                <div
+                  data-testid="bt-total-winrate"
+                  className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums text-right"
+                >
+                  {totals.winRate.toFixed(1)}%
+                </div>
+              </div>
+
+              <div
+                className={`p-2.5 rounded-xl border-2 border-[#8B5E3C] flex flex-col justify-between ${
+                  totals.totalR > 0
+                    ? 'bg-[#BFE3C0]/65'
+                    : totals.totalR < 0
+                      ? 'bg-[#F5B8B0]/65'
+                      : 'bg-[#E2DCEB]/45'
+                }`}
+              >
+                <span className="text-[13px] font-extrabold uppercase text-[#5C3D2E]">
+                  Total R &amp; $
+                </span>
+                <div
+                  data-testid="bt-total-result"
+                  className={`font-heading text-[18px] font-bold tabular-nums text-right leading-tight ${
+                    totals.totalR > 0
+                      ? 'text-[#2F6B3A]'
+                      : totals.totalR < 0
+                        ? 'text-[#9B2C20]'
+                        : 'text-[#5C3D2E]'
+                  }`}
+                >
+                  {formatBacktestResultPair(totals.totalUsd, totals.totalR)}
+                </div>
+              </div>
+            </div>
+
+            {/* b) Mini R Equity Line (straight segments) */}
+            <MiniAttemptEquityChart trades={trades} />
+
+            {/* c) Tiny Session Split: London / NY / Asia as 3 small chips */}
+            <div
+              data-testid="bt-attempt-session-split"
+              className="space-y-1.5 shrink-0"
+            >
+              <span className="block text-[13px] font-extrabold uppercase text-[#8B5E3C]">
+                Session Split (R)
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {BACKTEST_SESSIONS.map((sess) => {
+                  const data = sessionSplit[sess];
+                  return (
+                    <div
+                      key={sess}
+                      data-testid={`bt-session-chip-${sess}`}
+                      className={`px-2 py-1.5 rounded-xl border border-[#8B5E3C] text-center tabular-nums ${
+                        data.count === 0
+                          ? 'bg-[#FFFBF2] text-[#8B5E3C]'
+                          : data.r > 0
+                            ? 'bg-[#BFE3C0]/70 text-[#2F6B3A]'
+                            : data.r < 0
+                              ? 'bg-[#F5B8B0]/70 text-[#9B2C20]'
+                              : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                      }`}
+                    >
+                      <div className="text-[12.5px] font-extrabold leading-tight">
+                        {sess}
+                      </div>
+                      <div className="font-heading text-[15px] font-bold leading-tight">
+                        {data.count > 0 ? formatBacktestSignedR(data.r) : '0.00R'}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* d) Autosaving Notes Box (Attempt 1: "Notes" | Attempt 2+: "What changed since attempt 1") */}
+            <div className="flex-1 min-h-[110px] flex flex-col gap-1.5">
+              <label
+                htmlFor="bt-attempt-notes-textarea"
+                data-testid="bt-attempt-notes-label"
+                className="text-[13.5px] font-extrabold uppercase text-[#8B5E3C]"
+              >
+                {isAttempt2Plus ? 'What changed since attempt 1' : 'Notes'}
+              </label>
+              <textarea
+                id="bt-attempt-notes-textarea"
+                data-testid="bt-attempt-notes-textarea"
+                rows={4}
+                value={notesDraft}
+                onChange={(e) => handleNotesChange(e.target.value)}
+                onBlur={flushPendingNotes}
+                placeholder={
+                  isAttempt2Plus
+                    ? 'What did you change or improve on this replay?'
+                    : 'Key observations, market structure, or lessons from this replay...'
+                }
+                className="flex-1 min-h-[96px] w-full p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15.5px] font-semibold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none resize-none"
+              />
+            </div>
+
+            {/* e) Soft non-blocking info chip when exceeding max trades */}
+            {isAboveSoftLimit && (
+              <div
+                data-testid="backtest-soft-limit-chip"
+                title="Soft reminder only — practice mode never blocks adding trades."
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-[#F7E2A0] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] text-center"
+              >
+                Above my {settings.maxTradesPerDay || 3}-trade limit
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
 
       {/* Lazy-Loaded Quick Add / Edit Trade Modal */}
       {isQuickAddOpen && (

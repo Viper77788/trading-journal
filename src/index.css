@@ -831,7 +831,7 @@ button:active:not(:disabled),
 
 @media (min-width: 1000px) and (max-width: 1439.98px) {
   .backtest-log-split {
-    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
     grid-template-rows: minmax(0, 1fr);
     height: 100%;
     min-height: 0;
@@ -840,7 +840,7 @@ button:active:not(:disabled),
 
 @media (min-width: 1440px) {
   .backtest-log-split {
-    grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+    grid-template-columns: minmax(0, 66fr) minmax(0, 34fr);
     grid-template-rows: minmax(0, 1fr);
     height: 100%;
     min-height: 0;

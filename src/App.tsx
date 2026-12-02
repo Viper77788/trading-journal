@@ -176,6 +176,7 @@ export default function App() {
     loadError: backtestLoadError,
     retryLoadBacktests,
     createAttempt,
+    updateAttemptMeta,
     addBacktestTrade,
     updateBacktestTrade,
     deleteBacktestTrade,
@@ -183,6 +184,13 @@ export default function App() {
     deleteBacktestDay,
     clearBacktestsOnLogout,
   } = useBacktests(userId, addToast);
+
+  const combinedSyncStatus =
+    syncStatus === 'offline' || backtestSyncStatus === 'offline'
+      ? 'offline'
+      : syncStatus === 'saving' || backtestSyncStatus === 'saving'
+        ? 'saving'
+        : 'saved';
 
   const backtestFutureStats = useMemo(
     () => computeBacktestFutureStats(backtestsMap),
@@ -338,7 +346,7 @@ export default function App() {
       <Sidebar
         activePage={activePage}
         onSelectPage={handleSelectPage}
-        syncStatus={syncStatus}
+        syncStatus={combinedSyncStatus}
         userEmail={userEmail}
         onLogout={handleLogout}
       />
@@ -443,6 +451,7 @@ export default function App() {
                     settings={settings}
                     onUpdateSettings={updateAccountSettings}
                     onCreateAttempt={createAttempt}
+                    onUpdateAttemptMeta={updateAttemptMeta}
                     onAddTrade={addBacktestTrade}
                     onUpdateTrade={updateBacktestTrade}
                     onDeleteTrade={deleteBacktestTrade}
