@@ -625,36 +625,6 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
             data-testid="bt-modal-body"
             className="flex-1 min-h-0 panel-scroll p-4 flex flex-col gap-4"
           >
-            {/* Unsaved changes confirm banner (shown if closing with typed data) */}
-            {confirmDiscardOpen && (
-              <div
-                data-testid="bt-modal-discard-confirm"
-                className="p-3 rounded-xl bg-[#F7E2A0] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0"
-              >
-                <span className="text-[15.5px] font-extrabold text-[#5C3D2E]">
-                  Discard this unsaved trade?
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="bt-modal-keep-editing-btn"
-                    onClick={() => setConfirmDiscardOpen(false)}
-                    className="h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] cursor-pointer"
-                  >
-                    Keep editing
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="bt-modal-confirm-discard-btn"
-                    onClick={handleConfirmDiscard}
-                    className="h-[40px] px-3.5 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] text-[14.5px] font-extrabold text-[#9B2C20] cursor-pointer"
-                  >
-                    Discard
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* a) ONE ROW: DIRECTION (Long / Short) + SESSION (London | NY | Asia), each >= 48px high */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 shrink-0">
               <div className="sm:col-span-5 space-y-1.5">
@@ -1274,6 +1244,18 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
           </footer>
         </form>
       </Overlay>
+
+      {/* Nested Discard unsaved trade confirm dialog on top of Quick Add (0.5 scrim, confirm layer 110) */}
+      <BacktestConfirmDialog
+        isOpen={confirmDiscardOpen}
+        nested={true}
+        title="Discard this unsaved trade?"
+        message="You typed details or attached charts on this practice trade. Discard them and close?"
+        cancelLabel="Cancel"
+        confirmLabel="Discard"
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={handleConfirmDiscard}
+      />
 
       {/* Nested Delete confirmation dialog on top of Edit modal (0.5 scrim, confirm layer 110) */}
       {isEditing && editingTrade && onDeleteTrade && (
