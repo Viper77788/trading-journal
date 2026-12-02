@@ -34,6 +34,9 @@ import type { DayChartViewerItem } from '../components/ChartViewerModal';
 const LazyChartViewerModal = React.lazy(
   () => import('../components/ChartViewerModal')
 );
+const LazyBacktestStatsTab = React.lazy(
+  () => import('../components/backtest/BacktestStatsTab')
+);
 
 export type BacktestSubTabId = 'log' | 'days' | 'compare' | 'stats';
 
@@ -418,11 +421,26 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             )}
 
             {subTab === 'stats' && (
-              <div className="paper-sheet h-full flex items-center justify-center p-6 text-center">
-                <p className="text-[17px] font-bold text-[#5C3D2E] m-0">
-                  STATS view loading in Phase 3...
-                </p>
-              </div>
+              <Suspense
+                fallback={
+                  <div className="paper-sheet h-full p-4 space-y-3 animate-pulse">
+                    <div className="h-12 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
+                    <div className="grid grid-cols-2 lg:grid-cols-6 gap-2">
+                      {Array.from({ length: 6 }).map((_, idx) => (
+                        <div
+                          key={idx}
+                          className="h-16 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                }
+              >
+                <LazyBacktestStatsTab
+                  backtestsMap={backtestsMap}
+                  onGoToLog={() => handleSelectSubTab('log')}
+                />
+              </Suspense>
             )}
           </>
         )}

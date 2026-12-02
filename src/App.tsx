@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, Suspense } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, Suspense } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from './lib/supabaseClient';
 import { useTrades } from './hooks/useTrades';
@@ -6,6 +6,7 @@ import { useBacktests } from './hooks/useBacktests';
 import { useCalculator } from './hooks/useCalculator';
 import { useLayoutMode } from './hooks/useLayoutMode';
 import { getTodayDateISO } from './utils/formatters';
+import { computeBacktestFutureStats } from './utils/backtestCalculations';
 import { Sidebar, NavPageId } from './components/Sidebar';
 import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { DailyTracker } from './pages/DailyTracker';
@@ -182,6 +183,11 @@ export default function App() {
     deleteBacktestDay,
     clearBacktestsOnLogout,
   } = useBacktests(userId, addToast);
+
+  const backtestFutureStats = useMemo(
+    () => computeBacktestFutureStats(backtestsMap),
+    [backtestsMap]
+  );
 
   const {
     calcSettings,
@@ -463,6 +469,7 @@ export default function App() {
                       currentBalance:
                         settings.accountSize + dashboardAnalytics.netPnl,
                     }}
+                    backtestStats={backtestFutureStats}
                     onNotify={addToast}
                   />
                 )}

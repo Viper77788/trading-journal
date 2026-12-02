@@ -44,6 +44,12 @@ interface FutureCalculatorProps {
     rewardToRisk: number;
     currentBalance: number;
   };
+  backtestStats?: {
+    tradesCount: number;
+    winRate: number;
+    avgWinR: number;
+    avgR: number;
+  };
   onNotify: (
     title: string,
     type: 'success' | 'warning' | 'error' | 'info'
@@ -59,10 +65,14 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
     projection,
     monteCarlo,
     realStats,
+    backtestStats,
     onNotify,
   }) => {
     const [showMoreOptions, setShowMoreOptions] = useState(false);
     const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);
+    const [statsSourceBadge, setStatsSourceBadge] = useState<
+      'none' | 'real' | 'backtest'
+    >('none');
     const isTablet = effectiveLayout === 'tablet';
     const chartAnimActive = !isTablet;
 
@@ -75,7 +85,33 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
         ),
         rewardToRisk: Math.max(0.5, Math.min(10, realStats.rewardToRisk || 2)),
       });
+      setStatsSourceBadge('real');
       onNotify('Filled in your real stats from your tracker!', 'success');
+    };
+
+    const handleUseBacktestStats = () => {
+      if (!backtestStats || backtestStats.tradesCount === 0) {
+        onNotify(
+          'No practice backtest trades yet. Log trades in BACKTEST first.',
+          'info'
+        );
+        return;
+      }
+      onUpdateCalc({
+        winRate: Math.max(
+          10,
+          Math.min(90, Math.round(backtestStats.winRate || 50))
+        ),
+        rewardToRisk: Math.max(
+          0.5,
+          Math.min(10, Math.round((backtestStats.avgWinR || 2) * 10) / 10)
+        ),
+      });
+      setStatsSourceBadge('backtest');
+      onNotify(
+        `Filled in practice BACKTEST stats (${backtestStats.tradesCount} trades — not real money)!`,
+        'info'
+      );
     };
 
     const periods: Array<{ id: ProjectionPeriod; label: string }> = [
@@ -102,21 +138,47 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
         {/* LEFT / INPUTS PANEL */}
         <div className="future-inputs-panel paper-sheet p-3.5 panel-scroll space-y-2.5">
           {/* Top Action Bar */}
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={handleUseRealStats}
-              className="touch-btn flex-1 h-[42px] px-4 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#2F6B3A] cursor-pointer"
-            >
-              Use my real stats
-            </button>
-            <button
-              type="button"
-              onClick={onResetCalc}
-              className="touch-btn h-[42px] px-3.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] cursor-pointer"
-            >
-              Reset
-            </button>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                data-testid="future-use-real-stats-btn"
+                onClick={handleUseRealStats}
+                className="touch-btn flex-1 min-w-[140px] h-[42px] px-3 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] font-heading text-[15px] font-bold uppercase text-[#2F6B3A] cursor-pointer whitespace-nowrap"
+              >
+                Use my real stats
+              </button>
+              <button
+                type="button"
+                data-testid="future-use-backtest-stats-btn"
+                onClick={handleUseBacktestStats}
+                title="Fill win rate and average winning R from practice backtests (not real money)"
+                className="touch-btn flex-1 min-w-[160px] h-[42px] px-3 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[15px] font-bold uppercase text-[#5C3D2E] cursor-pointer whitespace-nowrap"
+              >
+                Use my backtest stats
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStatsSourceBadge('none');
+                  onResetCalc();
+                }}
+                className="touch-btn h-[42px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] cursor-pointer shrink-0"
+              >
+                Reset
+              </button>
+            </div>
+
+            {statsSourceBadge === 'backtest' && backtestStats && (
+              <div
+                data-testid="future-backtest-stats-badge"
+                className="px-3 py-1 rounded-xl bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E]"
+              >
+                Using practice backtest numbers ({backtestStats.tradesCount}{' '}
+                trades · {backtestStats.winRate.toFixed(0)}% WR · 1:
+                {backtestStats.avgWinR.toFixed(1)} avg win R) — not real money
+              </div>
+            )}
           </div>
 
           {/* 1. Starting Balance */}
