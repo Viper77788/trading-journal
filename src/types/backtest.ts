@@ -5,6 +5,19 @@ import {
 } from './trade';
 
 export type BacktestDirection = 'long' | 'short';
+export type BacktestSession = 'London' | 'NY' | 'Asia';
+
+export const BACKTEST_SESSIONS: BacktestSession[] = ['London', 'NY', 'Asia'];
+
+export function isKnownBacktestSession(
+  s?: string | null
+): s is BacktestSession {
+  return s === 'London' || s === 'NY' || s === 'Asia';
+}
+
+export function formatBacktestSessionLabel(s?: string | null): string {
+  return isKnownBacktestSession(s) ? s : '-';
+}
 
 export interface BacktestTrade {
   id: string;
@@ -18,7 +31,7 @@ export interface BacktestTrade {
   followedPlan: boolean;
   tags: MistakeTag[];
   note: string;
-  session?: TradingSession;
+  session?: BacktestSession | TradingSession;
   entryTime?: string;
   exitTime?: string;
   plannedR?: number;

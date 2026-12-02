@@ -914,12 +914,17 @@ button:active:not(:disabled),
   }
 }
 
-/* Visible 2px brown keyboard focus ring inside BACKTEST */
+/* Visible 2px brown keyboard focus ring inside BACKTEST & Quick Add Modal */
 [data-testid='backtest-page-root'] button:focus-visible,
 [data-testid='backtest-page-root'] input:focus-visible,
 [data-testid='backtest-page-root'] select:focus-visible,
 [data-testid='backtest-page-root'] textarea:focus-visible,
-[data-testid='backtest-page-root'] [role='button']:focus-visible {
+[data-testid='backtest-page-root'] [role='button']:focus-visible,
+[data-testid='bt-quick-add-modal'] button:focus-visible,
+[data-testid='bt-quick-add-modal'] input:focus-visible,
+[data-testid='bt-quick-add-modal'] select:focus-visible,
+[data-testid='bt-quick-add-modal'] textarea:focus-visible,
+[data-testid='bt-quick-add-modal'] [role='button']:focus-visible {
   outline: 2px solid #8B5E3C;
   outline-offset: 2px;
 }

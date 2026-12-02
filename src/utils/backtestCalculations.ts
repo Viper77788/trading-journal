@@ -172,10 +172,13 @@ export function convertBacktestTradeToViewerTradeEntry(
   indexZeroBased: number
 ): TradeEntry {
   const dirLabel = btTrade.direction === 'long' ? 'LONG' : 'SHORT';
-  const session: TradingSession = btTrade.session || 'NY';
-  const setupPart = btTrade.setup ? `[${btTrade.setup}] ` : '';
-  const dirPart = `${dirLabel} • `;
-  const combinedNote = `${dirPart}${setupPart}${btTrade.note || ''}`.trim();
+  const session: TradingSession =
+    btTrade.session === 'London' || btTrade.session === 'NY'
+      ? btTrade.session
+      : 'Outside';
+  const sessionNoteTag = btTrade.session === 'Asia' ? '[Asia] ' : '';
+  const dirPart = `${dirLabel} • ${sessionNoteTag}`;
+  const combinedNote = `${dirPart}${btTrade.note || ''}`.trim();
   const riskAmt =
     Number(btTrade.riskUsd) > 0
       ? Number(btTrade.riskUsd)

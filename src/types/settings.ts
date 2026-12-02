@@ -10,8 +10,9 @@ export interface WeeklyReflectionEntry {
 export interface BacktestSettings {
   accountSize: number; // default $25,000 (separate from real account)
   defaultRiskPct: number; // default 1.0%
-  setups: string[]; // editable list of setups
+  setups: string[]; // kept in storage for backwards compatibility
   lastPair: string; // default 'XAUUSD'
+  lastSession?: 'London' | 'NY' | 'Asia'; // remembered last session
   lastSetup?: string;
   lastRiskPct?: number;
 }
@@ -27,6 +28,7 @@ export const DEFAULT_BACKTEST_SETTINGS: BacktestSettings = {
     'Order Block Rejection',
   ],
   lastPair: 'XAUUSD',
+  lastSession: 'London',
   lastSetup: 'Liquidity Sweep + BOS',
   lastRiskPct: 1,
 };
