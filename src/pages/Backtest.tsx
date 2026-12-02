@@ -27,6 +27,8 @@ import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { getTodayDateISO } from '../utils/formatters';
 import { buildOrderedAttemptCharts } from '../utils/backtestCalculations';
 import { BacktestLogTab } from '../components/backtest/BacktestLogTab';
+import { BacktestDaysTab } from '../components/backtest/BacktestDaysTab';
+import { BacktestCompareTab } from '../components/backtest/BacktestCompareTab';
 import type { DayChartViewerItem } from '../components/ChartViewerModal';
 
 const LazyChartViewerModal = React.lazy(
@@ -99,12 +101,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   backtestSyncStatus,
   loadError,
   onRetryLoad,
+  daysMap,
   settings,
   onUpdateSettings,
   onCreateAttempt,
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
+  onDeleteAttempt,
+  onDeleteBacktestDay,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<BacktestSubTabId>(
@@ -362,19 +367,54 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             )}
 
             {subTab === 'days' && (
-              <div className="paper-sheet h-full flex items-center justify-center p-6 text-center">
-                <p className="text-[17px] font-bold text-[#5C3D2E] m-0">
-                  DAYS library loading in Phase 2...
-                </p>
-              </div>
+              <BacktestDaysTab
+                backtestsMap={backtestsMap}
+                daysMap={daysMap}
+                onOpenDayInLog={(dateIso, symbol, attemptId) => {
+                  setSelectedDate(dateIso);
+                  setSelectedSymbol(normalizeBacktestSymbol(symbol));
+                  setSelectedAttemptId(attemptId || null);
+                  handleSelectSubTab('log');
+                }}
+                onDeleteDay={onDeleteBacktestDay}
+                onDeleteAttempt={onDeleteAttempt}
+                onNotify={onNotify}
+              />
             )}
 
             {subTab === 'compare' && (
-              <div className="paper-sheet h-full flex items-center justify-center p-6 text-center">
-                <p className="text-[17px] font-bold text-[#5C3D2E] m-0">
-                  COMPARE view loading in Phase 2...
-                </p>
-              </div>
+              <BacktestCompareTab
+                backtestsMap={backtestsMap}
+                daysMap={daysMap}
+                settings={settings}
+                initialDate={selectedDate}
+                initialSymbol={selectedSymbol}
+                onAddAnotherAttempt={(dateIso, symbol) => {
+                  const sym = normalizeBacktestSymbol(symbol);
+                  const created = onCreateAttempt(dateIso, sym);
+                  setSelectedDate(dateIso);
+                  setSelectedSymbol(sym);
+                  setSelectedAttemptId(created.id);
+                  handleSelectSubTab('log');
+                  onNotify?.(
+                    `Started Attempt ${created.number} for ${dateIso} (${sym})`,
+                    'info'
+                  );
+                }}
+                onOpenViewerItems={(params) => {
+                  if (params.items.length === 0) return;
+                  setViewerState({
+                    isOpen: true,
+                    dateIso: params.dateIso,
+                    symbol: params.symbol,
+                    attemptId: params.attemptId,
+                    items: params.items,
+                    initialTradeId: params.initialTradeId,
+                    initialSlot: params.initialSlot,
+                    isReadOnlyJournal: params.isReadOnlyJournal,
+                  });
+                }}
+              />
             )}
 
             {subTab === 'stats' && (
@@ -393,12 +433,16 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
         <Suspense fallback={null}>
           <LazyChartViewerModal
             isOpen={viewerState.isOpen}
-            day={viewerDummyDay}
+            day={
+              viewerState.isReadOnlyJournal && daysMap[viewerState.dateIso]
+                ? daysMap[viewerState.dateIso]
+                : viewerDummyDay
+            }
             customItems={viewerState.items}
             settings={settings}
             initialTradeId={viewerState.initialTradeId}
             initialSlot={viewerState.initialSlot}
-            isPracticeMode={true}
+            isPracticeMode={!viewerState.isReadOnlyJournal}
             onClose={() =>
               setViewerState((prev) => ({ ...prev, isOpen: false }))
             }
