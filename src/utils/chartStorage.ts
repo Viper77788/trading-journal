@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { DayRecord } from '../types/day';
+import { BacktestRecord } from '../types/backtest';
 import { TradeChartSlot } from '../types/trade';
 
 export const TRADE_CHARTS_BUCKET = 'trade-charts';
@@ -132,6 +133,53 @@ export async function prefetchWeekSignedUrls(
     }
   } catch {
     // Individual getOrRefreshSignedChartUrl calls will retry as needed
+  }
+
+  return result;
+}
+
+/**
+ * Fetches signed URLs in ONE batch for a backtest record (`createSignedUrls`) and caches them.
+ */
+export async function prefetchBacktestSignedUrls(
+  record: BacktestRecord | undefined
+): Promise<Record<string, string>> {
+  const result: Record<string, string> = {};
+  if (!record || !isSupabaseConfigured) return result;
+
+  const pathsToFetch: string[] = [];
+  for (const att of record.data?.attempts || []) {
+    for (const trade of att.trades || []) {
+      for (const chart of trade.charts || []) {
+        if (chart.type === 'upload' && chart.imagePath) {
+          const cached = getCachedSignedUrl(chart.imagePath);
+          if (cached) {
+            result[chart.imagePath] = cached;
+          } else if (!pathsToFetch.includes(chart.imagePath)) {
+            pathsToFetch.push(chart.imagePath);
+          }
+        }
+      }
+    }
+  }
+
+  if (pathsToFetch.length === 0) return result;
+
+  try {
+    const { data, error } = await supabase.storage
+      .from(TRADE_CHARTS_BUCKET)
+      .createSignedUrls(pathsToFetch, SIGNED_URL_TTL_SECONDS);
+
+    if (!error && data) {
+      for (const item of data) {
+        if (item.path && item.signedUrl) {
+          setCachedSignedUrl(item.path, item.signedUrl);
+          result[item.path] = item.signedUrl;
+        }
+      }
+    }
+  } catch {
+    // Individual calls will retry
   }
 
   return result;
@@ -278,10 +326,11 @@ export interface ChartStorageUsageSummary {
 }
 
 /**
- * Sums stored chart sizes from metadata across all days.
+ * Sums stored chart sizes from metadata across all days and backtests.
  */
 export function calculateChartStorageUsage(
-  daysMap: Record<string, DayRecord>
+  daysMap: Record<string, DayRecord>,
+  backtestsMap: Record<string, BacktestRecord> = {}
 ): ChartStorageUsageSummary {
   let totalBytes = 0;
   let uploadedCount = 0;
@@ -296,6 +345,22 @@ export function calculateChartStorageUsage(
             typeof chart.sizeBytes === 'number' && chart.sizeBytes > 0
               ? chart.sizeBytes
               : 120 * 1024;
+        }
+      }
+    }
+  }
+
+  for (const record of Object.values(backtestsMap || {})) {
+    for (const att of record?.data?.attempts || []) {
+      for (const trade of att.trades || []) {
+        for (const chart of trade.charts || []) {
+          if (chart.type === 'upload' && chart.imagePath) {
+            uploadedCount += 1;
+            totalBytes +=
+              typeof chart.sizeBytes === 'number' && chart.sizeBytes > 0
+                ? chart.sizeBytes
+                : 120 * 1024;
+          }
         }
       }
     }
@@ -427,13 +492,11 @@ function buildZipBlob(
 }
 
 export async function downloadAllChartImagesZip(
-  daysMap: Record<string, DayRecord>
+  daysMap: Record<string, DayRecord>,
+  backtestsMap: Record<string, BacktestRecord> = {}
 ): Promise<{ count: number }> {
   const entries: Array<{
-    dateIso: string;
-    tradeNum: number;
-    asset: string;
-    slot: string;
+    zipPath: string;
     imagePath: string;
   }> = [];
 
@@ -443,15 +506,27 @@ export async function downloadAllChartImagesZip(
       for (const chart of trade.charts || []) {
         if (chart.type === 'upload' && chart.imagePath) {
           entries.push({
-            dateIso,
-            tradeNum: idx + 1,
-            asset: trade.asset || 'TRADE',
-            slot: chart.slot,
+            zipPath: `${dateIso}/trade-${idx + 1}-${trade.asset || 'TRADE'}-${chart.slot}.webp`,
             imagePath: chart.imagePath,
           });
         }
       }
     });
+  }
+
+  for (const record of Object.values(backtestsMap || {})) {
+    for (const att of record?.data?.attempts || []) {
+      (att.trades || []).forEach((trade, idx) => {
+        for (const chart of trade.charts || []) {
+          if (chart.type === 'upload' && chart.imagePath) {
+            entries.push({
+              zipPath: `backtests/${record.date}-${record.symbol}/attempt-${att.number}-trade-${idx + 1}-${chart.slot}.webp`,
+              imagePath: chart.imagePath,
+            });
+          }
+        }
+      });
+    }
   }
 
   if (entries.length === 0) {
@@ -467,9 +542,8 @@ export async function downloadAllChartImagesZip(
         .download(entry.imagePath);
       if (!error && data) {
         const buf = await data.arrayBuffer();
-        const fileName = `${entry.dateIso}/trade-${entry.tradeNum}-${entry.asset}-${entry.slot}.webp`;
         zipFiles.push({
-          name: fileName,
+          name: entry.zipPath,
           data: new Uint8Array(buf),
         });
       }

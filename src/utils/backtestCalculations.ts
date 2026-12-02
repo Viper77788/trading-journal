@@ -1,0 +1,895 @@
+import {
+  BacktestAttempt,
+  BacktestRecord,
+  BacktestTrade,
+} from '../types/backtest';
+import { DayRecord } from '../types/day';
+import { AccountSettings } from '../types/settings';
+import {
+  MistakeTag,
+  TradeChartAttachment,
+  TradeEntry,
+  TradingSession,
+} from '../types/trade';
+import {
+  calculateDayTotals,
+  calculateTradeR,
+  evaluateDayDiscipline,
+  getEffectiveTradeMistakes,
+  isMinorMistake,
+} from './calculations';
+import { shiftDateISO, getTodayDateISO } from './formatters';
+import type { DayChartViewerItem } from '../components/ChartViewerModal';
+
+function parseIsoDateLocal(dateIso: string): Date {
+  const [y, m, d] = (dateIso || '').split('-').map((n) => Number(n));
+  if (!y || !m || !d) return new Date();
+  return new Date(y, m - 1, d);
+}
+
+// ============================================================================
+// ONE SHARED R CALCULATION FUNCTION FOR ALL BACKTEST TRADES, ATTEMPTS & STATS
+// ============================================================================
+export function round2(val: number): number {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+export function calculateBacktestTradeR(
+  trade: Pick<BacktestTrade, 'rResult' | 'usdResult' | 'riskUsd'>
+): number {
+  if (typeof trade.rResult === 'number' && Number.isFinite(trade.rResult)) {
+    return round2(trade.rResult);
+  }
+  const risk = Number(trade.riskUsd) || 0;
+  if (risk > 0 && Number.isFinite(trade.usdResult)) {
+    return round2(trade.usdResult / risk);
+  }
+  return 0;
+}
+
+export function calculateBacktestTradesTotalR(
+  trades: Array<Pick<BacktestTrade, 'rResult' | 'usdResult' | 'riskUsd'>>
+): number {
+  let sum = 0;
+  for (const t of trades || []) {
+    sum += calculateBacktestTradeR(t);
+  }
+  return round2(sum);
+}
+
+export function formatBacktestSignedWholeDollar(val: number): string {
+  const rounded = Math.round(Number(val) || 0);
+  if (rounded > 0) return `+$${rounded.toLocaleString('en-US')}`;
+  if (rounded < 0) return `-$${Math.abs(rounded).toLocaleString('en-US')}`;
+  return '$0';
+}
+
+export function formatBacktestSignedR(val: number): string {
+  const r = round2(val);
+  if (r > 0) return `+${r.toFixed(2)}R`;
+  if (r < 0) return `-${Math.abs(r).toFixed(2)}R`;
+  return '0.00R';
+}
+
+export function formatBacktestResultPair(usd: number, rVal: number): string {
+  return `${formatBacktestSignedWholeDollar(usd)} · ${formatBacktestSignedR(rVal)}`;
+}
+
+// ============================================================================
+// ATTEMPT TOTALS
+// ============================================================================
+export interface AttemptTotals {
+  tradesCount: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number;
+  totalR: number;
+  totalUsd: number;
+  mistakesCount: number;
+  tradesWithMistakes: number;
+  followedPlanCount: number;
+  followedPlanPct: number;
+  avgR: number;
+  avgWinR: number;
+  avgLossR: number;
+}
+
+export function calculateAttemptTotals(
+  attempt: BacktestAttempt | undefined | null
+): AttemptTotals {
+  const trades = attempt?.trades || [];
+  let wins = 0;
+  let losses = 0;
+  let breakeven = 0;
+  let totalUsd = 0;
+  let mistakesCount = 0;
+  let tradesWithMistakes = 0;
+  let followedPlanCount = 0;
+  let winRSum = 0;
+  let lossRSum = 0;
+
+  for (const t of trades) {
+    const r = calculateBacktestTradeR(t);
+    const usd = Number(t.usdResult) || 0;
+    totalUsd += usd;
+    if (r > 0) {
+      wins += 1;
+      winRSum += r;
+    } else if (r < 0) {
+      losses += 1;
+      lossRSum += Math.abs(r);
+    } else {
+      breakeven += 1;
+    }
+
+    const cleanTags = (t.tags || []).filter((m) => Boolean(m) && m !== 'None');
+    if (cleanTags.length > 0) {
+      tradesWithMistakes += 1;
+      mistakesCount += cleanTags.length;
+    }
+    if (t.followedPlan) {
+      followedPlanCount += 1;
+    }
+  }
+
+  const tradesCount = trades.length;
+  const totalR = calculateBacktestTradesTotalR(trades);
+  const winRate =
+    tradesCount > 0 ? Math.round((wins / tradesCount) * 1000) / 10 : 0;
+  const followedPlanPct =
+    tradesCount > 0
+      ? Math.round((followedPlanCount / tradesCount) * 100)
+      : 0;
+  const avgR = tradesCount > 0 ? round2(totalR / tradesCount) : 0;
+  const avgWinR = wins > 0 ? round2(winRSum / wins) : 0;
+  const avgLossR = losses > 0 ? round2(lossRSum / losses) : 0;
+
+  return {
+    tradesCount,
+    wins,
+    losses,
+    breakeven,
+    winRate,
+    totalR,
+    totalUsd: round2(totalUsd),
+    mistakesCount,
+    tradesWithMistakes,
+    followedPlanCount,
+    followedPlanPct,
+    avgR,
+    avgWinR,
+    avgLossR,
+  };
+}
+
+// ============================================================================
+// VIEWER ADAPTER: REUSE SHARED ChartViewerModal WITHOUT REBUILDING IT
+// ============================================================================
+export function convertBacktestTradeToViewerTradeEntry(
+  btTrade: BacktestTrade,
+  symbol: string,
+  indexZeroBased: number
+): TradeEntry {
+  const dirLabel = btTrade.direction === 'long' ? 'LONG' : 'SHORT';
+  const session: TradingSession = btTrade.session || 'NY';
+  const setupPart = btTrade.setup ? `[${btTrade.setup}] ` : '';
+  const dirPart = `${dirLabel} • `;
+  const combinedNote = `${dirPart}${setupPart}${btTrade.note || ''}`.trim();
+  const riskAmt =
+    Number(btTrade.riskUsd) > 0
+      ? Number(btTrade.riskUsd)
+      : Math.abs(Number(btTrade.usdResult) || 0) /
+          Math.max(0.01, Math.abs(calculateBacktestTradeR(btTrade))) || 250;
+
+  // Ensure calculateTradeR(viewerEntry) equals calculateBacktestTradeR(btTrade)
+  const rVal = calculateBacktestTradeR(btTrade);
+  const effectiveOutcome =
+    Number.isFinite(btTrade.usdResult) && riskAmt > 0
+      ? btTrade.usdResult
+      : round2(rVal * riskAmt);
+
+  return {
+    id: btTrade.id,
+    tradeNumber: btTrade.n || indexZeroBased + 1,
+    session,
+    asset: symbol || 'XAUUSD',
+    riskPercent: Number(btTrade.riskPct) || 1,
+    riskAmount: round2(riskAmt),
+    setupQuality: btTrade.followedPlan ? 5 : 2,
+    disciplineScore: btTrade.followedPlan ? 5 : 2,
+    outcome: effectiveOutcome,
+    mistakes: (btTrade.tags || []).filter((m) => Boolean(m) && m !== 'None'),
+    notes: combinedNote,
+    charts: btTrade.charts || [],
+    reviewNote: btTrade.reviewNote || '',
+    createdAt: btTrade.createdAt || new Date().toISOString(),
+  };
+}
+
+export function buildOrderedAttemptCharts(
+  dateIso: string,
+  symbol: string,
+  attempt: BacktestAttempt | undefined | null
+): DayChartViewerItem[] {
+  if (!attempt) return [];
+  const items: DayChartViewerItem[] = [];
+  const slotOrder: Array<'entry' | 'result' | 'extra'> = [
+    'entry',
+    'result',
+    'extra',
+  ];
+
+  (attempt.trades || []).forEach((btTrade, tradeIndex) => {
+    const viewerTrade = convertBacktestTradeToViewerTradeEntry(
+      btTrade,
+      symbol,
+      tradeIndex
+    );
+    const charts = btTrade.charts || [];
+    for (const slot of slotOrder) {
+      const found = charts.find((c) => c.slot === slot);
+      if (found) {
+        items.push({
+          date: dateIso,
+          trade: viewerTrade,
+          tradeIndex,
+          chart: found,
+        });
+      }
+    }
+  });
+
+  return items;
+}
+
+// ============================================================================
+// PHASE 2: DAYS LIBRARY SUMMARIES
+// ============================================================================
+export interface BacktestDaySummary {
+  key: string;
+  date: string;
+  weekday: string;
+  symbol: string;
+  attemptsCount: number;
+  totalTradesAllAttempts: number;
+  bestAttemptR: number;
+  bestAttemptNumber: number;
+  latestAttemptR: number;
+  latestAttemptNumber: number;
+  hasJournalDay: boolean;
+  attempts: Array<{
+    attempt: BacktestAttempt;
+    totals: AttemptTotals;
+  }>;
+}
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function buildBacktestDaySummaries(
+  backtestsMap: Record<string, BacktestRecord>,
+  daysMap: Record<string, DayRecord>
+): BacktestDaySummary[] {
+  const summaries: BacktestDaySummary[] = [];
+
+  for (const [key, record] of Object.entries(backtestsMap || {})) {
+    const attempts = (record.data?.attempts || []).slice().sort((a, b) => a.number - b.number);
+    if (attempts.length === 0) continue;
+
+    const attemptStats = attempts.map((attempt) => ({
+      attempt,
+      totals: calculateAttemptTotals(attempt),
+    }));
+
+    const bestEntry = attemptStats.reduce((best, cur) =>
+      cur.totals.totalR > best.totals.totalR ? cur : best
+    );
+    const latestEntry = attemptStats[attemptStats.length - 1];
+    const totalTradesAllAttempts = attemptStats.reduce(
+      (sum, item) => sum + item.totals.tradesCount,
+      0
+    );
+
+    const parsedDate = parseIsoDateLocal(record.date);
+    const weekday = WEEKDAY_NAMES[parsedDate.getDay()] || '';
+    const journalDay = daysMap[record.date];
+    const hasJournalDay = Boolean(journalDay && (journalDay.trades?.length || 0) > 0);
+
+    summaries.push({
+      key,
+      date: record.date,
+      weekday,
+      symbol: record.symbol,
+      attemptsCount: attempts.length,
+      totalTradesAllAttempts,
+      bestAttemptR: bestEntry.totals.totalR,
+      bestAttemptNumber: bestEntry.attempt.number,
+      latestAttemptR: latestEntry.totals.totalR,
+      latestAttemptNumber: latestEntry.attempt.number,
+      hasJournalDay,
+      attempts: attemptStats,
+    });
+  }
+
+  return summaries.sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return a.symbol.localeCompare(b.symbol);
+  });
+}
+
+// ============================================================================
+// PHASE 2: COMPARE VIEW MODELS (ATTEMPT VS ATTEMPT OR ATTEMPT VS REAL JOURNAL)
+// ============================================================================
+export interface ComparisonTradeRow {
+  id: string;
+  orderNumber: number;
+  direction?: 'long' | 'short';
+  pair: string;
+  setupOrSession: string;
+  rResult: number;
+  usdResult: number;
+  followedPlan: boolean | null;
+  tags: MistakeTag[];
+  note: string;
+  charts: TradeChartAttachment[];
+  viewerTrade: TradeEntry;
+  isJournal: boolean;
+}
+
+export interface ComparisonSideData {
+  optionId: string; // 'journal' or attempt.id
+  kind: 'attempt' | 'journal';
+  title: string;
+  subtitle: string;
+  dayKnown: boolean;
+  learnedSince: string;
+  attemptNumber?: number;
+  tradesCount: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  totalR: number;
+  totalUsd: number;
+  mistakesCount: number;
+  followedPlanPct: number | null;
+  disciplineScore: number | null;
+  rows: ComparisonTradeRow[];
+  viewerItems: DayChartViewerItem[];
+}
+
+export function buildAttemptComparisonSide(
+  dateIso: string,
+  symbol: string,
+  attempt: BacktestAttempt
+): ComparisonSideData {
+  const totals = calculateAttemptTotals(attempt);
+  const rows: ComparisonTradeRow[] = (attempt.trades || []).map((t, idx) => ({
+    id: t.id,
+    orderNumber: t.n || idx + 1,
+    direction: t.direction,
+    pair: symbol,
+    setupOrSession: t.setup || t.session || 'Practice',
+    rResult: calculateBacktestTradeR(t),
+    usdResult: Number(t.usdResult) || 0,
+    followedPlan: t.followedPlan,
+    tags: (t.tags || []).filter((m) => Boolean(m) && m !== 'None'),
+    note: t.note || '',
+    charts: t.charts || [],
+    viewerTrade: convertBacktestTradeToViewerTradeEntry(t, symbol, idx),
+    isJournal: false,
+  }));
+
+  return {
+    optionId: attempt.id,
+    kind: 'attempt',
+    title: `Attempt ${attempt.number}: ${attempt.label}`,
+    subtitle: `Done on ${attempt.doneOn || dateIso} • ${symbol}`,
+    dayKnown: Boolean(attempt.dayKnown || attempt.number >= 2),
+    learnedSince: attempt.learnedSince || '',
+    attemptNumber: attempt.number,
+    tradesCount: totals.tradesCount,
+    wins: totals.wins,
+    losses: totals.losses,
+    winRate: totals.winRate,
+    totalR: totals.totalR,
+    totalUsd: totals.totalUsd,
+    mistakesCount: totals.mistakesCount,
+    followedPlanPct: totals.followedPlanPct,
+    disciplineScore: null,
+    rows,
+    viewerItems: buildOrderedAttemptCharts(dateIso, symbol, attempt),
+  };
+}
+
+export function buildJournalComparisonSide(
+  day: DayRecord,
+  settings: AccountSettings
+): ComparisonSideData {
+  const totals = calculateDayTotals(day);
+  const evalResult = evaluateDayDiscipline(day, settings);
+  const trades = day.trades || [];
+
+  let mistakesCount = 0;
+  let followedCount = 0;
+  const rows: ComparisonTradeRow[] = [];
+  const viewerItems: DayChartViewerItem[] = [];
+
+  trades.forEach((trade, idx) => {
+    const tags = getEffectiveTradeMistakes(trade, idx, day, settings);
+    mistakesCount += tags.length;
+    const followed = tags.length === 0;
+    if (followed) followedCount += 1;
+
+    rows.push({
+      id: trade.id,
+      orderNumber: trade.tradeNumber || idx + 1,
+      pair: trade.asset || 'TRADE',
+      setupOrSession: trade.session || 'NY',
+      rResult: calculateTradeR(trade),
+      usdResult: Number(trade.outcome) || 0,
+      followedPlan: followed,
+      tags,
+      note: trade.notes || '',
+      charts: trade.charts || [],
+      viewerTrade: trade,
+      isJournal: true,
+    });
+
+    const slotOrder: Array<'entry' | 'result' | 'extra'> = [
+      'entry',
+      'result',
+      'extra',
+    ];
+    for (const slot of slotOrder) {
+      const found = (trade.charts || []).find((c) => c.slot === slot);
+      if (found) {
+        viewerItems.push({
+          date: day.date,
+          trade,
+          tradeIndex: idx,
+          chart: found,
+          day,
+        });
+      }
+    }
+  });
+
+  let wins = 0;
+  let losses = 0;
+  for (const t of trades) {
+    if ((Number(t.outcome) || 0) > 0) wins += 1;
+    else if ((Number(t.outcome) || 0) < 0) losses += 1;
+  }
+  const winRate =
+    trades.length > 0 ? Math.round((wins / trades.length) * 1000) / 10 : 0;
+
+  const followedPlanPct =
+    trades.length > 0 ? Math.round((followedCount / trades.length) * 100) : 0;
+
+  return {
+    optionId: 'journal',
+    kind: 'journal',
+    title: 'My real journal',
+    subtitle: `Live journal (${day.date}) • Read-only`,
+    dayKnown: false,
+    learnedSince: '',
+    tradesCount: trades.length,
+    wins,
+    losses,
+    winRate,
+    totalR: totals.totalR,
+    totalUsd: totals.totalPnl,
+    mistakesCount,
+    followedPlanPct,
+    disciplineScore: evalResult.score,
+    rows,
+    viewerItems,
+  };
+}
+
+export function buildWhatChangedSummary(
+  sideA: ComparisonSideData,
+  sideB: ComparisonSideData
+): string {
+  const diffR = round2(sideB.totalR - sideA.totalR);
+  const diffMistakes = sideB.mistakesCount - sideA.mistakesCount;
+  const labelB =
+    sideB.kind === 'journal'
+      ? 'My real journal'
+      : `Attempt ${sideB.attemptNumber || ''}`.trim();
+
+  let rPhrase: string;
+  if (Math.abs(diffR) < 0.01) {
+    rPhrase = `${labelB} finished at the same R (${formatBacktestSignedR(sideB.totalR)})`;
+  } else if (diffR > 0) {
+    rPhrase = `${labelB} is +${diffR.toFixed(2)}R better`;
+  } else {
+    rPhrase = `${labelB} is ${diffR.toFixed(2)}R lower`;
+  }
+
+  let mPhrase = '';
+  if (diffMistakes < 0) {
+    const absM = Math.abs(diffMistakes);
+    mPhrase = `, with ${absM} fewer ${absM === 1 ? 'mistake' : 'mistakes'}`;
+  } else if (diffMistakes > 0) {
+    mPhrase = `, with ${diffMistakes} more ${diffMistakes === 1 ? 'mistake' : 'mistakes'}`;
+  } else {
+    mPhrase = ', with the same mistake count';
+  }
+
+  const honestyNote = sideB.dayKnown
+    ? ` Note: ${labelB.toLowerCase()} had the day already known.`
+    : sideA.dayKnown
+      ? ` Note: ${sideA.kind === 'attempt' ? `attempt ${sideA.attemptNumber}` : 'side A'} had the day already known.`
+      : '';
+
+  return `${rPhrase}${mPhrase}.${honestyNote}`;
+}
+
+// ============================================================================
+// PHASE 3: BACKTEST STATS ENGINE (PRACTICE DATA ONLY — NEVER TOUCHES REAL DATA)
+// ============================================================================
+export type BacktestDateRangePreset = 'all' | '30d' | '90d' | 'custom';
+
+export interface BacktestStatsFilters {
+  rangePreset: BacktestDateRangePreset;
+  customStart?: string;
+  customEnd?: string;
+  pair: string; // 'ALL' or symbol
+  includeDayKnown: boolean; // default FALSE
+}
+
+export interface BacktestGroupStat {
+  name: string;
+  totalR: number;
+  tradesCount: number;
+  wins: number;
+  winRate: number;
+  avgR: number;
+  isReliable: boolean; // >= 30 trades
+}
+
+export interface BacktestMistakeStat {
+  tag: MistakeTag;
+  count: number;
+  totalR: number;
+  isMinor: boolean;
+  isReliable: boolean;
+}
+
+export interface BacktestEquityPoint {
+  tradeIdx: number;
+  label: string;
+  date: string;
+  cumulativeR: number;
+  tradeR: number;
+}
+
+export interface BacktestStatsResult {
+  tradesCount: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number;
+  avgR: number;
+  expectancyR: number;
+  totalR: number;
+  totalUsd: number;
+  maxDrawdownR: number;
+  profitFactor: number | null; // null if no losses (or 0 trades)
+  avgWinR: number;
+  avgLossR: number;
+  bestDay: { date: string; symbol: string; totalR: number } | null;
+  worstDay: { date: string; symbol: string; totalR: number } | null;
+  equityCurve: BacktestEquityPoint[];
+  bySetup: BacktestGroupStat[];
+  bySession: BacktestGroupStat[];
+  byWeekday: BacktestGroupStat[];
+  byMistake: BacktestMistakeStat[];
+  availablePairs: string[];
+  excludedDayKnownAttempts: number;
+  conclusionSentence: string | null; // ONLY shown when >= 30 trades
+}
+
+export function computeBacktestStats(
+  backtestsMap: Record<string, BacktestRecord>,
+  filters: BacktestStatsFilters
+): BacktestStatsResult {
+  const todayIso = getTodayDateISO();
+  let startBound = '';
+  let endBound = '';
+
+  if (filters.rangePreset === '30d') {
+    startBound = shiftDateISO(todayIso, -29);
+    endBound = todayIso;
+  } else if (filters.rangePreset === '90d') {
+    startBound = shiftDateISO(todayIso, -89);
+    endBound = todayIso;
+  } else if (filters.rangePreset === 'custom') {
+    startBound = filters.customStart || '';
+    endBound = filters.customEnd || '';
+  }
+
+  const pairSet = new Set<string>();
+  let excludedDayKnownAttempts = 0;
+
+  interface FlattenedTrade {
+    date: string;
+    symbol: string;
+    attemptNumber: number;
+    trade: BacktestTrade;
+    r: number;
+    weekday: string;
+  }
+
+  const flatTrades: FlattenedTrade[] = [];
+  const dayBucketMap = new Map<
+    string,
+    { date: string; symbol: string; totalR: number }
+  >();
+
+  const sortedRecords = Object.values(backtestsMap || {}).sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return a.symbol.localeCompare(b.symbol);
+  });
+
+  for (const record of sortedRecords) {
+    pairSet.add(record.symbol);
+
+    if (startBound && record.date < startBound) continue;
+    if (endBound && record.date > endBound) continue;
+    if (filters.pair !== 'ALL' && record.symbol !== filters.pair) continue;
+
+    const attempts = (record.data?.attempts || [])
+      .slice()
+      .sort((a, b) => a.number - b.number);
+
+    const parsedDate = parseIsoDateLocal(record.date);
+    const weekday = WEEKDAY_NAMES[parsedDate.getDay()] || 'Mon';
+
+    for (const attempt of attempts) {
+      const isKnown = Boolean(attempt.dayKnown || attempt.number >= 2);
+      if (isKnown && !filters.includeDayKnown) {
+        excludedDayKnownAttempts += 1;
+        continue;
+      }
+
+      const trades = attempt.trades || [];
+      if (trades.length === 0) continue;
+
+      const dayKey = `${record.date}::${record.symbol}::att${attempt.number}`;
+      const attemptR = calculateBacktestTradesTotalR(trades);
+      dayBucketMap.set(dayKey, {
+        date: record.date,
+        symbol: record.symbol,
+        totalR: attemptR,
+      });
+
+      for (const trade of trades) {
+        flatTrades.push({
+          date: record.date,
+          symbol: record.symbol,
+          attemptNumber: attempt.number,
+          trade,
+          r: calculateBacktestTradeR(trade),
+          weekday,
+        });
+      }
+    }
+  }
+
+  let wins = 0;
+  let losses = 0;
+  let breakeven = 0;
+  let grossWinR = 0;
+  let grossLossR = 0;
+  let totalUsd = 0;
+  let cumulativeR = 0;
+  let peakR = 0;
+  let maxDrawdownR = 0;
+
+  const equityCurve: BacktestEquityPoint[] = [];
+  const setupAgg = new Map<string, { totalR: number; count: number; wins: number }>();
+  const sessionAgg = new Map<string, { totalR: number; count: number; wins: number }>();
+  const weekdayAgg = new Map<string, { totalR: number; count: number; wins: number }>();
+  const mistakeAgg = new Map<MistakeTag, { count: number; totalR: number }>();
+
+  flatTrades.forEach((ft, idx) => {
+    const r = ft.r;
+    totalUsd += Number(ft.trade.usdResult) || 0;
+
+    if (r > 0) {
+      wins += 1;
+      grossWinR += r;
+    } else if (r < 0) {
+      losses += 1;
+      grossLossR += Math.abs(r);
+    } else {
+      breakeven += 1;
+    }
+
+    cumulativeR = round2(cumulativeR + r);
+    if (cumulativeR > peakR) {
+      peakR = cumulativeR;
+    }
+    const dd = round2(peakR - cumulativeR);
+    if (dd > maxDrawdownR) {
+      maxDrawdownR = dd;
+    }
+
+    equityCurve.push({
+      tradeIdx: idx + 1,
+      label: `#${idx + 1} (${ft.date.slice(5)})`,
+      date: ft.date,
+      cumulativeR,
+      tradeR: r,
+    });
+
+    const setupKey = (ft.trade.setup || '').trim() || 'Unspecified';
+    const sCur = setupAgg.get(setupKey) || { totalR: 0, count: 0, wins: 0 };
+    sCur.totalR = round2(sCur.totalR + r);
+    sCur.count += 1;
+    if (r > 0) sCur.wins += 1;
+    setupAgg.set(setupKey, sCur);
+
+    const sessionKey = ft.trade.session || 'Unset';
+    const sessCur = sessionAgg.get(sessionKey) || { totalR: 0, count: 0, wins: 0 };
+    sessCur.totalR = round2(sessCur.totalR + r);
+    sessCur.count += 1;
+    if (r > 0) sessCur.wins += 1;
+    sessionAgg.set(sessionKey, sessCur);
+
+    const wdCur = weekdayAgg.get(ft.weekday) || { totalR: 0, count: 0, wins: 0 };
+    wdCur.totalR = round2(wdCur.totalR + r);
+    wdCur.count += 1;
+    if (r > 0) wdCur.wins += 1;
+    weekdayAgg.set(ft.weekday, wdCur);
+
+    const cleanTags = (ft.trade.tags || []).filter((m) => Boolean(m) && m !== 'None');
+    for (const tag of cleanTags) {
+      const mCur = mistakeAgg.get(tag) || { count: 0, totalR: 0 };
+      mCur.count += 1;
+      mCur.totalR = round2(mCur.totalR + r);
+      mistakeAgg.set(tag, mCur);
+    }
+  });
+
+  const tradesCount = flatTrades.length;
+  const totalR = calculateBacktestTradesTotalR(flatTrades.map((f) => f.trade));
+  const winRate =
+    tradesCount > 0 ? Math.round((wins / tradesCount) * 1000) / 10 : 0;
+  const avgR = tradesCount > 0 ? round2(totalR / tradesCount) : 0;
+  const avgWinR = wins > 0 ? round2(grossWinR / wins) : 0;
+  const avgLossR = losses > 0 ? round2(grossLossR / losses) : 0;
+  const winProb = tradesCount > 0 ? wins / tradesCount : 0;
+  const lossProb = tradesCount > 0 ? losses / tradesCount : 0;
+  const expectancyR =
+    tradesCount > 0 ? round2(winProb * avgWinR - lossProb * avgLossR) : 0;
+  const profitFactor =
+    grossLossR > 0
+      ? round2(grossWinR / grossLossR)
+      : grossWinR > 0
+        ? 99.99
+        : null;
+
+  const dayList = Array.from(dayBucketMap.values());
+  const bestDay =
+    dayList.length > 0
+      ? dayList.reduce((best, cur) => (cur.totalR > best.totalR ? cur : best))
+      : null;
+  const worstDay =
+    dayList.length > 0
+      ? dayList.reduce((worst, cur) => (cur.totalR < worst.totalR ? cur : worst))
+      : null;
+
+  const mapToGroupArray = (
+    map: Map<string, { totalR: number; count: number; wins: number }>,
+    customOrder?: string[]
+  ): BacktestGroupStat[] => {
+    const arr: BacktestGroupStat[] = Array.from(map.entries()).map(
+      ([name, val]) => ({
+        name,
+        totalR: round2(val.totalR),
+        tradesCount: val.count,
+        wins: val.wins,
+        winRate: val.count > 0 ? Math.round((val.wins / val.count) * 1000) / 10 : 0,
+        avgR: val.count > 0 ? round2(val.totalR / val.count) : 0,
+        isReliable: val.count >= 30,
+      })
+    );
+    if (customOrder) {
+      return arr.sort((a, b) => {
+        const ia = customOrder.indexOf(a.name);
+        const ib = customOrder.indexOf(b.name);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+    }
+    return arr.sort((a, b) => b.totalR - a.totalR);
+  };
+
+  const bySetup = mapToGroupArray(setupAgg);
+  const bySession = mapToGroupArray(sessionAgg, [
+    'London',
+    'NY',
+    'Outside',
+    'Unset',
+  ]);
+  const byWeekday = mapToGroupArray(weekdayAgg, [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ]);
+
+  const byMistake: BacktestMistakeStat[] = Array.from(mistakeAgg.entries())
+    .map(([tag, val]) => ({
+      tag,
+      count: val.count,
+      totalR: round2(val.totalR),
+      isMinor: isMinorMistake(tag),
+      isReliable: val.count >= 30,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  // Only show conclusion sentence when >= 30 trades
+  let conclusionSentence: string | null = null;
+  if (tradesCount >= 30) {
+    const reliableSetups = bySetup.filter((s) => s.isReliable);
+    if (reliableSetups.length > 0) {
+      const top = reliableSetups[0];
+      conclusionSentence = `With ${tradesCount} practice trades (${expectancyR >= 0 ? '+' : ''}${expectancyR.toFixed(2)}R expectancy), "${top.name}" leads at ${formatBacktestSignedR(top.totalR)} across ${top.tradesCount} trades.`;
+    } else {
+      conclusionSentence = `Across ${tradesCount} practice trades, your average expectancy is ${expectancyR >= 0 ? '+' : ''}${expectancyR.toFixed(2)}R with a ${winRate.toFixed(1)}% win rate.`;
+    }
+  }
+
+  return {
+    tradesCount,
+    wins,
+    losses,
+    breakeven,
+    winRate,
+    avgR,
+    expectancyR,
+    totalR,
+    totalUsd: round2(totalUsd),
+    maxDrawdownR,
+    profitFactor,
+    avgWinR,
+    avgLossR,
+    bestDay,
+    worstDay,
+    equityCurve,
+    bySetup,
+    bySession,
+    byWeekday,
+    byMistake,
+    availablePairs: Array.from(pairSet).sort(),
+    excludedDayKnownAttempts,
+    conclusionSentence,
+  };
+}
+
+export function computeBacktestFutureStats(
+  backtestsMap: Record<string, BacktestRecord>
+): {
+  tradesCount: number;
+  winRate: number;
+  avgWinR: number;
+  avgR: number;
+} {
+  const stats = computeBacktestStats(backtestsMap, {
+    rangePreset: 'all',
+    pair: 'ALL',
+    includeDayKnown: false,
+  });
+  return {
+    tradesCount: stats.tradesCount,
+    winRate: stats.winRate,
+    avgWinR: stats.avgWinR > 0 ? stats.avgWinR : 2.0,
+    avgR: stats.avgR,
+  };
+}

@@ -48,7 +48,7 @@ import {
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
-import { TradeEntry, MistakeTag } from '../types/trade';
+import { TradeEntry, MistakeTag, TradeChartSlot } from '../types/trade';
 import {
   WeekAnalytics,
   WeekLessonNoteItem,
@@ -209,7 +209,7 @@ interface TradeWithChartsRowProps {
   effectiveTags: MistakeTag[];
   onOpenWeekChartViewer: (
     tradeId: string,
-    slot: 'entry' | 'result',
+    slot: TradeChartSlot,
     dateIso: string
   ) => void;
   onOpenDay?: (dateIso: string) => void;
@@ -1050,7 +1050,7 @@ interface DayReviewSubTabProps {
   onOpenOnToday: (dateIso: string) => void;
   onOpenWeekChartViewer: (
     tradeId: string,
-    slot: 'entry' | 'result',
+    slot: TradeChartSlot,
     dateIso: string
   ) => void;
 }
@@ -1692,7 +1692,7 @@ interface MistakesSubTabProps {
   onSelectDate: (dateIso: string) => void;
   onOpenWeekChartViewer: (
     tradeId: string,
-    slot: 'entry' | 'result',
+    slot: TradeChartSlot,
     dateIso: string
   ) => void;
 }
@@ -2863,7 +2863,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
     const [viewerState, setViewerState] = useState<{
       open: boolean;
       initialTradeId: string | null;
-      initialSlot: 'entry' | 'result' | null;
+      initialSlot: TradeChartSlot | null;
       initialDateIso: string | null;
     }>({
       open: false,
@@ -2873,7 +2873,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
     });
 
     const handleOpenWeekChartViewer = useCallback(
-      (tradeId: string, slot: 'entry' | 'result', dateIso: string) => {
+      (tradeId: string, slot: TradeChartSlot, dateIso: string) => {
         setViewerState({
           open: true,
           initialTradeId: tradeId,

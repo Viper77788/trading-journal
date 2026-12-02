@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   BarChart2,
   CalendarRange,
+  FlaskConical,
   Calculator,
   Settings,
   LogOut,
@@ -16,6 +17,7 @@ export type NavPageId =
   | 'tracker'
   | 'dashboard'
   | 'week'
+  | 'backtest'
   | 'calculator'
   | 'settings';
 
@@ -62,11 +64,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         icon: CalendarRange,
       },
       {
+        id: 'backtest',
+        label: 'BACKTEST',
+        pageTitle: 'BACKTEST LAB',
+        shortTitle: 'BACKTEST',
+        pastelColor: '#E2DCEB',
+        icon: FlaskConical,
+      },
+      {
         id: 'calculator',
         label: 'FUTURE',
         pageTitle: 'FUTURE CALCULATOR',
         shortTitle: 'FUTURE',
-        pastelColor: '#E2DCEB',
+        pastelColor: '#F0DED4',
         icon: Calculator,
       },
       {
@@ -142,7 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                     style={{
                       backgroundColor: isActive ? tab.pastelColor : '#FFFBF2',
                     }}
-                    className={`touch-btn nav-tab-btn h-[44px] px-2 lg:px-3 rounded-xl flex items-center justify-center gap-1 lg:gap-1.5 font-heading text-[13.5px] lg:text-[16px] xl:text-[17px] font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`touch-btn nav-tab-btn h-[44px] px-1.5 sm:px-2 lg:px-3 rounded-xl flex items-center justify-center gap-1 lg:gap-1.5 font-heading text-[12.5px] sm:text-[13.5px] lg:text-[15.5px] xl:text-[17px] font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
                         ? 'border-2 border-[#8B5E3C] text-[#5C3D2E]'
                         : 'border border-[#8B5E3C]/50 text-[#8B5E3C]'

@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, Suspense } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from './lib/supabaseClient';
 import { useTrades } from './hooks/useTrades';
+import { useBacktests } from './hooks/useBacktests';
 import { useCalculator } from './hooks/useCalculator';
 import { useLayoutMode } from './hooks/useLayoutMode';
 import { getTodayDateISO } from './utils/formatters';
@@ -10,9 +11,10 @@ import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { DailyTracker } from './pages/DailyTracker';
 import { LoginPage } from './pages/LoginPage';
 
-// Code-split HISTORY, WEEK, FUTURE, and SETTINGS routes so first-load JS for TODAY is minimal (§1 & §12)
+// Code-split HISTORY, WEEK, BACKTEST, FUTURE, and SETTINGS routes so first-load JS for TODAY is minimal (§1 & §12)
 const LazyDashboard = React.lazy(() => import('./pages/Dashboard'));
 const LazyWeeklyReview = React.lazy(() => import('./pages/WeeklyReview'));
+const LazyBacktest = React.lazy(() => import('./pages/Backtest'));
 const LazyFutureCalculator = React.lazy(
   () => import('./pages/FutureCalculator')
 );
@@ -24,6 +26,7 @@ const HASH_TO_PAGE: Record<string, NavPageId> = {
   '#history': 'dashboard',
   '#dashboard': 'dashboard',
   '#week': 'week',
+  '#backtest': 'backtest',
   '#future': 'calculator',
   '#calculator': 'calculator',
   '#settings': 'settings',
@@ -33,6 +36,7 @@ const PAGE_TO_HASH: Record<NavPageId, string> = {
   tracker: '#today',
   dashboard: '#history',
   week: '#week',
+  backtest: '#backtest',
   calculator: '#future',
   settings: '#settings',
 };
@@ -165,6 +169,21 @@ export default function App() {
   } = useTrades(userId, addToast);
 
   const {
+    backtestsMap,
+    isLoadingBacktests,
+    backtestSyncStatus,
+    loadError: backtestLoadError,
+    retryLoadBacktests,
+    createAttempt,
+    addBacktestTrade,
+    updateBacktestTrade,
+    deleteBacktestTrade,
+    deleteAttempt,
+    deleteBacktestDay,
+    clearBacktestsOnLogout,
+  } = useBacktests(userId, addToast);
+
+  const {
     calcSettings,
     updateCalcSettings,
     resetCalcSettings,
@@ -172,12 +191,13 @@ export default function App() {
     monteCarlo,
   } = useCalculator();
 
-  // Prefetch HISTORY, WEEK, FUTURE, and SETTINGS chunks on idle after first paint (§1 & §12)
+  // Prefetch HISTORY, WEEK, BACKTEST, FUTURE, and SETTINGS chunks on idle after first paint (§1 & §12)
   useEffect(() => {
     if (!userId || isLoadingCloud) return;
     const prefetchRoutes = () => {
       void import('./pages/Dashboard');
       void import('./pages/WeeklyReview');
+      void import('./pages/Backtest');
       void import('./pages/FutureCalculator');
       void import('./pages/Settings');
     };
@@ -198,6 +218,7 @@ export default function App() {
 
   const handleLogout = useCallback(async () => {
     clearStateOnLogout();
+    clearBacktestsOnLogout();
     resetCalcSettings();
     try {
       window.localStorage.removeItem('apexflow_calculator_settings_v1');
@@ -209,7 +230,7 @@ export default function App() {
       await supabase.auth.signOut();
     }
     setSession(null);
-  }, [clearStateOnLogout, resetCalcSettings]);
+  }, [clearStateOnLogout, clearBacktestsOnLogout, resetCalcSettings]);
 
   // Auto-lock inactivity timer (Off / 15 / 30 / 60 minutes; default 30)
   useEffect(() => {
@@ -273,7 +294,14 @@ export default function App() {
   const currentDayRecord = getDayRecord(selectedDate);
 
   const handleExportJson = () => {
-    const json = exportBackupJson();
+    let json = exportBackupJson();
+    try {
+      const parsed = JSON.parse(json);
+      parsed.backtests = backtestsMap;
+      json = JSON.stringify(parsed, null, 2);
+    } catch {
+      // Fall back to base JSON if parsing ever fails
+    }
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -284,7 +312,7 @@ export default function App() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     addToast(
-      'Backup downloaded! (Includes chart links & paths; use ZIP export in Settings for uploaded images)',
+      'Backup downloaded! (Includes journal, backtests & chart metadata; use ZIP export in Settings for uploaded images)',
       'success'
     );
   };
@@ -396,6 +424,28 @@ export default function App() {
                   />
                 )}
 
+                {activePage === 'backtest' && (
+                  <LazyBacktest
+                    userId={userId}
+                    effectiveLayout={effectiveLayout}
+                    backtestsMap={backtestsMap}
+                    isLoadingBacktests={isLoadingBacktests}
+                    backtestSyncStatus={backtestSyncStatus}
+                    loadError={backtestLoadError}
+                    onRetryLoad={retryLoadBacktests}
+                    daysMap={daysMap}
+                    settings={settings}
+                    onUpdateSettings={updateAccountSettings}
+                    onCreateAttempt={createAttempt}
+                    onAddTrade={addBacktestTrade}
+                    onUpdateTrade={updateBacktestTrade}
+                    onDeleteTrade={deleteBacktestTrade}
+                    onDeleteAttempt={deleteAttempt}
+                    onDeleteBacktestDay={deleteBacktestDay}
+                    onNotify={addToast}
+                  />
+                )}
+
                 {activePage === 'calculator' && (
                   <LazyFutureCalculator
                     effectiveLayout={effectiveLayout}
@@ -421,6 +471,7 @@ export default function App() {
                   <LazySettingsPage
                     settings={settings}
                     daysMap={daysMap}
+                    backtestsMap={backtestsMap}
                     userEmail={userEmail}
                     onUpdateSettings={updateAccountSettings}
                     onExportJson={handleExportJson}

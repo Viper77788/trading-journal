@@ -26,6 +26,7 @@ import { AccountSettings } from '../types/settings';
 import {
   TradeEntry,
   TradeChartAttachment,
+  TradeChartSlot,
   QUICK_REVIEW_REASON_CHIPS,
 } from '../types/trade';
 import {
@@ -63,11 +64,15 @@ export function buildOrderedDayCharts(day: DayRecord): DayChartViewerItem[] {
     const charts = trade.charts || [];
     const entryChart = charts.find((c) => c.slot === 'entry');
     const resultChart = charts.find((c) => c.slot === 'result');
+    const extraChart = charts.find((c) => c.slot === 'extra');
     if (entryChart) {
       list.push({ date: day.date, trade, tradeIndex, chart: entryChart, day });
     }
     if (resultChart) {
       list.push({ date: day.date, trade, tradeIndex, chart: resultChart, day });
+    }
+    if (extraChart) {
+      list.push({ date: day.date, trade, tradeIndex, chart: extraChart, day });
     }
   });
   return list;
@@ -86,7 +91,8 @@ interface ChartViewerModalProps {
   customItems?: DayChartViewerItem[] | null;
   settings: AccountSettings;
   initialTradeId?: string | null;
-  initialSlot?: 'entry' | 'result' | null;
+  initialSlot?: TradeChartSlot | null;
+  isPracticeMode?: boolean;
   onClose: () => void;
   onUpdateTrade: (tradeId: string, patch: Partial<TradeEntry>) => void;
   onUpdateTradeForDate?: (
@@ -107,6 +113,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   settings,
   initialTradeId,
   initialSlot,
+  isPracticeMode = false,
   onClose,
   onUpdateTrade,
   onUpdateTradeForDate,
@@ -215,6 +222,11 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
 
   const itemHasMistakes = useCallback(
     (item: DayChartViewerItem): boolean => {
+      if (isPracticeMode) {
+        return (item.trade.mistakes || []).some(
+          (m) => Boolean(m) && m !== 'None'
+        );
+      }
       const itemDay = item.day || day;
       const tags = getEffectiveTradeMistakes(
         item.trade,
@@ -224,7 +236,7 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       );
       return tags.length > 0;
     },
-    [day, settings]
+    [day, settings, isPracticeMode]
   );
 
   const filterCounts = useMemo(() => {
@@ -284,22 +296,32 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
   const activeDateIso =
     activeItem?.date || activeItem?.day?.date || day.date || '';
 
-  // Find Entry and Result chart indices in `items` for the current trade (for always-reserved ENTRY | RESULT switch)
+  // Find Entry, Result, and Extra chart indices in `items` for the current trade
   const sameTradeSlotIndices = useMemo(() => {
-    if (!activeItem) return { entryIdx: -1, resultIdx: -1 };
+    if (!activeItem) return { entryIdx: -1, resultIdx: -1, extraIdx: -1 };
     const tId = activeItem.trade.id;
     const tDate = activeItem.date || activeItem.day?.date || day.date;
     let entryIdx = -1;
     let resultIdx = -1;
+    let extraIdx = -1;
     items.forEach((it, idx) => {
       const itDate = it.date || it.day?.date || day.date;
       if (it.trade.id === tId && itDate === tDate) {
         if (it.chart.slot === 'entry') entryIdx = idx;
         else if (it.chart.slot === 'result') resultIdx = idx;
+        else if (it.chart.slot === 'extra') extraIdx = idx;
       }
     });
-    return { entryIdx, resultIdx };
+    return { entryIdx, resultIdx, extraIdx };
   }, [activeItem, items, day.date]);
+
+  const showExtraSlotSwitch = useMemo(
+    () =>
+      isPracticeMode ||
+      allItems.some((it) => it.chart.slot === 'extra') ||
+      sameTradeSlotIndices.extraIdx >= 0,
+    [isPracticeMode, allItems, sameTradeSlotIndices.extraIdx]
+  );
 
   // ============================================================================
   // HIGH-PERFORMANCE 60FPS ZOOM & PAN ENGINE
@@ -1047,13 +1069,12 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
 
   const { trade, tradeIndex, chart } = activeItem;
   const activeDayRecord = activeItem.day || day;
-  const overLimit = isTradeOverLimit(tradeIndex, activeDayRecord, settings);
-  const effectiveMistakes = getEffectiveTradeMistakes(
-    trade,
-    tradeIndex,
-    activeDayRecord,
-    settings
-  );
+  const overLimit = isPracticeMode
+    ? false
+    : isTradeOverLimit(tradeIndex, activeDayRecord, settings);
+  const effectiveMistakes = isPracticeMode
+    ? (trade.mistakes || []).filter((m) => Boolean(m) && m !== 'None')
+    : getEffectiveTradeMistakes(trade, tradeIndex, activeDayRecord, settings);
   const isWin = trade.outcome >= 0;
   const tradeR = calculateTradeR(trade);
   const rString = formatRMultiple(tradeR);
@@ -1271,7 +1292,9 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         {/* ZONE 1: FIXED 56px TOP BAR (NO user-written text here — nothing moves or resizes when captions/tags change) */}
         <header
           data-testid="viewer-top-bar"
-          className="h-[56px] shrink-0 px-2.5 lg:px-3 bg-[#F2D29B] border-b border-[#8B5E3C] flex items-center justify-between gap-1.5 lg:gap-2 relative z-30"
+          className={`h-[56px] shrink-0 px-2.5 lg:px-3 border-b border-[#8B5E3C] flex items-center justify-between gap-1.5 lg:gap-2 relative z-30 ${
+            isPracticeMode ? 'bg-[#E2DCEB]' : 'bg-[#F2D29B]'
+          }`}
         >
           {/* LEFT (fixed space): "Chart 4 of 14" + small date "Mon Nov 23" + always-reserved ENTRY | RESULT segmented switch */}
           <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
@@ -1353,6 +1376,34 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
               >
                 RESULT
               </button>
+              {showExtraSlotSwitch && (
+                <button
+                  type="button"
+                  data-testid="viewer-slot-switch-extra"
+                  aria-pressed={chart.slot === 'extra'}
+                  disabled={sameTradeSlotIndices.extraIdx < 0}
+                  onClick={() => {
+                    if (sameTradeSlotIndices.extraIdx >= 0) {
+                      flushPendingReview();
+                      setCurrentIndex(sameTradeSlotIndices.extraIdx);
+                    }
+                  }}
+                  title={
+                    sameTradeSlotIndices.extraIdx >= 0
+                      ? 'Show Extra chart'
+                      : 'No Extra chart for this trade'
+                  }
+                  className={`h-[32px] lg:h-[34px] w-[54px] lg:w-[68px] rounded-lg text-[13px] lg:text-[14px] font-extrabold transition-colors ${
+                    chart.slot === 'extra'
+                      ? 'bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E] cursor-pointer'
+                      : sameTradeSlotIndices.extraIdx >= 0
+                        ? 'text-[#5C3D2E] cursor-pointer'
+                        : 'text-[#8B5E3C]/40 cursor-not-allowed'
+                  }`}
+                >
+                  EXTRA
+                </button>
+              )}
             </div>
           </div>
 
@@ -1672,14 +1723,22 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   : '';
 
                 const slotShort =
-                  item.chart.slot === 'entry' ? 'Entry' : 'Result';
+                  item.chart.slot === 'entry'
+                    ? 'Entry'
+                    : item.chart.slot === 'result'
+                      ? 'Result'
+                      : 'Extra';
                 const itemDay = item.day || day;
-                const itemTags = getEffectiveTradeMistakes(
-                  item.trade,
-                  item.tradeIndex,
-                  itemDay,
-                  settings
-                );
+                const itemTags = isPracticeMode
+                  ? (item.trade.mistakes || []).filter(
+                      (m) => Boolean(m) && m !== 'None'
+                    )
+                  : getEffectiveTradeMistakes(
+                      item.trade,
+                      item.tradeIndex,
+                      itemDay,
+                      settings
+                    );
                 const outcomeFormatted = formatWholeDollarViewer(
                   item.trade.outcome
                 );

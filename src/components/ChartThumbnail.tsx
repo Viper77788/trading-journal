@@ -455,7 +455,12 @@ interface ChartThumbnailCardProps {
 
 export const ChartThumbnailCard: React.FC<ChartThumbnailCardProps> = React.memo(
   ({ chart, onClick, compact = false, testId }) => {
-    const slotTitle = chart.slot === 'entry' ? 'Entry' : 'Result';
+    const slotTitle =
+      chart.slot === 'entry'
+        ? 'Entry'
+        : chart.slot === 'result'
+          ? 'Result'
+          : 'Extra';
     const trimmedLabel = chart.label?.trim() || '';
     const displayLabel = trimmedLabel
       ? `${slotTitle} • ${trimmedLabel}`
@@ -559,7 +564,12 @@ export const ChartThumb: React.FC<ChartThumbProps> = React.memo(
     testId,
     className = '',
   }) => {
-    const slotUpper = chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
+    const slotUpper =
+      chart.slot === 'entry'
+        ? 'ENTRY'
+        : chart.slot === 'result'
+          ? 'RESULT'
+          : 'EXTRA';
 
     const content = (
       <>
@@ -641,7 +651,12 @@ export interface WeekChartThumbnailProps {
 
 export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
   ({ chart, pair, tradeNumber, onClick, testId }) => {
-    const slotUpper = chart.slot === 'entry' ? 'ENTRY' : 'RESULT';
+    const slotUpper =
+      chart.slot === 'entry'
+        ? 'ENTRY'
+        : chart.slot === 'result'
+          ? 'RESULT'
+          : 'EXTRA';
     return (
       <ChartThumb
         chart={chart}

@@ -808,12 +808,136 @@ button:active:not(:disabled),
   transition: opacity 120ms ease-out;
 }
 
+/* ==========================================================================
+   BACKTEST TAB SHELL, LOG SPLIT, COMPARE & STATS GRIDS
+   - Desktop (>= 1000px): NO page-level scroll, only inner panels scroll
+   - 1280x800: Quick Entry shrinks to 42%, still no page scroll
+   - Tablet / Phone (< 1000px): single column, sticky sub-tab row, >= 48px touch targets
+   ========================================================================== */
+.backtest-page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.backtest-log-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) and (max-width: 1439.98px) {
+  .backtest-log-split {
+    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+@media (min-width: 1440px) {
+  .backtest-log-split {
+    grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.backtest-stats-cards-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 700px) and (max-width: 1199.98px) {
+  .backtest-stats-cards-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .backtest-stats-cards-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.backtest-stats-charts-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .backtest-stats-charts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 999.98px) {
+  .backtest-page-shell {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+
+  .backtest-subtabs-sticky-row {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background-color: #FFFDF7;
+  }
+
+  .backtest-subtab-body {
+    height: auto !important;
+    min-height: auto !important;
+    flex: none !important;
+    overflow: visible !important;
+  }
+}
+
+/* Visible 2px brown keyboard focus ring inside BACKTEST */
+[data-testid='backtest-page-root'] button:focus-visible,
+[data-testid='backtest-page-root'] input:focus-visible,
+[data-testid='backtest-page-root'] select:focus-visible,
+[data-testid='backtest-page-root'] textarea:focus-visible,
+[data-testid='backtest-page-root'] [role='button']:focus-visible {
+  outline: 2px solid #8B5E3C;
+  outline-offset: 2px;
+}
+
+@keyframes backtestTradeSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.backtest-trade-enter {
+  animation: backtestTradeSlideIn 170ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .week-quick-fade,
   .week-thumb-card,
   .week-thumb-view-pill {
     transition: none;
     transform: none !important;
+  }
+  .backtest-trade-enter {
+    animation: none;
   }
 }
 

@@ -7,9 +7,18 @@ import {
   Archive,
   HardDrive,
   AlertTriangle,
+  FlaskConical,
+  Plus,
+  X,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
-import { AccountSettings, InactivityTimeoutOption } from '../types/settings';
+import { BacktestRecord } from '../types/backtest';
+import {
+  AccountSettings,
+  BacktestSettings,
+  DEFAULT_BACKTEST_SETTINGS,
+  InactivityTimeoutOption,
+} from '../types/settings';
 import { getMaxRiskDollar } from '../utils/calculations';
 import { formatCurrency } from '../utils/formatters';
 import {
@@ -24,6 +33,7 @@ import {
 interface SettingsPageProps {
   settings: AccountSettings;
   daysMap?: Record<string, DayRecord>;
+  backtestsMap?: Record<string, BacktestRecord>;
   userEmail?: string | null;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
   onExportJson: () => void;
@@ -56,6 +66,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
   ({
     settings,
     daysMap = {},
+    backtestsMap = {},
     userEmail,
     onUpdateSettings,
     onExportJson,
@@ -64,8 +75,60 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     const { layoutPreference, setLayoutPreference, effectiveLayout } =
       useLayoutMode();
     const [isZippingCharts, setIsZippingCharts] = useState(false);
+    const [newSetupInput, setNewSetupInput] = useState('');
+
+    const backtestSettings: BacktestSettings = {
+      ...DEFAULT_BACKTEST_SETTINGS,
+      ...(settings.backtestSettings || {}),
+      setups:
+        settings.backtestSettings?.setups &&
+        settings.backtestSettings.setups.length > 0
+          ? settings.backtestSettings.setups
+          : DEFAULT_BACKTEST_SETTINGS.setups,
+    };
+
+    const updateBacktestSettings = (patch: Partial<BacktestSettings>) => {
+      onUpdateSettings({
+        backtestSettings: {
+          ...backtestSettings,
+          ...patch,
+        },
+      });
+    };
+
+    const handleAddSetup = () => {
+      const cleaned = newSetupInput.trim();
+      if (!cleaned) return;
+      if (
+        backtestSettings.setups.some(
+          (s) => s.toLowerCase() === cleaned.toLowerCase()
+        )
+      ) {
+        setNewSetupInput('');
+        return;
+      }
+      updateBacktestSettings({
+        setups: [...backtestSettings.setups, cleaned],
+      });
+      setNewSetupInput('');
+    };
+
+    const handleRemoveSetup = (setupToRemove: string) => {
+      const remaining = backtestSettings.setups.filter(
+        (s) => s !== setupToRemove
+      );
+      updateBacktestSettings({
+        setups: remaining.length > 0 ? remaining : ['General Setup'],
+      });
+    };
 
     const maxRiskDollar = getMaxRiskDollar(settings);
+    const backtestRiskDollar =
+      Math.round(
+        ((backtestSettings.accountSize * backtestSettings.defaultRiskPct) /
+          100) *
+          100
+      ) / 100;
     const isPrintEnabled = Boolean(settings.showPrintButton);
     const currentTimeout: InactivityTimeoutOption =
       settings.inactivityTimeoutMinutes !== undefined
@@ -73,8 +136,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
         : 30;
 
     const storageSummary = useMemo(
-      () => calculateChartStorageUsage(daysMap),
-      [daysMap]
+      () => calculateChartStorageUsage(daysMap, backtestsMap),
+      [daysMap, backtestsMap]
     );
 
     const handleDownloadChartsZip = async () => {
@@ -85,7 +148,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
       }
       setIsZippingCharts(true);
       try {
-        const res = await downloadAllChartImagesZip(daysMap);
+        const res = await downloadAllChartImagesZip(daysMap, backtestsMap);
         if (res.count > 0) {
           onNotify?.(
             `Downloaded ${res.count} chart ${res.count === 1 ? 'image' : 'images'} (ZIP)!`,
@@ -393,6 +456,153 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
             </div>
           </div>
         </div>
+
+        {/* Backtest Practice Settings (Separate from Real Account) */}
+        <section
+          data-testid="settings-backtest-section"
+          className="rounded-2xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden"
+        >
+          <div className="px-4 py-2 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-5 h-5 text-[#5C3D2E]" />
+              <h3 className="font-heading text-[18px] sm:text-[20px] font-bold uppercase text-[#5C3D2E] m-0">
+                BACKTEST (PRACTICE MODE)
+              </h3>
+            </div>
+            <span className="text-[14px] font-extrabold text-[#5C3D2E]">
+              Separate from your real account rules
+            </span>
+          </div>
+
+          <div className="p-3.5 sm:p-4 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[16px] font-extrabold text-[#5C3D2E]">
+                    Backtest Account ($)
+                  </div>
+                  <p className="text-[14px] text-[#5C3D2E] m-0">
+                    Practice balance (default $25,000)
+                  </p>
+                </div>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  aria-label="Backtest Account Size"
+                  data-testid="input-backtest-account-size"
+                  min={100}
+                  step={500}
+                  value={backtestSettings.accountSize}
+                  onChange={(e) =>
+                    updateBacktestSettings({
+                      accountSize: Math.max(100, Number(e.target.value) || 25000),
+                    })
+                  }
+                  className="touch-input w-28 sm:w-32 h-[44px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] tabular-nums outline-none shrink-0"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[16px] font-extrabold text-[#5C3D2E]">
+                    Default Risk %
+                  </div>
+                  <p className="text-[14px] text-[#5C3D2E] m-0">
+                    Used to calculate $ from R
+                  </p>
+                </div>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  aria-label="Backtest Default Risk Percent"
+                  data-testid="input-backtest-default-risk"
+                  step={0.1}
+                  min={0.1}
+                  max={20}
+                  value={backtestSettings.defaultRiskPct}
+                  onChange={(e) =>
+                    updateBacktestSettings({
+                      defaultRiskPct: Math.max(
+                        0.1,
+                        Number(e.target.value) || 1.0
+                      ),
+                    })
+                  }
+                  className="touch-input w-24 sm:w-28 h-[44px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] tabular-nums outline-none shrink-0"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#E2DCEB]/60 border-2 border-[#8B5E3C] flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[16px] font-extrabold text-[#5C3D2E]">
+                    1R Risk $ (Auto)
+                  </div>
+                  <p className="text-[14px] text-[#5C3D2E] m-0">
+                    Backtest Account × Risk %
+                  </p>
+                </div>
+                <div className="h-[44px] px-3.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[17px] font-extrabold text-[#5C3D2E] tabular-nums flex items-center justify-center shrink-0">
+                  {formatCurrency(backtestRiskDollar)}
+                </div>
+              </div>
+            </div>
+
+            {/* Editable Setups List */}
+            <div className="p-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[16px] font-extrabold text-[#5C3D2E]">
+                  Backtest Setups ({backtestSettings.setups.length})
+                </div>
+                <div className="flex items-center gap-2 flex-1 max-w-[380px]">
+                  <input
+                    type="text"
+                    aria-label="New backtest setup name"
+                    data-testid="input-new-backtest-setup"
+                    value={newSetupInput}
+                    onChange={(e) => setNewSetupInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddSetup();
+                      }
+                    }}
+                    placeholder="Add a setup (e.g. Asian Range Sweep)"
+                    className="touch-input flex-1 h-[42px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] placeholder-[#8B5E3C]/65 outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-testid="btn-add-backtest-setup"
+                    onClick={handleAddSetup}
+                    className="touch-btn h-[42px] px-3.5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {backtestSettings.setups.map((setup) => (
+                  <span
+                    key={setup}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E]"
+                  >
+                    <span>{setup}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove setup ${setup}`}
+                      title={`Remove ${setup}`}
+                      onClick={() => handleRemoveSetup(setup)}
+                      className="w-5 h-5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[#9B2C20] inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     );
   }

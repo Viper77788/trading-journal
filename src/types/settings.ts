@@ -7,6 +7,30 @@ export interface WeeklyReflectionEntry {
   updatedAt: string;
 }
 
+export interface BacktestSettings {
+  accountSize: number; // default $25,000 (separate from real account)
+  defaultRiskPct: number; // default 1.0%
+  setups: string[]; // editable list of setups
+  lastPair: string; // default 'XAUUSD'
+  lastSetup?: string;
+  lastRiskPct?: number;
+}
+
+export const DEFAULT_BACKTEST_SETTINGS: BacktestSettings = {
+  accountSize: 25000,
+  defaultRiskPct: 1,
+  setups: [
+    'Liquidity Sweep + BOS',
+    'London Open Breakout',
+    'NY Session Pullback',
+    'FVG Retest',
+    'Order Block Rejection',
+  ],
+  lastPair: 'XAUUSD',
+  lastSetup: 'Liquidity Sweep + BOS',
+  lastRiskPct: 1,
+};
+
 export interface AccountSettings {
   accountSize: number; // default $25,000
   maxRiskPercent: number; // default 1.0%
@@ -15,6 +39,7 @@ export interface AccountSettings {
   showPrintButton?: boolean; // default false (OFF)
   inactivityTimeoutMinutes?: InactivityTimeoutOption; // default 30 (minutes; 0 = Off)
   weeklyReviews?: Record<string, WeeklyReflectionEntry>;
+  backtestSettings?: BacktestSettings;
 }
 
 export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
@@ -25,6 +50,7 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   showPrintButton: false,
   inactivityTimeoutMinutes: 30,
   weeklyReviews: {},
+  backtestSettings: DEFAULT_BACKTEST_SETTINGS,
 };
 
 export type ProjectionPeriod = '1m' | '3m' | '6m' | '1y' | 'custom';

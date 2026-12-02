@@ -10,8 +10,9 @@ import {
 } from 'lucide-react';
 import {
   TradeChartAttachment,
-  TradeChartSlot,
 } from '../types/trade';
+
+type LiveChartSlot = 'entry' | 'result';
 import {
   parseTradingViewSnapshotLink,
   TV_INVALID_LINK_ERROR,
@@ -34,7 +35,7 @@ export interface TradeChartsFormSectionProps {
 }
 
 const SLOTS_META: Array<{
-  slot: TradeChartSlot;
+  slot: LiveChartSlot;
   title: string;
   labelPlaceholder: string;
 }> = [
@@ -60,47 +61,47 @@ export const TradeChartsFormSection: React.FC<TradeChartsFormSectionProps> = ({
   initialPastedFile,
   onConsumedInitialPastedFile,
 }) => {
-  const [tvInputs, setTvInputs] = useState<Record<TradeChartSlot, string>>({
+  const [tvInputs, setTvInputs] = useState<Record<LiveChartSlot, string>>({
     entry: '',
     result: '',
   });
   const [tvErrors, setTvErrors] = useState<
-    Record<TradeChartSlot, string | null>
+    Record<LiveChartSlot, string | null>
   >({
     entry: null,
     result: null,
   });
   const [slotErrors, setSlotErrors] = useState<
-    Record<TradeChartSlot, string | null>
+    Record<LiveChartSlot, string | null>
   >({
     entry: null,
     result: null,
   });
   const [uploadingProgress, setUploadingProgress] = useState<
-    Record<TradeChartSlot, number | null>
+    Record<LiveChartSlot, number | null>
   >({
     entry: null,
     result: null,
   });
   const [replacingSlot, setReplacingSlot] = useState<
-    Record<TradeChartSlot, boolean>
+    Record<LiveChartSlot, boolean>
   >({
     entry: false,
     result: false,
   });
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<
-    Record<TradeChartSlot, boolean>
+    Record<LiveChartSlot, boolean>
   >({
     entry: false,
     result: false,
   });
   const [pendingPasteReplace, setPendingPasteReplace] = useState<{
     file: File | Blob;
-    slot: TradeChartSlot;
+    slot: LiveChartSlot;
   } | null>(null);
 
   const fileInputRefs = useRef<
-    Record<TradeChartSlot, HTMLInputElement | null>
+    Record<LiveChartSlot, HTMLInputElement | null>
   >({
     entry: null,
     result: null,
@@ -136,7 +137,7 @@ export const TradeChartsFormSection: React.FC<TradeChartsFormSectionProps> = ({
   }, [uploadingProgress.entry, uploadingProgress.result, onUploadingChange]);
 
   const getSlotChart = useCallback(
-    (slot: TradeChartSlot): TradeChartAttachment | undefined =>
+    (slot: LiveChartSlot): TradeChartAttachment | undefined =>
       chartsRef.current.find((c) => c.slot === slot),
     []
   );
@@ -159,7 +160,7 @@ export const TradeChartsFormSection: React.FC<TradeChartsFormSectionProps> = ({
     [onChangeCharts]
   );
 
-  const handleTvLinkInputChange = (slot: TradeChartSlot, rawVal: string) => {
+  const handleTvLinkInputChange = (slot: LiveChartSlot, rawVal: string) => {
     setTvInputs((prev) => ({ ...prev, [slot]: rawVal }));
     setSlotErrors((prev) => ({ ...prev, [slot]: null }));
 
@@ -190,7 +191,7 @@ export const TradeChartsFormSection: React.FC<TradeChartsFormSectionProps> = ({
   };
 
   const handleProcessImageFile = useCallback(
-    async (slot: TradeChartSlot, file: File | Blob) => {
+    async (slot: LiveChartSlot, file: File | Blob) => {
       setSlotErrors((prev) => ({ ...prev, [slot]: null }));
       setTvErrors((prev) => ({ ...prev, [slot]: null }));
       setPendingPasteReplace(null);
@@ -214,7 +215,7 @@ export const TradeChartsFormSection: React.FC<TradeChartsFormSectionProps> = ({
         });
 
         // Duplicate paste protection (§6: do not add the same image twice in a row)
-        const otherSlot: TradeChartSlot = slot === 'entry' ? 'result' : 'entry';
+        const otherSlot: LiveChartSlot = slot === 'entry' ? 'result' : 'entry';
         const otherChart = getSlotChart(otherSlot);
         const currentChart = getSlotChart(slot);
         if (
@@ -327,13 +328,13 @@ export const TradeChartsFormSection: React.FC<TradeChartsFormSectionProps> = ({
     return () => window.removeEventListener('paste', handleWindowPaste);
   }, [assignPastedFileToSlots]);
 
-  const handleLabelChange = (slot: TradeChartSlot, nextLabel: string) => {
+  const handleLabelChange = (slot: LiveChartSlot, nextLabel: string) => {
     onChangeCharts((prev) =>
       prev.map((c) => (c.slot === slot ? { ...c, label: nextLabel } : c))
     );
   };
 
-  const handleConfirmDeleteSlot = (slot: TradeChartSlot) => {
+  const handleConfirmDeleteSlot = (slot: LiveChartSlot) => {
     const existing = getSlotChart(slot);
     if (existing?.type === 'upload' && existing.imagePath) {
       void removeChartFilesFromStorage([existing.imagePath]);

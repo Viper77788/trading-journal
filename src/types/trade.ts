@@ -34,7 +34,7 @@ export const MANUAL_MISTAKE_TAGS: MistakeTag[] = [
   'Late Entry',
 ];
 
-export type TradeChartSlot = 'entry' | 'result';
+export type TradeChartSlot = 'entry' | 'result' | 'extra';
 export type TradeChartType = 'tv' | 'upload';
 
 export interface TradeChartAttachment {
