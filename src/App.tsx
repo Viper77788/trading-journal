@@ -96,7 +96,7 @@ export default function App() {
       ]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4500);
+      }, actionLabel ? 3500 : 2000);
     },
     []
   );

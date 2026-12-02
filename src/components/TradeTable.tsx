@@ -315,6 +315,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
     const [isOverLimitConfirmOpen, setIsOverLimitConfirmOpen] = useState(false);
     const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
     const overLimitCancelRef = useRef<HTMLButtonElement | null>(null);
+    const discardCancelRef = useRef<HTMLButtonElement | null>(null);
     const [editingTradeId, setEditingTradeId] = useState<string | null>(null);
     const [draftTradeId, setDraftTradeId] = useState<string>('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(
@@ -622,7 +623,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
           ariaLabelledBy="over-limit-dialog-title"
           testId="over-limit-dialog"
           surfaceTestId="over-limit-dialog-surface"
-          surfaceClassName="max-w-[440px]"
+          surfaceClassName="max-w-[420px]"
           surfaceStyle={
             vvMetrics.offsetY !== 0
               ? { transform: `translate3d(0, ${vvMetrics.offsetY}px, 0)` }
@@ -701,32 +702,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
             className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#FFFBF2]"
           >
             <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 panel-scroll">
-              {confirmDiscardOpen && (
-                <div
-                  data-testid="add-trade-discard-confirm"
-                  className="p-3 rounded-xl bg-[#F7E2A0] border-2 border-[#5C3D2E] flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span className="text-[15.5px] font-extrabold text-[#5C3D2E]">
-                    Discard this unsaved trade?
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDiscardOpen(false)}
-                      className="h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] border-2 border-[#5C3D2E] text-[14.5px] font-extrabold text-[#5C3D2E] cursor-pointer"
-                    >
-                      Keep editing
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCloseModalWithoutSaving}
-                      className="h-[40px] px-3.5 rounded-xl bg-[#9B2C20] border-2 border-[#5C3D2E] text-[14.5px] font-extrabold text-[#FFFBF2] cursor-pointer"
-                    >
-                      Discard
-                    </button>
-                  </div>
-                </div>
-              )}
                           {/* Row 1 (2 Columns): Pair / Asset (with 4 recent pair chips) + Session */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
@@ -1064,6 +1039,52 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                           </button>
                         </div>
                       </form>
+        </Overlay>
+
+        {/* Nested Discard Unsaved Trade Confirm Dialog (lighter 0.5 scrim, focus on Cancel, red Discard on right) */}
+        <Overlay
+          isOpen={confirmDiscardOpen}
+          onClose={() => setConfirmDiscardOpen(false)}
+          variant="confirm"
+          layer="confirm"
+          nested={true}
+          closeOnScrimClick={true}
+          initialFocusRef={discardCancelRef}
+          ariaLabelledBy="add-trade-discard-title"
+          testId="add-trade-discard-confirm"
+          surfaceClassName="max-w-[420px]"
+        >
+          <OverlayHeader
+            title="Discard changes?"
+            titleId="add-trade-discard-title"
+            icon={<AlertTriangle className="w-5 h-5 text-[#F7E2A0]" />}
+            onClose={() => setConfirmDiscardOpen(false)}
+            closeLabel="Keep editing"
+          />
+          <div className="p-5 bg-[#FFFBF2] space-y-5">
+            <p className="text-[16px] font-bold text-[#5C3D2E] m-0 leading-relaxed">
+              You have unsaved notes or charts on this trade. Discard them and
+              close?
+            </p>
+            <div className="flex items-center justify-between gap-3">
+              <button
+                ref={discardCancelRef}
+                type="button"
+                onClick={() => setConfirmDiscardOpen(false)}
+                className="touch-btn min-h-[46px] px-5 rounded-xl bg-[#FFFDF7] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-discard-trade"
+                onClick={handleCloseModalWithoutSaving}
+                className="touch-btn min-h-[46px] px-5 rounded-xl bg-[#9B2C20] border-2 border-[#5C3D2E] font-heading text-[16px] font-bold uppercase text-[#FFFBF2] cursor-pointer"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
         </Overlay>
       </>
     );

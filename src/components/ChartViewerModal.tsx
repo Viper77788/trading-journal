@@ -43,7 +43,7 @@ import {
 import { parseTradingViewSnapshotLink } from '../utils/tradingView';
 import { getOrRefreshSignedChartUrl } from '../utils/chartStorage';
 import { ChartImageSurface } from './ChartThumbnail';
-import { Overlay } from './Overlay';
+import { Overlay, Z_INDEX } from './Overlay';
 
 export interface DayChartViewerItem {
   date?: string;
@@ -1211,15 +1211,20 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             {isReasonPopoverOpen && (
               <div
                 data-testid="viewer-reason-popover"
-                className="absolute right-0 mt-1.5 w-[220px] p-2 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-md z-50 flex flex-col gap-1"
+                style={{ zIndex: Z_INDEX.popover }}
+                className="overlay-popover-surface absolute right-0 mt-2.5 w-[228px] p-2 rounded-xl flex flex-col gap-1"
               >
+                <div
+                  aria-hidden="true"
+                  className="absolute -top-[7px] right-4 w-3 h-3 rotate-45 bg-[#FFFBF2] border-l-2 border-t-2 border-[#5C3D2E]"
+                />
                 {QUICK_REVIEW_REASON_CHIPS.map((chip) => (
                   <button
                     key={chip}
                     type="button"
                     data-testid={`review-reason-chip-${chip}`}
                     onClick={() => handleAppendReasonChip(chip)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#FFFBF2] hover:bg-[#F2D29B]/60 border border-[#8B5E3C]/60 text-left text-[14.5px] font-bold text-[#5C3D2E] cursor-pointer"
+                    className="relative z-10 w-full px-2.5 py-1.5 rounded-lg bg-[#FFFBF2] hover:bg-[#F2D29B]/70 border border-[#8B5E3C]/60 text-left text-[14.5px] font-bold text-[#5C3D2E] cursor-pointer transition-colors"
                   >
                     + {chip}
                   </button>
@@ -1394,8 +1399,13 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   <div
                     role="menu"
                     data-testid="viewer-filter-menu"
-                    className="absolute left-1/2 -translate-x-1/2 mt-1.5 w-[210px] p-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] shadow-md z-50 flex flex-col gap-1"
+                    style={{ zIndex: Z_INDEX.popover }}
+                    className="overlay-popover-surface absolute left-1/2 -translate-x-1/2 mt-2.5 w-[216px] p-1.5 rounded-xl flex flex-col gap-1"
                   >
+                    <div
+                      aria-hidden="true"
+                      className="absolute -top-[7px] left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-[#FFFBF2] border-l-2 border-t-2 border-[#5C3D2E]"
+                    />
                     <button
                       type="button"
                       role="menuitem"
@@ -1404,10 +1414,10 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                         setViewerFilter('all');
                         setIsFilterMenuOpen(false);
                       }}
-                      className={`w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer ${
+                      className={`relative z-10 w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer transition-colors ${
                         viewerFilter === 'all'
-                          ? 'bg-[#8B5E3C] text-[#FFFDF7]'
-                          : 'text-[#5C3D2E] hover:bg-[#FFFBF2]'
+                          ? 'bg-[#5C3D2E] text-[#FFFBF2]'
+                          : 'text-[#5C3D2E] hover:bg-[#F2D29B]/55'
                       }`}
                     >
                       All ({filterCounts.all})
@@ -1420,10 +1430,10 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                         setViewerFilter('losses');
                         setIsFilterMenuOpen(false);
                       }}
-                      className={`w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer ${
+                      className={`relative z-10 w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer transition-colors ${
                         viewerFilter === 'losses'
-                          ? 'bg-[#9B2C20] text-[#FFFDF7]'
-                          : 'text-[#5C3D2E] hover:bg-[#FFFBF2]'
+                          ? 'bg-[#9B2C20] text-[#FFFBF2]'
+                          : 'text-[#5C3D2E] hover:bg-[#F2D29B]/55'
                       }`}
                     >
                       Losses only ({filterCounts.losses})
@@ -1436,10 +1446,10 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                         setViewerFilter('mistakes');
                         setIsFilterMenuOpen(false);
                       }}
-                      className={`w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer ${
+                      className={`relative z-10 w-full px-3 py-2 rounded-lg text-left text-[15px] font-extrabold cursor-pointer transition-colors ${
                         viewerFilter === 'mistakes'
-                          ? 'bg-[#8B5E3C] text-[#FFFDF7]'
-                          : 'text-[#5C3D2E] hover:bg-[#FFFBF2]'
+                          ? 'bg-[#5C3D2E] text-[#FFFBF2]'
+                          : 'text-[#5C3D2E] hover:bg-[#F2D29B]/55'
                       }`}
                     >
                       Mistakes only ({filterCounts.mistakes})
@@ -1792,36 +1802,49 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
           )}
         </div>
 
-        {/* TABLET & PHONE BOTTOM SHEET (< 1024px, hidden by default, opens from top-bar panel icon) */}
-        {!isDesktopViewport && isMobileSheetOpen && (
-          <div
-            data-testid="viewer-mobile-sheet-backdrop"
-            onClick={() => setIsMobileSheetOpen(false)}
-            className="absolute inset-0 z-40 bg-[#5C3D2E]/45 flex items-end"
-          >
-            <div
-              data-testid="viewer-side-panel"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-h-[72%] rounded-t-2xl bg-[#FFFDF7] border-t-2 border-[#8B5E3C] p-3 panel-scroll space-y-2"
-            >
-              <div className="flex items-center justify-between pb-1 border-b border-[#8B5E3C]/40">
-                <span className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]">
-                  Trade Details &amp; Review
-                </span>
-                <button
-                  type="button"
-                  data-testid="viewer-mobile-sheet-close"
-                  onClick={() => setIsMobileSheetOpen(false)}
-                  aria-label="Close trade panel"
-                  className="w-9 h-9 rounded-lg bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              {renderSidePanelCards()}
-            </div>
+      {/* TABLET & PHONE BOTTOM SHEET (< 1024px, hidden by default, opens from top-bar panel icon) */}
+      <Overlay
+        isOpen={isOpen && !isDesktopViewport && isMobileSheetOpen}
+        onClose={() => setIsMobileSheetOpen(false)}
+        variant="sheet"
+        nested={true}
+        closeOnScrimClick={true}
+        closeOnEscape={true}
+        ariaLabel="Trade details and review"
+        testId="viewer-mobile-sheet-backdrop"
+        surfaceTestId="viewer-side-panel"
+        surfaceClassName="max-h-[76vh]"
+      >
+        {/* Dark brown top handle bar with centered cream pill + title + cream X */}
+        <div
+          data-testid="viewer-mobile-sheet-handle-bar"
+          className="shrink-0 bg-[#5C3D2E] text-[#FFFBF2] px-4 pt-2.5 pb-3 flex flex-col gap-2"
+        >
+          <div className="flex justify-center" aria-hidden="true">
+            <span className="w-12 h-1.5 rounded-full bg-[#FFFBF2]/70" />
           </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-heading text-[18px] font-bold uppercase text-[#FFFBF2]">
+              Trade Details &amp; Review
+            </span>
+            <button
+              type="button"
+              data-testid="viewer-mobile-sheet-close"
+              onClick={() => setIsMobileSheetOpen(false)}
+              aria-label="Close trade panel"
+              className="w-10 h-10 rounded-xl bg-[#FFFBF2]/15 hover:bg-[#FFFBF2]/25 border border-[#FFFBF2]/55 text-[#FFFBF2] flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+        {isPracticeMode && (
+          <div className="h-[6px] w-full bg-[#E2DCEB] border-b border-[#5C3D2E]/40 shrink-0" />
         )}
+        <div className="flex-1 min-h-0 panel-scroll bg-[#FFFBF2] p-3">
+          {renderSidePanelCards()}
+        </div>
+      </Overlay>
     </Overlay>
   );
 };
