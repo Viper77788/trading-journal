@@ -297,23 +297,33 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
       });
     }, []);
 
+    const readableSelectedDate = formatReadableDate(selectedDate);
+    const shortSelectedDate = readableSelectedDate.replace(/,\s*\d{4}$/, '');
+
     // Shared Date Row + Weekly Habit Row + 3 Stat Cards
     const topLeftStatsBlock = (
       <div className="space-y-2 shrink-0">
-        {/* Date + Prev/Next + Print in ONE compact row */}
-        <div className="px-3 py-1.5 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[16px] sm:text-[17px] font-extrabold text-[#5C3D2E] whitespace-nowrap">
-            {formatReadableDate(selectedDate)}
+        {/* Date + Prev/Next + Today + Print locked to ONE fixed-height line (never wraps when Today appears) */}
+        <div
+          data-testid="today-date-bar"
+          className="min-h-[48px] px-2.5 py-1.5 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-1.5 overflow-hidden"
+        >
+          <span
+            title={readableSelectedDate}
+            className="text-[15px] xl:text-[16px] font-extrabold text-[#5C3D2E] whitespace-nowrap truncate min-w-0"
+          >
+            <span className="hidden 2xl:inline">{readableSelectedDate}</span>
+            <span className="2xl:hidden">{shortSelectedDate}</span>
           </span>
 
-          <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="no-print flex flex-nowrap items-center gap-1 shrink-0">
             <button
               type="button"
               data-testid="prev-day-btn"
               aria-label="Previous day"
               onClick={() => onSelectDate(shiftDateISO(selectedDate, -1))}
               title="Previous day"
-              className="touch-btn h-[36px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+              className="no-scale-active touch-btn w-[32px] h-[34px] rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -326,7 +336,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
                 if (e.target.value) onSelectDate(e.target.value);
               }}
               aria-label="Choose date"
-              className="touch-input h-[36px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] outline-none cursor-pointer"
+              className="touch-input h-[34px] w-[132px] xl:w-[140px] px-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] xl:text-[14.5px] font-bold text-[#5C3D2E] tabular-nums outline-none cursor-pointer shrink-0"
             />
 
             <button
@@ -335,7 +345,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
               aria-label="Next day"
               onClick={() => onSelectDate(shiftDateISO(selectedDate, 1))}
               title="Next day"
-              className="touch-btn h-[36px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+              className="no-scale-active touch-btn w-[32px] h-[34px] rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -343,8 +353,9 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
             {selectedDate !== todayIso && (
               <button
                 type="button"
+                data-testid="jump-today-btn"
                 onClick={() => onSelectDate(todayIso)}
-                className="touch-btn h-[36px] px-3 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] cursor-pointer"
+                className="no-scale-active touch-btn h-[34px] px-2.5 rounded-lg bg-[#F2D29B] hover:bg-[#ebc47f] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] whitespace-nowrap cursor-pointer shrink-0 transition-colors"
               >
                 Today
               </button>
@@ -355,10 +366,11 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
                 type="button"
                 onClick={() => window.print()}
                 title="Print this page"
-                className="no-print touch-btn h-[36px] px-3 rounded-lg bg-[#DCEEF2] border border-[#8B5E3C] text-[16px] font-bold text-[#5C3D2E] flex items-center gap-1 cursor-pointer"
+                aria-label="Print this page"
+                className="no-scale-active no-print touch-btn h-[34px] px-2 rounded-lg bg-[#DCEEF2] hover:bg-[#cbe5eb] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
               >
-                <Printer className="w-4 h-4" />
-                <span>Print</span>
+                <Printer className="w-4 h-4 shrink-0" />
+                <span className="hidden 2xl:inline">Print</span>
               </button>
             )}
           </div>

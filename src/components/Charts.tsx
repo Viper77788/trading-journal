@@ -375,12 +375,19 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
           </div>
         </div>
 
-        {/* Selected-Day Strip with "View charts (N)" and "Open day" (§4) */}
+        {/* Selected-Day Strip — ALWAYS one fixed-height line so the calendar grid above never shrinks */}
         <div
           data-testid="history-selected-day-strip"
-          className="px-3 py-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0"
+          className="h-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-2 shrink-0 overflow-hidden"
         >
-          <div className="text-[13px] sm:text-[14px] font-bold text-[#5C3D2E] truncate">
+          <div
+            title={
+              selectedDayEval.isEmpty
+                ? `${formatReadableDate(selectedDayIso)}: No trades logged`
+                : `${formatReadableDate(selectedDayIso)}: ${formatCurrency(selectedDayTotals.totalPnl, true)} • ${selectedDayTradesCount} ${selectedDayTradesCount === 1 ? 'trade' : 'trades'} • Score ${selectedDayEval.score}/100`
+            }
+            className="flex-1 min-w-0 text-[13px] xl:text-[13.5px] font-bold text-[#5C3D2E] truncate tabular-nums"
+          >
             <strong>{formatReadableDate(selectedDayIso)}:</strong>{' '}
             {selectedDayEval.isEmpty ? (
               <span className="text-[#8B5E3C]">No trades logged</span>
@@ -389,28 +396,31 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
                 <span
                   className={
                     selectedDayTotals.totalPnl >= 0
-                      ? 'text-[#2F6B3A] font-extrabold'
-                      : 'text-[#9B2C20] font-extrabold'
+                      ? 'text-[#14532d] font-extrabold'
+                      : 'text-[#7f1d1d] font-extrabold'
                   }
                 >
                   {formatCurrency(selectedDayTotals.totalPnl, true)}
                 </span>{' '}
                 • {selectedDayTradesCount}{' '}
-                {selectedDayTradesCount === 1 ? 'trade' : 'trades'} • Score{' '}
+                {selectedDayTradesCount === 1 ? 'trade' : 'trades'} •{' '}
+                <span className="hidden 2xl:inline">Score </span>
                 {selectedDayEval.score}/100
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-nowrap items-center gap-1 shrink-0">
             {!selectedDayEval.isEmpty && (
               <button
                 type="button"
                 data-testid="history-score-details-btn"
                 onClick={() => setIsScoreBreakdownOpen(true)}
-                className="px-2.5 py-1 rounded-lg bg-[#FFFBF2] border border-[#8B5E3C] text-[12.5px] font-extrabold text-[#8B5E3C] cursor-pointer"
+                title="Score details"
+                className="no-scale-active h-[30px] px-2 rounded-lg bg-[#FFFBF2] hover:bg-[#F2D29B]/40 border border-[#8B5E3C] text-[12px] font-extrabold text-[#8B5E3C] whitespace-nowrap cursor-pointer transition-colors"
               >
-                Score details
+                <span>Score</span>
+                <span className="hidden 2xl:inline"> details</span>
               </button>
             )}
             {selectedDayChartsCount > 0 && onViewDayCharts && (
@@ -418,20 +428,25 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
                 type="button"
                 data-testid="history-view-charts-btn"
                 onClick={() => onViewDayCharts(selectedDayIso)}
-                className="px-2.5 py-1 rounded-lg bg-[#DCEEF2] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+                title={`View ${selectedDayChartsCount} ${selectedDayChartsCount === 1 ? 'chart' : 'charts'}`}
+                className="no-scale-active h-[30px] px-2 rounded-lg bg-[#DCEEF2] hover:bg-[#cbe5eb] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
               >
-                <Camera className="w-3.5 h-3.5 text-[#8B5E3C]" />
-                <span>View charts ({selectedDayChartsCount})</span>
+                <Camera className="w-3.5 h-3.5 text-[#8B5E3C] shrink-0" />
+                <span>
+                  <span className="hidden 2xl:inline">View </span>
+                  Charts ({selectedDayChartsCount})
+                </span>
               </button>
             )}
             <button
               type="button"
               data-testid="history-open-day-btn"
               onClick={() => onSelectDate(selectedDayIso)}
-              className="px-2.5 py-1 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+              title="Open day in Today tracker"
+              className="no-scale-active h-[30px] px-2 rounded-lg bg-[#F2D29B] hover:bg-[#ebc47f] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
             >
               <span>Open day</span>
-              <ExternalLink className="w-3 h-3" />
+              <ExternalLink className="w-3 h-3 shrink-0" />
             </button>
           </div>
         </div>
