@@ -474,7 +474,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 aria-selected={active}
                 data-testid={`backtest-subtab-${tab.id}`}
                 onClick={() => handleSelectSubTab(tab.id)}
-                className={`touch-btn h-[38px] px-3 sm:px-4 rounded-xl font-heading text-[15px] sm:text-[16px] font-bold uppercase inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                className={`touch-btn h-[38px] px-2.5 lg:px-4 rounded-xl font-heading text-[14.5px] lg:text-[16px] font-bold uppercase inline-flex items-center gap-1 lg:gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[#5C3D2E]'
                     : 'bg-[#FFFBF2] border border-[#8B5E3C]/50 text-[#8B5E3C]'
@@ -550,7 +550,17 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             >
               <Check className="w-3.5 h-3.5 stroke-[2.6] shrink-0" />
               <span>
-                {lastSavedAt ? `Saved at ${formatTimeHHMM(lastSavedAt)}` : 'Synced'}
+                {lastSavedAt ? (
+                  <>
+                    Saved
+                    <span className="hidden lg:inline">
+                      {' '}
+                      at {formatTimeHHMM(lastSavedAt)}
+                    </span>
+                  </>
+                ) : (
+                  'Synced'
+                )}
               </span>
             </span>
           )}
@@ -579,14 +589,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
               aria-expanded={isBackupMenuOpen}
               onClick={() => setIsBackupMenuOpen((v) => !v)}
               title={backupAge.label}
-              className={`h-[34px] px-2.5 rounded-xl border text-[13.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+              aria-label="Backup menu"
+              className={`h-[34px] px-2 lg:px-2.5 rounded-xl border text-[13.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                 backupAge.isStale
                   ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
                   : 'bg-[#FFFBF2] hover:bg-[#E2DCEB] border-[#8B5E3C] text-[#5C3D2E]'
               }`}
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>Backup</span>
+              <span className="hidden lg:inline">Backup</span>
               <ChevronDown className="w-3.5 h-3.5 shrink-0" />
             </button>
 
