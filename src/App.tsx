@@ -175,6 +175,8 @@ export default function App() {
     isLoadingBacktests,
     backtestSyncStatus,
     loadError: backtestLoadError,
+    lastSavedAt: backtestLastSavedAt,
+    lastError: backtestLastError,
     retryLoadBacktests,
     createAttempt,
     updateAttemptMeta,
@@ -489,7 +491,10 @@ export default function App() {
                     settings={settings}
                     daysMap={daysMap}
                     backtestsMap={backtestsMap}
+                    userId={userId}
                     userEmail={userEmail}
+                    backtestLastSavedAt={backtestLastSavedAt}
+                    backtestLastError={backtestLastError}
                     onUpdateSettings={updateAccountSettings}
                     onExportJson={handleExportJson}
                     onNotify={addToast}

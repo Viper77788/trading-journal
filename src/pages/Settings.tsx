@@ -27,12 +27,16 @@ import {
   useLayoutMode,
   LayoutPreference,
 } from '../hooks/useLayoutMode';
+import { BacktestDataCheckCard } from '../components/backtest/BacktestDataCheckCard';
 
 interface SettingsPageProps {
   settings: AccountSettings;
   daysMap?: Record<string, DayRecord>;
   backtestsMap?: Record<string, BacktestRecord>;
+  userId?: string | null;
   userEmail?: string | null;
+  backtestLastSavedAt?: string | null;
+  backtestLastError?: string | null;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
   onExportJson: () => void;
   onNotify?: (
@@ -65,7 +69,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     settings,
     daysMap = {},
     backtestsMap = {},
+    userId,
     userEmail,
+    backtestLastSavedAt,
+    backtestLastError,
     onUpdateSettings,
     onExportJson,
     onNotify,
@@ -517,6 +524,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
                 </div>
               </div>
             </div>
+
+            {/* Read-Only Backtest DATA CHECK Card */}
+            <BacktestDataCheckCard
+              userId={userId}
+              userEmail={userEmail}
+              lastSavedAt={backtestLastSavedAt}
+              lastError={backtestLastError}
+            />
           </div>
         </section>
       </div>

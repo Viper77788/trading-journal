@@ -62,17 +62,6 @@ function writeLocalBacktests(
   }
 }
 
-function clearLocalBacktests(userId: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (userId) {
-      window.localStorage.removeItem(`${LOCAL_BACKTEST_PREFIX}${userId}`);
-    }
-  } catch {
-    // Ignore storage error
-  }
-}
-
 function collectChartPathsFromAttempt(attempt: BacktestAttempt): string[] {
   const paths: string[] = [];
   for (const t of attempt.trades || []) {
@@ -100,6 +89,8 @@ export function useBacktests(
     useState<SyncStatus>('saved');
   const [needsTableSetup, setNeedsTableSetup] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
 
   const mapRef = useRef<Record<string, BacktestRecord>>({});
   mapRef.current = backtestsMap;
@@ -134,6 +125,10 @@ export function useBacktests(
         .order('date', { ascending: false });
 
       if (error) {
+        const msg = [error.code, error.message, error.details]
+          .filter(Boolean)
+          .join(' — ');
+        setLastError(msg || 'Failed to load backtests');
         if (isMissingBacktestsTableError(error)) {
           setNeedsTableSetup(true);
           const local = readLocalBacktests(userId);
@@ -230,6 +225,10 @@ export function useBacktests(
           );
 
           if (error) {
+            const msg = [error.code, error.message, error.details]
+              .filter(Boolean)
+              .join(' — ');
+            setLastError(msg || 'Failed to save backtest');
             if (isMissingBacktestsTableError(error)) {
               setNeedsTableSetup(true);
             } else {
@@ -241,8 +240,14 @@ export function useBacktests(
               onNotify?.('Could not sync practice data to cloud.', 'warning');
               return;
             }
+          } else {
+            setLastSavedAt(new Date().toISOString());
+            setLastError(null);
           }
-        } catch {
+        } catch (err) {
+          setLastError(
+            err instanceof Error ? err.message : 'Network error saving backtest'
+          );
           setBacktestSyncStatus('offline');
           return;
         } finally {
@@ -594,13 +599,13 @@ export function useBacktests(
   const clearBacktestsOnLogout = useCallback(() => {
     Object.values(timersRef.current).forEach((id) => window.clearTimeout(id));
     timersRef.current = {};
-    clearLocalBacktests(userId);
+    // SAFETY: Never clear localStorage backtest data on logout/auto-lock so unsynced data is never lost
     setBacktestsMap({});
     mapRef.current = {};
     setNeedsTableSetup(false);
     setLoadError(null);
     setBacktestSyncStatus('saved');
-  }, [userId]);
+  }, []);
 
   return {
     backtestsMap,
@@ -608,6 +613,8 @@ export function useBacktests(
     backtestSyncStatus,
     needsTableSetup,
     loadError,
+    lastSavedAt,
+    lastError,
     retryLoadBacktests: loadFromCloud,
     createAttempt,
     updateAttemptMeta,

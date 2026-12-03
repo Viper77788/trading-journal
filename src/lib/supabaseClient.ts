@@ -9,6 +9,15 @@ export const isSupabaseConfigured =
   rawUrl.startsWith('http') &&
   !rawUrl.includes('<PASTE');
 
+export const supabaseHost: string = (() => {
+  if (!isSupabaseConfigured) return '(not configured)';
+  try {
+    return new URL(rawUrl).host;
+  } catch {
+    return '(invalid URL)';
+  }
+})();
+
 export const supabase: SupabaseClient = createClient(
   isSupabaseConfigured ? rawUrl : 'https://placeholder.supabase.co',
   isSupabaseConfigured ? rawAnonKey : 'placeholder-anon-key',
