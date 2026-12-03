@@ -98,54 +98,96 @@ const CalendarDayCell: React.FC<CalendarDayCellProps> = React.memo(
     const isYellow = status === 'yellow';
     const isRed = status === 'red';
 
+    const isProfitDay = hasTrades && pnl > 0;
+    const isLossDay = hasTrades && pnl < 0;
+    const isBreakevenDay = hasTrades && pnl === 0;
+
+    // Classic high-visibility Profit Green / Loss Red cell surface (preserved even when selected/today via ring)
+    const cellSurfaceClass = isProfitDay
+      ? `bg-[#dcfce7] hover:bg-[#bbf7d0] border-2 border-[#16a34a] hover:border-[#15803d] ${
+          isSelected
+            ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+            : isToday
+              ? 'ring-2 ring-[#15803d]/60'
+              : ''
+        }`
+      : isLossDay
+        ? `bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] hover:border-[#b91c1c] ${
+            isSelected
+              ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+              : isToday
+                ? 'ring-2 ring-[#b91c1c]/60'
+                : ''
+          }`
+        : isBreakevenDay
+          ? `bg-[#f1ece1] hover:bg-[#e8e0cf] border-2 border-[#8B5E3C] ${
+              isSelected
+                ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+                : isToday
+                  ? 'ring-2 ring-[#8B5E3C]/60'
+                  : ''
+            }`
+          : isSelected
+            ? 'bg-[#F2D29B]/75 border-2 border-[#5C3D2E] ring-1 ring-[#5C3D2E]'
+            : isToday
+              ? 'bg-[#F2D29B]/40 border-2 border-[#8B5E3C]'
+              : 'bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C]/25';
+
+    const dayNumClass = isProfitDay
+      ? 'font-extrabold text-[#14532d]'
+      : isLossDay
+        ? 'font-extrabold text-[#7f1d1d]'
+        : isBreakevenDay || isToday || isSelected
+          ? 'font-extrabold text-[#5C3D2E]'
+          : 'font-bold text-[#8B5E3C]/80';
+
     return (
       <button
         type="button"
         data-testid={`calendar-cell-${date}`}
         data-status={status}
+        data-outcome={
+          isProfitDay
+            ? 'win'
+            : isLossDay
+              ? 'loss'
+              : isBreakevenDay
+                ? 'breakeven'
+                : 'empty'
+        }
         onClick={() => onTapCell(date)}
         title={`Select ${date}`}
-        className={`calendar-day-cell relative px-0.5 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden cursor-pointer ${
-          isSelected
-            ? 'bg-[#F2D29B]/75 border-2 border-[#8B5E3C] ring-1 ring-[#8B5E3C]'
-            : isToday
-              ? 'bg-[#F2D29B]/40 border-2 border-[#8B5E3C]'
-              : 'bg-[#FFFDF7] border border-[#8B5E3C]/45'
-        }`}
+        className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
       >
         {/* Chart Count Camera Dot in Top-Right Corner (zero layout shift — §4) */}
         {chartsCount > 0 && (
           <span
             data-testid={`calendar-chart-dot-${date}`}
             title={`${chartsCount} ${chartsCount === 1 ? 'chart' : 'charts'}`}
-            className="absolute top-0.5 right-0.5 px-1 py-0.2 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[9px] font-extrabold text-[#5C3D2E] leading-none inline-flex items-center gap-0.5 pointer-events-none"
+            className="absolute top-0.5 right-0.5 px-1 py-0.2 rounded-full bg-[#FFFDF7] border border-[#5C3D2E]/80 text-[9px] font-extrabold text-[#5C3D2E] leading-none inline-flex items-center gap-0.5 pointer-events-none"
           >
-            <Camera className="w-2.5 h-2.5 text-[#8B5E3C]" />
+            <Camera className="w-2.5 h-2.5 text-[#5C3D2E]" />
             <span>{chartsCount}</span>
           </span>
         )}
 
         {/* Top: Day Number */}
         <span
-          className={`text-[12px] sm:text-[13px] leading-none ${
-            isToday || isSelected
-              ? 'font-extrabold text-[#5C3D2E]'
-              : 'font-bold text-[#8B5E3C]'
-          }`}
+          className={`text-[12.5px] sm:text-[13.5px] tabular-nums leading-none ${dayNumClass}`}
         >
           {dayNum}
         </span>
 
-        {/* Middle: Status Circle */}
+        {/* Middle: Discipline Status Circle */}
         <div
-          className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border-[1.5px] border-[#8B5E3C] flex items-center justify-center shrink-0 ${
+          className={`w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-full border-[1.5px] flex items-center justify-center shrink-0 ${
             isGreen
-              ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+              ? 'bg-[#bbf7d0] border-[#15803d] text-[#14532d]'
               : isYellow
-                ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
                 : isRed
-                  ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                  : 'bg-[#FFFDF7]'
+                  ? 'bg-[#fecaca] border-[#b91c1c] text-[#7f1d1d]'
+                  : 'bg-[#FFFDF7]/90 border-[#8B5E3C]/35'
           }`}
         >
           {isGreen && <Check className="w-3 h-3 stroke-[3]" />}
@@ -155,17 +197,22 @@ const CalendarDayCell: React.FC<CalendarDayCellProps> = React.memo(
           {isRed && <X className="w-3 h-3 stroke-[3]" />}
         </div>
 
-        {/* Bottom: Short P&L Label that never overflows */}
+        {/* Bottom: High-Visibility Tabular P&L Label that never overflows */}
         {hasTrades ? (
           <span
-            className={`text-[11px] sm:text-[12px] font-extrabold leading-none max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${
-              pnl >= 0 ? 'text-[#2F6B3A]' : 'text-[#9B2C20]'
+            data-testid={`calendar-pnl-${date}`}
+            className={`text-[12.5px] sm:text-[13.5px] font-extrabold tracking-tight tabular-nums leading-none max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${
+              isProfitDay
+                ? 'text-[#14532d]'
+                : isLossDay
+                  ? 'text-[#7f1d1d]'
+                  : 'text-[#5C3D2E]'
             }`}
           >
             {formatCalendarCellPnl(pnl)}
           </span>
         ) : (
-          <span className="h-[11px]" />
+          <span className="h-[13px]" />
         )}
       </button>
     );

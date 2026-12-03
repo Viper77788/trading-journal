@@ -827,11 +827,48 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                   daysMap[cell.dateIso]?.trades?.length
                 );
 
+                const isWinDay = hasBacktest && bestR > 0;
+                const isLossDay = hasBacktest && bestR < 0;
+                const isBreakevenDay = hasBacktest && bestR === 0;
+
+                const cellSurfaceClass = isWinDay
+                  ? 'bg-[#dcfce7] hover:bg-[#bbf7d0] border-2 border-[#16a34a] hover:border-[#15803d]'
+                  : isLossDay
+                    ? 'bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] hover:border-[#b91c1c]'
+                    : isBreakevenDay
+                      ? 'bg-[#f1ece1] hover:bg-[#e8e0cf] border-2 border-[#8B5E3C]'
+                      : cell.inCurrentMonth
+                        ? 'bg-[#FFFBF2] hover:bg-[#E2DCEB]/25 border border-[#8B5E3C]/25'
+                        : 'bg-[#FFFBF2]/45 border border-[#8B5E3C]/15 opacity-50';
+
+                const dayNumClass = isWinDay
+                  ? 'text-[#14532d]'
+                  : isLossDay
+                    ? 'text-[#7f1d1d]'
+                    : isBreakevenDay
+                      ? 'text-[#5C3D2E]'
+                      : 'text-[#8B5E3C]/85';
+
+                const metaTextClass = isWinDay
+                  ? 'text-[#166534]'
+                  : isLossDay
+                    ? 'text-[#991b1b]'
+                    : 'text-[#5C3D2E]';
+
                 return (
                   <button
                     key={cell.dateIso}
                     type="button"
                     data-testid={`bt-cal-cell-${cell.dateIso}`}
+                    data-outcome={
+                      isWinDay
+                        ? 'win'
+                        : isLossDay
+                          ? 'loss'
+                          : isBreakevenDay
+                            ? 'breakeven'
+                            : 'empty'
+                    }
                     onClick={() =>
                       onOpenDayInLog(
                         cell.dateIso,
@@ -840,29 +877,31 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                         null
                       )
                     }
-                    className={`no-scale-active calendar-day-cell p-1.5 rounded-xl border text-left flex flex-col justify-between transition-colors cursor-pointer ${
-                      hasBacktest
-                        ? 'bg-[#E2DCEB]/55 border-2 border-[#8B5E3C]'
-                        : cell.inCurrentMonth
-                          ? 'bg-[#FFFBF2] border-[#8B5E3C]/35 hover:bg-[#E2DCEB]/25'
-                          : 'bg-[#FFFBF2]/45 border-[#8B5E3C]/20 opacity-55'
-                    }`}
+                    className={`no-scale-active calendar-day-cell p-2 rounded-xl text-left flex flex-col justify-between transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[14.5px] font-extrabold text-[#5C3D2E] tabular-nums leading-none">
+                      <span
+                        className={`text-[14.5px] font-extrabold tabular-nums leading-none ${dayNumClass}`}
+                      >
                         {cell.dayNum}
                       </span>
                       <div className="flex items-center gap-1">
                         {hasBacktest && (
                           <span
                             title="Backtested day"
-                            className="w-2.5 h-2.5 rounded-full bg-[#8B5E3C] ring-2 ring-[#E2DCEB]"
+                            className={`w-2.5 h-2.5 rounded-full ring-2 ring-[#FFFDF7]/85 ${
+                              isWinDay
+                                ? 'bg-[#15803d]'
+                                : isLossDay
+                                  ? 'bg-[#b91c1c]'
+                                  : 'bg-[#8B5E3C]'
+                            }`}
                           />
                         )}
                         {hasJournal && (
                           <span
                             title="Real journal day exists"
-                            className="w-2 h-2 rounded-full bg-[#2F6B3A]"
+                            className="w-2.5 h-2.5 rounded-full bg-[#5C3D2E] ring-1 ring-[#FFFDF7]"
                           />
                         )}
                       </div>
@@ -871,17 +910,20 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                     {hasBacktest && (
                       <div className="space-y-0.5 min-w-0">
                         <div
-                          className={`text-[14px] font-extrabold tabular-nums leading-tight ${
-                            bestR > 0
-                              ? 'text-[#2F6B3A]'
-                              : bestR < 0
-                                ? 'text-[#9B2C20]'
+                          data-testid={`bt-cal-r-${cell.dateIso}`}
+                          className={`text-[16px] sm:text-[17px] font-extrabold tracking-tight tabular-nums leading-tight ${
+                            isWinDay
+                              ? 'text-[#14532d]'
+                              : isLossDay
+                                ? 'text-[#7f1d1d]'
                                 : 'text-[#5C3D2E]'
                           }`}
                         >
                           {formatBacktestSignedR(bestR)}
                         </div>
-                        <div className="text-[12px] font-bold text-[#5C3D2E] truncate">
+                        <div
+                          className={`text-[12.5px] font-bold truncate ${metaTextClass}`}
+                        >
                           {primary.symbol} · {totalAttempts}
                           {totalAttempts === 1 ? ' att' : ' atts'}
                         </div>
@@ -894,11 +936,19 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
 
             <div className="shrink-0 flex flex-wrap items-center gap-4 text-[13.5px] font-bold text-[#5C3D2E] pt-1">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-[#8B5E3C] ring-2 ring-[#E2DCEB]" />
-                <span>Backtested day (shows best R)</span>
+                <span className="w-3.5 h-3.5 rounded bg-[#dcfce7] border-2 border-[#16a34a] inline-block" />
+                <span>Profit (+R)</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#2F6B3A]" />
+                <span className="w-3.5 h-3.5 rounded bg-[#fee2e2] border-2 border-[#dc2626] inline-block" />
+                <span>Loss (-R)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-3.5 rounded bg-[#f1ece1] border-2 border-[#8B5E3C] inline-block" />
+                <span>Breakeven (0R)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#5C3D2E]" />
                 <span>Real journal day exists</span>
               </span>
             </div>
