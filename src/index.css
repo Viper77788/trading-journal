@@ -980,7 +980,9 @@ button:active:not(:disabled):not(.no-scale-active) {
   }
 
   .backtest-page-shell .touch-btn,
-  .backtest-page-shell .trade-icon-btn {
+  .backtest-page-shell .trade-icon-btn,
+  .backtest-page-shell .bt-action-icon-btn,
+  .backtest-page-shell .bt-sync-icon-btn {
     min-height: 48px;
     min-width: 48px;
   }
