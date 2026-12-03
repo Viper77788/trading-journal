@@ -12,6 +12,7 @@ import {
 } from '../utils/calculations';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { mergeAccountSettingsForWrite } from '../utils/backtestMerge';
 
 export type SyncStatus = 'saved' | 'saving' | 'offline';
 
@@ -172,6 +173,7 @@ export function useTrades(
 
   const dirtyDaysRef = useRef<Set<string>>(new Set());
   const dirtySettingsRef = useRef<boolean>(false);
+  const dirtySettingsPatchRef = useRef<Partial<AccountSettings>>({});
   const debounceTimerRef = useRef<number | null>(null);
   const retryTimerRef = useRef<number | null>(null);
   const lastErrorToastAtRef = useRef<number>(0);
@@ -199,17 +201,58 @@ export function useTrades(
     let hadError = false;
 
     if (shouldSaveSettings) {
-      const currentSettings = settingsRef.current;
+      const pendingPatch = dirtySettingsPatchRef.current;
+      dirtySettingsPatchRef.current = {};
+
+      // Merge-before-write on public.settings so a stale PC updating backtestSettings
+      // NEVER overwrites weeklyReviews or account rules saved on another PC.
+      let mergedToSave: AccountSettings = settingsRef.current;
+      try {
+        const { data: latestRow, error: fetchErr } = await supabase
+          .from('settings')
+          .select('data')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (!fetchErr && latestRow?.data) {
+          mergedToSave = mergeAccountSettingsForWrite(
+            latestRow.data as Partial<AccountSettings>,
+            pendingPatch
+          );
+          settingsRef.current = mergedToSave;
+          setSettings(mergedToSave);
+        }
+      } catch {
+        // Fall back to local merged state if fetch fails; upsert below will verify
+      }
+
       const { error } = await supabase.from('settings').upsert(
         {
           user_id: userId,
-          data: currentSettings,
+          data: mergedToSave,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'user_id' }
       );
       if (error) {
         dirtySettingsRef.current = true;
+        dirtySettingsPatchRef.current = {
+          ...pendingPatch,
+          ...dirtySettingsPatchRef.current,
+          weeklyReviews: {
+            ...(pendingPatch.weeklyReviews || {}),
+            ...(dirtySettingsPatchRef.current.weeklyReviews || {}),
+          },
+          backtestSettings:
+            pendingPatch.backtestSettings ||
+            dirtySettingsPatchRef.current.backtestSettings
+              ? {
+                  ...DEFAULT_ACCOUNT_SETTINGS.backtestSettings!,
+                  ...(pendingPatch.backtestSettings || {}),
+                  ...(dirtySettingsPatchRef.current.backtestSettings || {}),
+                }
+              : undefined,
+        };
         hadError = true;
       }
     }
@@ -793,10 +836,30 @@ export function useTrades(
   const updateAccountSettings = useCallback(
     (patch: Partial<AccountSettings>) => {
       setSettings((prev) => {
-        const next = { ...prev, ...patch };
+        const next: AccountSettings = {
+          ...prev,
+          ...patch,
+          backtestSettings: patch.backtestSettings
+            ? {
+                ...(prev.backtestSettings ||
+                  DEFAULT_ACCOUNT_SETTINGS.backtestSettings!),
+                ...patch.backtestSettings,
+              }
+            : prev.backtestSettings,
+        };
         settingsRef.current = next;
         return next;
       });
+      dirtySettingsPatchRef.current = {
+        ...dirtySettingsPatchRef.current,
+        ...patch,
+        backtestSettings: patch.backtestSettings
+          ? {
+              ...(dirtySettingsPatchRef.current.backtestSettings || {}),
+              ...patch.backtestSettings,
+            } as AccountSettings['backtestSettings']
+          : dirtySettingsPatchRef.current.backtestSettings,
+      };
       dirtySettingsRef.current = true;
       scheduleSave();
     },
@@ -811,6 +874,7 @@ export function useTrades(
       weekStartIso: string,
       patch: Partial<Omit<WeeklyReflectionEntry, 'updatedAt'>>
     ) => {
+      let computedEntry: WeeklyReflectionEntry | null = null;
       setSettings((prev) => {
         const existingMap = prev.weeklyReviews || {};
         const currentEntry: WeeklyReflectionEntry = existingMap[
@@ -834,6 +898,7 @@ export function useTrades(
               : currentEntry.nextRule,
           updatedAt: new Date().toISOString(),
         };
+        computedEntry = nextEntry;
         const next: AccountSettings = {
           ...prev,
           weeklyReviews: {
@@ -844,6 +909,15 @@ export function useTrades(
         settingsRef.current = next;
         return next;
       });
+      if (computedEntry) {
+        dirtySettingsPatchRef.current = {
+          ...dirtySettingsPatchRef.current,
+          weeklyReviews: {
+            ...(dirtySettingsPatchRef.current.weeklyReviews || {}),
+            [weekStartIso]: computedEntry,
+          },
+        };
+      }
       dirtySettingsRef.current = true;
       scheduleSave();
     },

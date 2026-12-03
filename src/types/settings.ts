@@ -12,9 +12,11 @@ export interface BacktestSettings {
   defaultRiskPct: number; // default 1.0%
   setups: string[]; // kept in storage for backwards compatibility
   lastPair: string; // default 'XAUUSD'
+  lastDate?: string; // last selected market date in BACKTEST
   lastSession?: 'London' | 'NY' | 'Asia'; // remembered last session
   lastSetup?: string;
   lastRiskPct?: number;
+  lastBackupAt?: string; // ISO timestamp of last backtest JSON/ZIP backup
 }
 
 export const DEFAULT_BACKTEST_SETTINGS: BacktestSettings = {

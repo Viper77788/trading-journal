@@ -101,6 +101,7 @@ interface BacktestLogTabProps {
     tradeId: string,
     slot: TradeChartSlot
   ) => void;
+  onDraftNotesDirtyChange?: (isDirty: boolean) => void;
   onNotify?: (
     title: string,
     type: 'success' | 'warning' | 'error' | 'info'
@@ -246,6 +247,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   onUpdateTrade,
   onDeleteTrade,
   onOpenViewer,
+  onDraftNotesDirtyChange,
   onNotify,
 }) => {
   const btSettings: BacktestSettings = useMemo(
@@ -334,8 +336,12 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
       notesTimerRef.current = null;
     }
     const pending = pendingNotesRef.current;
-    if (!pending) return;
+    if (!pending) {
+      onDraftNotesDirtyChange?.(false);
+      return;
+    }
     pendingNotesRef.current = null;
+    onDraftNotesDirtyChange?.(false);
 
     let targetId = pending.attemptId;
     if (!targetId) {
@@ -354,7 +360,12 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
         ? { learnedSince: pending.text }
         : { notes: pending.text }
     );
-  }, [onCreateAttempt, onSelectAttemptId, onUpdateAttemptMeta]);
+  }, [
+    onCreateAttempt,
+    onSelectAttemptId,
+    onUpdateAttemptMeta,
+    onDraftNotesDirtyChange,
+  ]);
 
   useEffect(() => {
     flushPendingNotes();
@@ -370,8 +381,27 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeAttemptId, selectedDate, selectedSymbol]);
 
+  // Flush pending debounced notes immediately on unmount, tab hide (visibilitychange), pagehide, and beforeunload
   useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingNotes();
+      }
+    };
+    const handlePageHide = () => {
+      flushPendingNotes();
+    };
+    const handleBeforeUnload = () => {
+      flushPendingNotes();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       flushPendingNotes();
     };
   }, [flushPendingNotes]);
@@ -385,12 +415,13 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
       isLearnedSince: isAttempt2Plus,
       text: nextText,
     };
+    onDraftNotesDirtyChange?.(true);
     if (notesTimerRef.current !== null) {
       window.clearTimeout(notesTimerRef.current);
     }
     notesTimerRef.current = window.setTimeout(() => {
       flushPendingNotes();
-    }, 600);
+    }, 500);
   };
 
   const openAddModal = useCallback(() => {

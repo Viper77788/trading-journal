@@ -374,17 +374,22 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
       return (
         <div
           data-testid="chart-image-error-placeholder"
-          className="w-full h-full p-3 bg-[#F3E7D6] flex flex-col items-center justify-center text-center gap-2"
+          title={
+            chart.imagePath
+              ? `Chart file missing or unreachable: ${chart.imagePath}`
+              : 'Chart file missing'
+          }
+          className="w-full h-full p-2.5 bg-[#F3E7D6] flex flex-col items-center justify-center text-center gap-1.5"
         >
           <AlertCircle className="w-5 h-5 text-[#9B2C20] shrink-0" />
-          <p className="text-[14px] font-bold text-[#5C3D2E] m-0 leading-snug">
-            Screenshot unavailable.
+          <p className="text-[13.5px] font-extrabold text-[#9B2C20] m-0 leading-snug">
+            Chart file missing
           </p>
           <button
             type="button"
             data-testid="chart-image-retry-btn"
             onClick={handleRetry}
-            className="px-2.5 py-1 rounded-lg bg-[#DCEEF2] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry</span>

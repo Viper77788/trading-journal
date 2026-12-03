@@ -27,6 +27,7 @@ import {
   useLayoutMode,
   LayoutPreference,
 } from '../hooks/useLayoutMode';
+import { TradeChartSlot } from '../types/trade';
 import { BacktestDataCheckCard } from '../components/backtest/BacktestDataCheckCard';
 
 interface SettingsPageProps {
@@ -37,6 +38,16 @@ interface SettingsPageProps {
   userEmail?: string | null;
   backtestLastSavedAt?: string | null;
   backtestLastError?: string | null;
+  backtestQueuedCount?: number;
+  onRelinkOrphanChart?: (params: {
+    dateIso: string;
+    symbol: string;
+    attemptId: string;
+    tradeId: string;
+    slot: TradeChartSlot;
+    imagePath: string;
+    sizeBytes?: number | null;
+  }) => Promise<{ ok: boolean; errorText?: string }>;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
   onExportJson: () => void;
   onNotify?: (
@@ -73,6 +84,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     userEmail,
     backtestLastSavedAt,
     backtestLastError,
+    backtestQueuedCount = 0,
+    onRelinkOrphanChart,
     onUpdateSettings,
     onExportJson,
     onNotify,
@@ -525,12 +538,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
               </div>
             </div>
 
-            {/* Read-Only Backtest DATA CHECK Card */}
+            {/* Backtest DATA CHECK Card */}
             <BacktestDataCheckCard
               userId={userId}
               userEmail={userEmail}
+              backtestsMap={backtestsMap}
               lastSavedAt={backtestLastSavedAt}
               lastError={backtestLastError}
+              queuedChangesCount={backtestQueuedCount}
+              onRelinkOrphanChart={onRelinkOrphanChart}
+              onNotify={onNotify}
             />
           </div>
         </section>

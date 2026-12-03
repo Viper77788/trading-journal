@@ -8,46 +8,42 @@ import {
   makeBacktestKey,
   normalizeBacktestSymbol,
 } from '../types/backtest';
+import { TradeChartAttachment, TradeChartSlot } from '../types/trade';
 import { getTodayDateISO } from '../utils/formatters';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
+import {
+  LOCAL_BACKTEST_PREFIX,
+  isMissingBacktestsTableError,
+} from '../utils/backtestDiagnostics';
+import {
+  QueuedBacktestOp,
+  getAllQueuedBacktestOps,
+  getQueuedBacktestOp,
+  makeQueueOpKey,
+  putQueuedBacktestOp,
+  removeQueuedBacktestOpIfRevisionMatches,
+} from '../utils/backtestIdbQueue';
+import { mergeBacktestRecords } from '../utils/backtestMerge';
 import { SyncStatus } from './useTrades';
 
-const LOCAL_BACKTEST_PREFIX = 'apexflow_backtests_v1_';
+export type HonestBacktestStatus = 'saved' | 'saving' | 'error' | 'queued';
 
-function isMissingBacktestsTableError(error: {
-  code?: string;
-  message?: string;
-  details?: string;
-} | null): boolean {
-  if (!error) return false;
-  const code = (error.code || '').toUpperCase();
-  const msg = `${error.message || ''} ${error.details || ''}`.toLowerCase();
-  return (
-    code === '42P01' ||
-    code === 'PGRST205' ||
-    code === 'PGRST204' ||
-    msg.includes('could not find the table') ||
-    msg.includes('relation "public.backtests" does not exist') ||
-    msg.includes('relation "backtests" does not exist')
-  );
+export interface BacktestImportSummary {
+  daysSynced: number;
+  attemptsAdded: number;
+  tradesAdded: number;
+  chartsCount: number;
+  errors: string[];
 }
 
-function readLocalBacktests(userId: string): Record<string, BacktestRecord> {
-  if (typeof window === 'undefined' || !userId) return {};
-  try {
-    const raw = window.localStorage.getItem(`${LOCAL_BACKTEST_PREFIX}${userId}`);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      return parsed as Record<string, BacktestRecord>;
-    }
-  } catch {
-    // Ignore malformed local backup
-  }
-  return {};
+export interface MoveBacktestTradeResult {
+  ok: boolean;
+  error?: string;
+  targetAttemptId?: string;
+  movedTradeNumber?: number;
 }
 
-function writeLocalBacktests(
+function writeLocalMirrorNonDestructive(
   userId: string,
   map: Record<string, BacktestRecord>
 ): void {
@@ -62,6 +58,15 @@ function writeLocalBacktests(
   }
 }
 
+function formatSupabaseError(error: {
+  code?: string;
+  message?: string;
+  details?: string;
+}): string {
+  const parts = [error.code, error.message, error.details].filter(Boolean);
+  return parts.join(' — ') || 'Unknown database error';
+}
+
 function collectChartPathsFromAttempt(attempt: BacktestAttempt): string[] {
   const paths: string[] = [];
   for (const t of attempt.trades || []) {
@@ -74,208 +79,771 @@ function collectChartPathsFromAttempt(attempt: BacktestAttempt): string[] {
   return paths;
 }
 
+const SLOT_ORDER: TradeChartSlot[] = ['entry', 'result', 'extra'];
+
 export function useBacktests(
   userId: string | null,
   onNotify?: (
     title: string,
-    type: 'success' | 'warning' | 'error' | 'info'
+    type: 'success' | 'warning' | 'error' | 'info',
+    actionLabel?: string,
+    onAction?: () => void
   ) => void
 ) {
   const [backtestsMap, setBacktestsMap] = useState<
     Record<string, BacktestRecord>
   >({});
   const [isLoadingBacktests, setIsLoadingBacktests] = useState<boolean>(false);
-  const [backtestSyncStatus, setBacktestSyncStatus] =
-    useState<SyncStatus>('saved');
+  const [honestStatus, setHonestStatus] =
+    useState<HonestBacktestStatus>('saved');
   const [needsTableSetup, setNeedsTableSetup] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [pendingQueueCount, setPendingQueueCount] = useState<number>(0);
 
   const mapRef = useRef<Record<string, BacktestRecord>>({});
   mapRef.current = backtestsMap;
 
-  const timersRef = useRef<Record<string, number>>({});
-  const inflightSavesRef = useRef<number>(0);
+  const serverUpdatedAtRef = useRef<Record<string, string>>({});
+  const revisionByKeyRef = useRef<Record<string, number>>({});
+  const inflightCountRef = useRef<number>(0);
+  const pendingCountRef = useRef<number>(0);
+  const hasUnsavedDraftNotesRef = useRef<boolean>(false);
+  const lastLoadAtRef = useRef<number>(0);
+  const isFlushingRef = useRef<boolean>(false);
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
 
-  const loadFromCloud = useCallback(async () => {
+  const updatePendingCountState = useCallback((count: number) => {
+    pendingCountRef.current = count;
+    setPendingQueueCount(count);
+  }, []);
+
+  const refreshPendingCount = useCallback(async () => {
     if (!userId) {
-      setBacktestsMap({});
-      setIsLoadingBacktests(false);
-      setNeedsTableSetup(false);
-      setLoadError(null);
-      return;
+      updatePendingCountState(0);
+      return 0;
     }
+    const ops = await getAllQueuedBacktestOps(userId);
+    updatePendingCountState(ops.length);
+    return ops.length;
+  }, [userId, updatePendingCountState]);
 
-    setIsLoadingBacktests(true);
-    setLoadError(null);
-
-    if (!isSupabaseConfigured) {
-      const local = readLocalBacktests(userId);
-      setBacktestsMap(local);
-      setIsLoadingBacktests(false);
-      return;
-    }
-
-    try {
+  /**
+   * Fetches one row from server for merge-before-write comparison.
+   */
+  const fetchSingleServerRecord = useCallback(
+    async (
+      uid: string,
+      dateIso: string,
+      symbol: string
+    ): Promise<{
+      record: BacktestRecord | null;
+      error: { code?: string; message?: string; details?: string } | null;
+    }> => {
       const { data, error } = await supabase
         .from('backtests')
         .select('id, user_id, date, symbol, data, created_at, updated_at')
-        .eq('user_id', userId)
-        .order('date', { ascending: false });
+        .eq('user_id', uid)
+        .eq('date', dateIso)
+        .eq('symbol', normalizeBacktestSymbol(symbol))
+        .maybeSingle();
 
       if (error) {
-        const msg = [error.code, error.message, error.details]
-          .filter(Boolean)
-          .join(' — ');
-        setLastError(msg || 'Failed to load backtests');
-        if (isMissingBacktestsTableError(error)) {
-          setNeedsTableSetup(true);
-          const local = readLocalBacktests(userId);
-          setBacktestsMap(local);
-          setBacktestSyncStatus('saved');
-          setIsLoadingBacktests(false);
-          return;
-        }
-        throw error;
+        return { record: null, error };
+      }
+      if (!data) {
+        return { record: null, error: null };
       }
 
-      setNeedsTableSetup(false);
-      const nextMap: Record<string, BacktestRecord> = {};
-      for (const row of data || []) {
-        const sym = normalizeBacktestSymbol(row.symbol);
-        const key = makeBacktestKey(row.date, sym);
-        const attempts = Array.isArray(row.data?.attempts)
-          ? (row.data.attempts as BacktestAttempt[])
-          : [];
-        nextMap[key] = {
-          id: row.id,
-          user_id: row.user_id,
-          date: row.date,
+      const sym = normalizeBacktestSymbol(data.symbol);
+      return {
+        record: {
+          id: data.id,
+          user_id: data.user_id,
+          date: data.date,
           symbol: sym,
-          data: { attempts },
-          created_at: row.created_at,
-          updated_at: row.updated_at,
-        };
+          data: {
+            attempts: Array.isArray(data.data?.attempts)
+              ? (data.data.attempts as BacktestAttempt[])
+              : [],
+          },
+          created_at: data.created_at,
+          updated_at: data.updated_at,
+        },
+        error: null,
+      };
+    },
+    []
+  );
+
+  /**
+   * Executes one queued IndexedDB op against Supabase with merge-before-write.
+   * NEVER removes from IndexedDB unless the server confirms success.
+   */
+  const executeQueuedOp = useCallback(
+    async (
+      op: QueuedBacktestOp
+    ): Promise<{ ok: boolean; errorText?: string; confirmedRecord?: BacktestRecord | null }> => {
+      if (!userId || !isSupabaseConfigured) {
+        return { ok: false, errorText: 'Cloud database is not configured.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, errorText: 'Offline — waiting to reconnect.' };
       }
 
-      setBacktestsMap(nextMap);
-      writeLocalBacktests(userId, nextMap);
-      setBacktestSyncStatus('saved');
-    } catch (err) {
-      const local = readLocalBacktests(userId);
-      setBacktestsMap(local);
-      setLoadError(
-        err instanceof Error
-          ? err.message
-          : 'Could not load practice sessions right now.'
-      );
-      setBacktestSyncStatus(
-        typeof navigator !== 'undefined' && navigator.onLine === false
-          ? 'offline'
-          : 'saved'
-      );
-    } finally {
-      setIsLoadingBacktests(false);
-    }
-  }, [userId]);
+      inflightCountRef.current += 1;
+      setHonestStatus('saving');
 
+      try {
+        // Always check latest server version before writing so two PCs never overwrite each other
+        const fetched = await fetchSingleServerRecord(
+          userId,
+          op.date,
+          op.symbol
+        );
+        if (fetched.error) {
+          const msg = formatSupabaseError(fetched.error);
+          if (isMissingBacktestsTableError(fetched.error)) {
+            setNeedsTableSetup(true);
+          }
+          setLastError(msg);
+          return { ok: false, errorText: msg };
+        }
+
+        setNeedsTableSetup(false);
+        const serverRow = fetched.record;
+
+        if (op.kind === 'delete') {
+          // If another PC added new attempts not in deletedAttemptIds, preserve them!
+          if (serverRow && op.deletedAttemptIds.length > 0) {
+            const deletedSet = new Set(op.deletedAttemptIds);
+            const remaining = (serverRow.data?.attempts || []).filter(
+              (a) => !deletedSet.has(a.id)
+            );
+            if (remaining.length > 0) {
+              const { data: upData, error: upErr } = await supabase
+                .from('backtests')
+                .upsert(
+                  {
+                    user_id: userId,
+                    date: op.date,
+                    symbol: op.symbol,
+                    data: { attempts: remaining },
+                    updated_at: new Date().toISOString(),
+                  },
+                  { onConflict: 'user_id,date,symbol' }
+                )
+                .select('id, user_id, date, symbol, data, created_at, updated_at')
+                .single();
+
+              if (upErr) {
+                const msg = formatSupabaseError(upErr);
+                setLastError(msg);
+                return { ok: false, errorText: msg };
+              }
+
+              const confirmed: BacktestRecord = {
+                id: upData.id,
+                user_id: upData.user_id,
+                date: upData.date,
+                symbol: normalizeBacktestSymbol(upData.symbol),
+                data: {
+                  attempts: Array.isArray(upData.data?.attempts)
+                    ? (upData.data.attempts as BacktestAttempt[])
+                    : [],
+                },
+                created_at: upData.created_at,
+                updated_at: upData.updated_at,
+              };
+              serverUpdatedAtRef.current[op.recordKey] =
+                confirmed.updated_at || '';
+              await removeQueuedBacktestOpIfRevisionMatches(
+                userId,
+                op.recordKey,
+                op.revision
+              );
+              setBacktestsMap((prev) => {
+                const next = { ...prev, [op.recordKey]: confirmed };
+                mapRef.current = next;
+                writeLocalMirrorNonDestructive(userId, next);
+                return next;
+              });
+              setLastSavedAt(new Date().toISOString());
+              setLastError(null);
+              return { ok: true, confirmedRecord: confirmed };
+            }
+          }
+
+          const { error: delErr } = await supabase
+            .from('backtests')
+            .delete()
+            .eq('user_id', userId)
+            .eq('date', op.date)
+            .eq('symbol', normalizeBacktestSymbol(op.symbol));
+
+          if (delErr) {
+            const msg = formatSupabaseError(delErr);
+            setLastError(msg);
+            return { ok: false, errorText: msg };
+          }
+
+          delete serverUpdatedAtRef.current[op.recordKey];
+          await removeQueuedBacktestOpIfRevisionMatches(
+            userId,
+            op.recordKey,
+            op.revision
+          );
+          setLastSavedAt(new Date().toISOString());
+          setLastError(null);
+          return { ok: true, confirmedRecord: null };
+        }
+
+        // kind === 'upsert'
+        const localRec = op.record;
+        if (!localRec) {
+          await removeQueuedBacktestOpIfRevisionMatches(
+            userId,
+            op.recordKey,
+            op.revision
+          );
+          return { ok: true, confirmedRecord: serverRow };
+        }
+
+        const serverIsNewerOrUnknown =
+          Boolean(serverRow) &&
+          (!op.baseServerUpdatedAt ||
+            serverRow!.updated_at !== op.baseServerUpdatedAt);
+
+        const recordToWrite = serverIsNewerOrUnknown
+          ? mergeBacktestRecords(serverRow, localRec, {
+              deletedAttemptIds: op.deletedAttemptIds,
+              deletedTradeIds: op.deletedTradeIds,
+            })
+          : localRec;
+
+        const nowIso = new Date().toISOString();
+        const { data: savedRow, error: upErr } = await supabase
+          .from('backtests')
+          .upsert(
+            {
+              user_id: userId,
+              date: recordToWrite.date,
+              symbol: normalizeBacktestSymbol(recordToWrite.symbol),
+              data: recordToWrite.data,
+              updated_at: nowIso,
+            },
+            { onConflict: 'user_id,date,symbol' }
+          )
+          .select('id, user_id, date, symbol, data, created_at, updated_at')
+          .single();
+
+        if (upErr) {
+          const msg = formatSupabaseError(upErr);
+          if (isMissingBacktestsTableError(upErr)) {
+            setNeedsTableSetup(true);
+          }
+          setLastError(msg);
+          return { ok: false, errorText: msg };
+        }
+
+        const confirmed: BacktestRecord = {
+          id: savedRow.id,
+          user_id: savedRow.user_id,
+          date: savedRow.date,
+          symbol: normalizeBacktestSymbol(savedRow.symbol),
+          data: {
+            attempts: Array.isArray(savedRow.data?.attempts)
+              ? (savedRow.data.attempts as BacktestAttempt[])
+              : [],
+          },
+          created_at: savedRow.created_at,
+          updated_at: savedRow.updated_at,
+        };
+
+        serverUpdatedAtRef.current[op.recordKey] = confirmed.updated_at || nowIso;
+
+        const removed = await removeQueuedBacktestOpIfRevisionMatches(
+          userId,
+          op.recordKey,
+          op.revision
+        );
+
+        // Update React state with server-confirmed merged record only if no newer local edit arrived while in-flight
+        if (removed) {
+          setBacktestsMap((prev) => {
+            const next = { ...prev, [op.recordKey]: confirmed };
+            mapRef.current = next;
+            writeLocalMirrorNonDestructive(userId, next);
+            return next;
+          });
+        }
+
+        setLastSavedAt(new Date().toISOString());
+        setLastError(null);
+        return { ok: true, confirmedRecord: confirmed };
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Network error syncing backtest';
+        setLastError(msg);
+        return { ok: false, errorText: msg };
+      } finally {
+        inflightCountRef.current = Math.max(0, inflightCountRef.current - 1);
+      }
+    },
+    [userId, fetchSingleServerRecord]
+  );
+
+  /**
+   * Flushes all queued IndexedDB changes for this user to Supabase.
+   * Updates honestStatus ONLY according to confirmed outcomes.
+   */
+  const flushPendingQueue = useCallback(async (): Promise<{
+    syncedCount: number;
+    remainingCount: number;
+    lastErr: string | null;
+  }> => {
+    if (!userId || !isSupabaseConfigured) {
+      return { syncedCount: 0, remainingCount: pendingCountRef.current, lastErr: null };
+    }
+    if (isFlushingRef.current) {
+      return { syncedCount: 0, remainingCount: pendingCountRef.current, lastErr: null };
+    }
+    isFlushingRef.current = true;
+
+    let syncedCount = 0;
+    let firstErr: string | null = null;
+
+    try {
+      const ops = await getAllQueuedBacktestOps(userId);
+      updatePendingCountState(ops.length);
+      if (ops.length === 0) {
+        if (!needsTableSetup && !loadError && !lastError) {
+          setHonestStatus('saved');
+        }
+        return { syncedCount: 0, remainingCount: 0, lastErr: null };
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setHonestStatus('queued');
+        setLastError('Offline — changes saved locally on this device and waiting to sync.');
+        return { syncedCount: 0, remainingCount: ops.length, lastErr: 'Offline' };
+      }
+
+      setHonestStatus('saving');
+      for (const op of ops) {
+        const res = await executeQueuedOp(op);
+        if (res.ok) {
+          syncedCount += 1;
+        } else if (!firstErr && res.errorText) {
+          firstErr = res.errorText;
+        }
+      }
+
+      const remaining = await refreshPendingCount();
+      if (remaining > 0) {
+        setHonestStatus(
+          typeof navigator !== 'undefined' && navigator.onLine === false
+            ? 'queued'
+            : 'error'
+        );
+      } else if (firstErr) {
+        setHonestStatus('error');
+      } else {
+        setHonestStatus('saved');
+        setLastError(null);
+      }
+
+      return { syncedCount, remainingCount: remaining, lastErr: firstErr };
+    } finally {
+      isFlushingRef.current = false;
+    }
+  }, [
+    userId,
+    executeQueuedOp,
+    refreshPendingCount,
+    updatePendingCountState,
+    needsTableSetup,
+    loadError,
+    lastError,
+  ]);
+
+  /**
+   * Server is the source of truth: loads ALL rows via pagination (.range),
+   * overlays any pending IndexedDB queue ops without dropping them, and flushes the queue.
+   */
+  const loadFromCloud = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!userId) {
+        setBacktestsMap({});
+        mapRef.current = {};
+        setIsLoadingBacktests(false);
+        setNeedsTableSetup(false);
+        setLoadError(null);
+        setLastError(null);
+        setLastSavedAt(null);
+        updatePendingCountState(0);
+        setHonestStatus('saved');
+        return;
+      }
+
+      if (!opts?.silent) {
+        setIsLoadingBacktests(true);
+      }
+      setLoadError(null);
+
+      // Always read pending IndexedDB ops first so local unsynced edits are never clobbered
+      const queuedOps = await getAllQueuedBacktestOps(userId);
+      updatePendingCountState(queuedOps.length);
+
+      if (!isSupabaseConfigured) {
+        setLoadError('Supabase is not configured.');
+        setLastError('Supabase is not configured.');
+        setHonestStatus('error');
+        setIsLoadingBacktests(false);
+        return;
+      }
+
+      try {
+        const PAGE_SIZE = 1000;
+        let from = 0;
+        const serverMap: Record<string, BacktestRecord> = {};
+        const nextServerUpdatedAt: Record<string, string> = {};
+
+        while (true) {
+          const { data, error } = await supabase
+            .from('backtests')
+            .select('id, user_id, date, symbol, data, created_at, updated_at')
+            .eq('user_id', userId)
+            .order('date', { ascending: false })
+            .range(from, from + PAGE_SIZE - 1);
+
+          if (error) {
+            const msg = formatSupabaseError(error);
+            setLastError(msg);
+            setLoadError(msg);
+            if (isMissingBacktestsTableError(error)) {
+              setNeedsTableSetup(true);
+            }
+            // Apply any pending IndexedDB ops to current view so user sees their unsynced edits,
+            // but NEVER falsely display "Saved"!
+            if (queuedOps.length > 0) {
+              setBacktestsMap((prev) => {
+                const next = { ...prev };
+                for (const op of queuedOps) {
+                  if (op.kind === 'upsert' && op.record) {
+                    next[op.recordKey] = op.record;
+                  }
+                }
+                mapRef.current = next;
+                return next;
+              });
+            }
+            setHonestStatus('error');
+            setIsLoadingBacktests(false);
+            return;
+          }
+
+          const batch = data || [];
+          for (const row of batch) {
+            const sym = normalizeBacktestSymbol(row.symbol);
+            const key = makeBacktestKey(row.date, sym);
+            const attempts = Array.isArray(row.data?.attempts)
+              ? (row.data.attempts as BacktestAttempt[])
+              : [];
+            serverMap[key] = {
+              id: row.id,
+              user_id: row.user_id,
+              date: row.date,
+              symbol: sym,
+              data: { attempts },
+              created_at: row.created_at,
+              updated_at: row.updated_at,
+            };
+            if (row.updated_at) {
+              nextServerUpdatedAt[key] = row.updated_at;
+            }
+          }
+
+          if (batch.length < PAGE_SIZE) break;
+          from += PAGE_SIZE;
+        }
+
+        setNeedsTableSetup(false);
+        serverUpdatedAtRef.current = nextServerUpdatedAt;
+        lastLoadAtRef.current = Date.now();
+
+        // Overlay any pending IndexedDB ops cleanly using union merge
+        const mergedView: Record<string, BacktestRecord> = { ...serverMap };
+        for (const op of queuedOps) {
+          if (op.kind === 'delete') {
+            if (
+              mergedView[op.recordKey] &&
+              op.deletedAttemptIds.length > 0
+            ) {
+              const delSet = new Set(op.deletedAttemptIds);
+              const rem = (mergedView[op.recordKey].data?.attempts || []).filter(
+                (a) => !delSet.has(a.id)
+              );
+              if (rem.length === 0) {
+                delete mergedView[op.recordKey];
+              } else {
+                mergedView[op.recordKey] = {
+                  ...mergedView[op.recordKey],
+                  data: { attempts: rem },
+                };
+              }
+            } else {
+              delete mergedView[op.recordKey];
+            }
+          } else if (op.kind === 'upsert' && op.record) {
+            mergedView[op.recordKey] = mergeBacktestRecords(
+              serverMap[op.recordKey],
+              op.record,
+              {
+                deletedAttemptIds: op.deletedAttemptIds,
+                deletedTradeIds: op.deletedTradeIds,
+              }
+            );
+          }
+        }
+
+        setBacktestsMap(mergedView);
+        mapRef.current = mergedView;
+        writeLocalMirrorNonDestructive(userId, mergedView);
+
+        if (queuedOps.length > 0) {
+          setHonestStatus('queued');
+          void flushPendingQueue();
+        } else {
+          setLastError(null);
+          setHonestStatus('saved');
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Could not load practice sessions from server.';
+        setLoadError(msg);
+        setLastError(msg);
+        setHonestStatus(
+          typeof navigator !== 'undefined' && navigator.onLine === false
+            ? 'queued'
+            : 'error'
+        );
+      } finally {
+        setIsLoadingBacktests(false);
+      }
+    },
+    [userId, updatePendingCountState, flushPendingQueue]
+  );
+
+  // Initial load on user sign-in
   useEffect(() => {
     void loadFromCloud();
   }, [loadFromCloud]);
 
+  // Retry queue on online reconnect, on window focus, and every 30 seconds
   useEffect(() => {
-    return () => {
-      Object.values(timersRef.current).forEach((id) => window.clearTimeout(id));
+    if (!userId) return;
+
+    const handleOnline = () => {
+      void flushPendingQueue().then(() => {
+        if (pendingCountRef.current === 0) {
+          void loadFromCloud({ silent: true });
+        }
+      });
     };
+
+    const handleFocus = () => {
+      if (pendingCountRef.current > 0) {
+        void flushPendingQueue();
+      } else if (Date.now() - lastLoadAtRef.current > 15000) {
+        void loadFromCloud({ silent: true });
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (pendingCountRef.current > 0) {
+        void flushPendingQueue();
+      }
+    }, 30000);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [userId, flushPendingQueue, loadFromCloud]);
+
+  // Browser "unsaved changes" warning if closing tab while changes are queued or saving
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (
+        pendingCountRef.current > 0 ||
+        inflightCountRef.current > 0 ||
+        hasUnsavedDraftNotesRef.current
+      ) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
-  const persistRecordDebounced = useCallback(
-    (key: string, record: BacktestRecord) => {
-      if (!userId) return;
+  const setHasUnsavedDraftNotes = useCallback((flag: boolean) => {
+    hasUnsavedDraftNotesRef.current = flag;
+  }, []);
 
-      // Always mirror to user-scoped localStorage immediately so refreshes preserve state
-      const snapshot = { ...mapRef.current, [key]: record };
-      writeLocalBacktests(userId, snapshot);
+  /**
+   * Writes to IndexedDB FIRST, updates local mirror, and immediately sends to Supabase.
+   */
+  const queueAndSaveNow = useCallback(
+    async (
+      key: string,
+      record: BacktestRecord,
+      tombstones?: {
+        deletedAttemptIds?: string[];
+        deletedTradeIds?: string[];
+      }
+    ): Promise<{ ok: boolean; errorText?: string }> => {
+      if (!userId) return { ok: false, errorText: 'Not signed in' };
 
-      if (!isSupabaseConfigured || needsTableSetup) {
-        setBacktestSyncStatus('saved');
-        return;
+      const existingOp = await getQueuedBacktestOp(userId, key);
+      const nextRev = (revisionByKeyRef.current[key] || existingOp?.revision || 0) + 1;
+      revisionByKeyRef.current[key] = nextRev;
+
+      const mergedDeletedAtts = Array.from(
+        new Set([
+          ...(existingOp?.deletedAttemptIds || []),
+          ...(tombstones?.deletedAttemptIds || []),
+        ])
+      );
+      const mergedDeletedTrades = Array.from(
+        new Set([
+          ...(existingOp?.deletedTradeIds || []),
+          ...(tombstones?.deletedTradeIds || []),
+        ])
+      );
+
+      const op: QueuedBacktestOp = {
+        opKey: makeQueueOpKey(userId, key),
+        userId,
+        recordKey: key,
+        date: record.date,
+        symbol: normalizeBacktestSymbol(record.symbol),
+        kind: 'upsert',
+        record,
+        deletedAttemptIds: mergedDeletedAtts,
+        deletedTradeIds: mergedDeletedTrades,
+        baseServerUpdatedAt:
+          existingOp?.baseServerUpdatedAt ??
+          serverUpdatedAtRef.current[key] ??
+          null,
+        queuedAt: new Date().toISOString(),
+        revision: nextRev,
+      };
+
+      // 1. Write to IndexedDB FIRST (local safety net)
+      await putQueuedBacktestOp(op);
+      const countAfterPut = await refreshPendingCount();
+      writeLocalMirrorNonDestructive(userId, { ...mapRef.current, [key]: record });
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setLastError('Offline — change saved locally and waiting to sync.');
+        setHonestStatus('queued');
+        return { ok: false, errorText: 'Offline' };
       }
 
-      if (timersRef.current[key]) {
-        window.clearTimeout(timersRef.current[key]);
-      }
-
-      setBacktestSyncStatus('saving');
-
-      timersRef.current[key] = window.setTimeout(async () => {
-        delete timersRef.current[key];
-        inflightSavesRef.current += 1;
-        try {
-          const { error } = await supabase.from('backtests').upsert(
-            {
-              user_id: userId,
-              date: record.date,
-              symbol: record.symbol,
-              data: record.data,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'user_id,date,symbol' }
+      // 2. Sync immediately to Supabase
+      const res = await executeQueuedOp(op);
+      const remaining = await refreshPendingCount();
+      if (res.ok && remaining === 0) {
+        setHonestStatus('saved');
+      } else if (!res.ok) {
+        setHonestStatus(
+          typeof navigator !== 'undefined' && navigator.onLine === false
+            ? 'queued'
+            : 'error'
+        );
+        if (countAfterPut > 0) {
+          onNotifyRef.current?.(
+            `Not saved to server: ${res.errorText || 'Check connection'}`,
+            'error'
           );
-
-          if (error) {
-            const msg = [error.code, error.message, error.details]
-              .filter(Boolean)
-              .join(' — ');
-            setLastError(msg || 'Failed to save backtest');
-            if (isMissingBacktestsTableError(error)) {
-              setNeedsTableSetup(true);
-            } else {
-              setBacktestSyncStatus(
-                typeof navigator !== 'undefined' && navigator.onLine === false
-                  ? 'offline'
-                  : 'saved'
-              );
-              onNotify?.('Could not sync practice data to cloud.', 'warning');
-              return;
-            }
-          } else {
-            setLastSavedAt(new Date().toISOString());
-            setLastError(null);
-          }
-        } catch (err) {
-          setLastError(
-            err instanceof Error ? err.message : 'Network error saving backtest'
-          );
-          setBacktestSyncStatus('offline');
-          return;
-        } finally {
-          inflightSavesRef.current = Math.max(0, inflightSavesRef.current - 1);
-          if (inflightSavesRef.current === 0) {
-            setBacktestSyncStatus('saved');
-          }
         }
-      }, 600);
+      } else if (remaining > 0) {
+        setHonestStatus('queued');
+      }
+      return { ok: res.ok, errorText: res.errorText };
     },
-    [userId, needsTableSetup, onNotify]
+    [userId, refreshPendingCount, executeQueuedOp]
   );
 
-  const deleteRecordFromCloud = useCallback(
-    async (dateIso: string, symbol: string) => {
-      if (!userId || !isSupabaseConfigured || needsTableSetup) return;
-      try {
-        await supabase
-          .from('backtests')
-          .delete()
-          .eq('user_id', userId)
-          .eq('date', dateIso)
-          .eq('symbol', normalizeBacktestSymbol(symbol));
-      } catch {
-        // Non-blocking
+  const queueAndDeleteNow = useCallback(
+    async (
+      key: string,
+      dateIso: string,
+      symbol: string,
+      deletedAttemptIds: string[]
+    ): Promise<{ ok: boolean; errorText?: string }> => {
+      if (!userId) return { ok: false, errorText: 'Not signed in' };
+
+      const existingOp = await getQueuedBacktestOp(userId, key);
+      const nextRev = (revisionByKeyRef.current[key] || existingOp?.revision || 0) + 1;
+      revisionByKeyRef.current[key] = nextRev;
+
+      const op: QueuedBacktestOp = {
+        opKey: makeQueueOpKey(userId, key),
+        userId,
+        recordKey: key,
+        date: dateIso,
+        symbol: normalizeBacktestSymbol(symbol),
+        kind: 'delete',
+        deletedAttemptIds: Array.from(
+          new Set([
+            ...(existingOp?.deletedAttemptIds || []),
+            ...deletedAttemptIds,
+          ])
+        ),
+        deletedTradeIds: existingOp?.deletedTradeIds || [],
+        baseServerUpdatedAt:
+          existingOp?.baseServerUpdatedAt ??
+          serverUpdatedAtRef.current[key] ??
+          null,
+        queuedAt: new Date().toISOString(),
+        revision: nextRev,
+      };
+
+      await putQueuedBacktestOp(op);
+      await refreshPendingCount();
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setLastError('Offline — delete queued locally and waiting to sync.');
+        setHonestStatus('queued');
+        return { ok: false, errorText: 'Offline' };
       }
+
+      const res = await executeQueuedOp(op);
+      const remaining = await refreshPendingCount();
+      if (res.ok && remaining === 0) {
+        setHonestStatus('saved');
+      } else if (!res.ok) {
+        setHonestStatus('error');
+        onNotifyRef.current?.(
+          `Could not delete on server: ${res.errorText || 'Retry'}`,
+          'error'
+        );
+      } else {
+        setHonestStatus('queued');
+      }
+      return { ok: res.ok, errorText: res.errorText };
     },
-    [userId, needsTableSetup]
+    [userId, refreshPendingCount, executeQueuedOp]
   );
 
   const createAttempt = useCallback(
@@ -291,24 +859,28 @@ export function useBacktests(
       const nextNum =
         existingAttempts.reduce((m, a) => Math.max(m, a.number), 0) + 1;
 
-      const newAttempt = createEmptyAttempt(
-        nextNum,
-        getTodayDateISO(),
-        opts?.label,
-        opts?.learnedSince || ''
-      );
+      const nowIso = new Date().toISOString();
+      const newAttempt: BacktestAttempt = {
+        ...createEmptyAttempt(
+          nextNum,
+          getTodayDateISO(),
+          opts?.label,
+          opts?.learnedSince || ''
+        ),
+        updatedAt: nowIso,
+      };
 
       const nextRecord: BacktestRecord = {
         ...(existing || {
           date: dateIso,
           symbol,
           user_id: userId || undefined,
-          created_at: new Date().toISOString(),
+          created_at: nowIso,
         }),
         data: {
           attempts: [...existingAttempts, newAttempt],
         },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
 
       setBacktestsMap((prev) => {
@@ -316,10 +888,10 @@ export function useBacktests(
         mapRef.current = next;
         return next;
       });
-      persistRecordDebounced(key, nextRecord);
+      void queueAndSaveNow(key, nextRecord);
       return newAttempt;
     },
-    [userId, persistRecordDebounced]
+    [userId, queueAndSaveNow]
   );
 
   const updateAttemptMeta = useCallback(
@@ -334,13 +906,14 @@ export function useBacktests(
       const existing = mapRef.current[key];
       if (!existing) return;
 
+      const nowIso = new Date().toISOString();
       const nextAttempts = (existing.data?.attempts || []).map((att) =>
-        att.id === attemptId ? { ...att, ...patch } : att
+        att.id === attemptId ? { ...att, ...patch, updatedAt: nowIso } : att
       );
       const nextRecord: BacktestRecord = {
         ...existing,
         data: { attempts: nextAttempts },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
 
       setBacktestsMap((prev) => {
@@ -348,9 +921,9 @@ export function useBacktests(
         mapRef.current = next;
         return next;
       });
-      persistRecordDebounced(key, nextRecord);
+      void queueAndSaveNow(key, nextRecord);
     },
-    [persistRecordDebounced]
+    [queueAndSaveNow]
   );
 
   const addBacktestTrade = useCallback(
@@ -367,10 +940,25 @@ export function useBacktests(
         ? [...existing.data.attempts]
         : [];
 
+      const nowIso = new Date().toISOString();
       let targetAttemptId = attemptId || '';
-      if (!targetAttemptId || !attempts.some((a) => a.id === targetAttemptId)) {
+      if (targetAttemptId === '__NEW__') {
+        const nextNum = attempts.reduce((m, a) => Math.max(m, a.number), 0) + 1;
+        const fresh: BacktestAttempt = {
+          ...createEmptyAttempt(nextNum, getTodayDateISO(), `Attempt ${nextNum}`),
+          updatedAt: nowIso,
+        };
+        attempts = [...attempts, fresh];
+        targetAttemptId = fresh.id;
+      } else if (
+        !targetAttemptId ||
+        !attempts.some((a) => a.id === targetAttemptId)
+      ) {
         if (attempts.length === 0) {
-          const first = createEmptyAttempt(1, getTodayDateISO(), 'Attempt 1');
+          const first: BacktestAttempt = {
+            ...createEmptyAttempt(1, getTodayDateISO(), 'Attempt 1'),
+            updatedAt: nowIso,
+          };
           attempts = [first];
           targetAttemptId = first.id;
         } else {
@@ -388,11 +976,13 @@ export function useBacktests(
             tradeInput.id ||
             `bt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           n: nextN,
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
         };
         createdTrade = newTrade;
         return {
           ...att,
+          updatedAt: nowIso,
           trades: [...(att.trades || []), newTrade],
         };
       });
@@ -402,10 +992,10 @@ export function useBacktests(
           date: dateIso,
           symbol,
           user_id: userId || undefined,
-          created_at: new Date().toISOString(),
+          created_at: nowIso,
         }),
         data: { attempts: nextAttempts },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
 
       setBacktestsMap((prev) => {
@@ -413,14 +1003,14 @@ export function useBacktests(
         mapRef.current = next;
         return next;
       });
-      persistRecordDebounced(key, nextRecord);
+      void queueAndSaveNow(key, nextRecord);
 
       return {
         attemptId: targetAttemptId,
         trade: createdTrade!,
       };
     },
-    [userId, persistRecordDebounced]
+    [userId, queueAndSaveNow]
   );
 
   const updateBacktestTrade = useCallback(
@@ -436,12 +1026,14 @@ export function useBacktests(
       const existing = mapRef.current[key];
       if (!existing) return;
 
+      const nowIso = new Date().toISOString();
       const nextAttempts = (existing.data?.attempts || []).map((att) => {
         if (att.id !== attemptId) return att;
         return {
           ...att,
+          updatedAt: nowIso,
           trades: (att.trades || []).map((t) =>
-            t.id === tradeId ? { ...t, ...patch } : t
+            t.id === tradeId ? { ...t, ...patch, updatedAt: nowIso } : t
           ),
         };
       });
@@ -449,7 +1041,7 @@ export function useBacktests(
       const nextRecord: BacktestRecord = {
         ...existing,
         data: { attempts: nextAttempts },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
 
       setBacktestsMap((prev) => {
@@ -457,9 +1049,9 @@ export function useBacktests(
         mapRef.current = next;
         return next;
       });
-      persistRecordDebounced(key, nextRecord);
+      void queueAndSaveNow(key, nextRecord);
     },
-    [persistRecordDebounced]
+    [queueAndSaveNow]
   );
 
   const deleteBacktestTrade = useCallback(
@@ -474,6 +1066,7 @@ export function useBacktests(
       const existing = mapRef.current[key];
       if (!existing) return;
 
+      const nowIso = new Date().toISOString();
       const removedPaths: string[] = [];
       const nextAttempts = (existing.data?.attempts || []).map((att) => {
         if (att.id !== attemptId) return att;
@@ -488,17 +1081,13 @@ export function useBacktests(
         const remaining = (att.trades || [])
           .filter((t) => t.id !== tradeId)
           .map((t, idx) => ({ ...t, n: idx + 1 }));
-        return { ...att, trades: remaining };
+        return { ...att, updatedAt: nowIso, trades: remaining };
       });
-
-      if (removedPaths.length > 0) {
-        void removeChartFilesFromStorage(removedPaths);
-      }
 
       const nextRecord: BacktestRecord = {
         ...existing,
         data: { attempts: nextAttempts },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
 
       setBacktestsMap((prev) => {
@@ -506,9 +1095,17 @@ export function useBacktests(
         mapRef.current = next;
         return next;
       });
-      persistRecordDebounced(key, nextRecord);
+
+      void queueAndSaveNow(key, nextRecord, { deletedTradeIds: [tradeId] }).then(
+        (res) => {
+          // Only remove storage files after server confirms the trade deletion
+          if (res.ok && removedPaths.length > 0) {
+            void removeChartFilesFromStorage(removedPaths);
+          }
+        }
+      );
     },
-    [persistRecordDebounced]
+    [queueAndSaveNow]
   );
 
   const deleteAttempt = useCallback(
@@ -521,37 +1118,35 @@ export function useBacktests(
       const targetAttempt = (existing.data?.attempts || []).find(
         (a) => a.id === attemptId
       );
-      if (targetAttempt) {
-        const paths = collectChartPathsFromAttempt(targetAttempt);
-        if (paths.length > 0) {
-          void removeChartFilesFromStorage(paths);
-        }
-      }
+      const pathsToClean = targetAttempt
+        ? collectChartPathsFromAttempt(targetAttempt)
+        : [];
 
       const remaining = (existing.data?.attempts || []).filter(
         (a) => a.id !== attemptId
       );
 
       if (remaining.length === 0) {
-        if (timersRef.current[key]) {
-          window.clearTimeout(timersRef.current[key]);
-          delete timersRef.current[key];
-        }
         setBacktestsMap((prev) => {
           const next = { ...prev };
           delete next[key];
           mapRef.current = next;
-          if (userId) writeLocalBacktests(userId, next);
+          if (userId) writeLocalMirrorNonDestructive(userId, next);
           return next;
         });
-        void deleteRecordFromCloud(dateIso, symbol);
+        void queueAndDeleteNow(key, dateIso, symbol, [attemptId]).then((res) => {
+          if (res.ok && pathsToClean.length > 0) {
+            void removeChartFilesFromStorage(pathsToClean);
+          }
+        });
         return;
       }
 
+      const nowIso = new Date().toISOString();
       const nextRecord: BacktestRecord = {
         ...existing,
         data: { attempts: remaining },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
 
       setBacktestsMap((prev) => {
@@ -559,9 +1154,15 @@ export function useBacktests(
         mapRef.current = next;
         return next;
       });
-      persistRecordDebounced(key, nextRecord);
+      void queueAndSaveNow(key, nextRecord, {
+        deletedAttemptIds: [attemptId],
+      }).then((res) => {
+        if (res.ok && pathsToClean.length > 0) {
+          void removeChartFilesFromStorage(pathsToClean);
+        }
+      });
     },
-    [userId, persistRecordDebounced, deleteRecordFromCloud]
+    [userId, queueAndSaveNow, queueAndDeleteNow]
   );
 
   const deleteBacktestDay = useCallback(
@@ -572,50 +1173,487 @@ export function useBacktests(
       if (!existing) return;
 
       const allPaths: string[] = [];
+      const deletedAttemptIds: string[] = [];
       for (const att of existing.data?.attempts || []) {
+        deletedAttemptIds.push(att.id);
         allPaths.push(...collectChartPathsFromAttempt(att));
-      }
-      if (allPaths.length > 0) {
-        void removeChartFilesFromStorage(allPaths);
-      }
-
-      if (timersRef.current[key]) {
-        window.clearTimeout(timersRef.current[key]);
-        delete timersRef.current[key];
       }
 
       setBacktestsMap((prev) => {
         const next = { ...prev };
         delete next[key];
         mapRef.current = next;
-        if (userId) writeLocalBacktests(userId, next);
+        if (userId) writeLocalMirrorNonDestructive(userId, next);
         return next;
       });
-      void deleteRecordFromCloud(dateIso, symbol);
+      void queueAndDeleteNow(key, dateIso, symbol, deletedAttemptIds).then(
+        (res) => {
+          if (res.ok && allPaths.length > 0) {
+            void removeChartFilesFromStorage(allPaths);
+          }
+        }
+      );
     },
-    [userId, deleteRecordFromCloud]
+    [userId, queueAndDeleteNow]
+  );
+
+  /**
+   * Phase 3 §17: Safe two-phase trade move across dates/attempts.
+   * 1) Writes TARGET day first and waits for server confirmation.
+   * 2) ONLY if target is confirmed, removes trade from SOURCE day (renumbering both attempts).
+   * 3) If target fails, keeps SOURCE completely untouched and returns error for Retry.
+   * 4) Chart storage files stay where they are — only the references move!
+   */
+  const moveBacktestTrade = useCallback(
+    async (params: {
+      sourceDate: string;
+      sourceSymbol: string;
+      sourceAttemptId: string;
+      targetDate: string;
+      targetSymbol: string;
+      targetAttemptId: string | null; // null = latest or create Attempt 1; '__NEW__' = create new attempt
+      updatedTrade: BacktestTrade;
+    }): Promise<MoveBacktestTradeResult> => {
+      if (!userId || !isSupabaseConfigured) {
+        return { ok: false, error: 'Not connected to cloud database.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, error: 'You are offline. Reconnect and retry the move.' };
+      }
+
+      const srcSym = normalizeBacktestSymbol(params.sourceSymbol);
+      const tgtSym = normalizeBacktestSymbol(params.targetSymbol);
+      const srcKey = makeBacktestKey(params.sourceDate, srcSym);
+      const tgtKey = makeBacktestKey(params.targetDate, tgtSym);
+
+      const srcRec = mapRef.current[srcKey];
+      if (!srcRec) {
+        return { ok: false, error: 'Original trade day was not found.' };
+      }
+
+      const nowIso = new Date().toISOString();
+
+      // Step 1: Build updated TARGET record (fetch latest target from server first)
+      const fetchedTarget = await fetchSingleServerRecord(
+        userId,
+        params.targetDate,
+        tgtSym
+      );
+      if (fetchedTarget.error) {
+        return { ok: false, error: formatSupabaseError(fetchedTarget.error) };
+      }
+
+      const baseTarget = fetchedTarget.record || mapRef.current[tgtKey];
+      let targetAttempts: BacktestAttempt[] = baseTarget?.data?.attempts
+        ? baseTarget.data.attempts.map((a) => ({
+            ...a,
+            trades: [...(a.trades || [])],
+          }))
+        : [];
+
+      let resolvedTargetAttemptId = params.targetAttemptId || '';
+      if (resolvedTargetAttemptId === '__NEW__') {
+        const nextNum =
+          targetAttempts.reduce((m, a) => Math.max(m, a.number), 0) + 1;
+        const fresh: BacktestAttempt = {
+          ...createEmptyAttempt(nextNum, getTodayDateISO(), `Attempt ${nextNum}`),
+          updatedAt: nowIso,
+        };
+        targetAttempts.push(fresh);
+        resolvedTargetAttemptId = fresh.id;
+      } else if (
+        !resolvedTargetAttemptId ||
+        !targetAttempts.some((a) => a.id === resolvedTargetAttemptId)
+      ) {
+        if (targetAttempts.length === 0) {
+          const first: BacktestAttempt = {
+            ...createEmptyAttempt(1, getTodayDateISO(), 'Attempt 1'),
+            updatedAt: nowIso,
+          };
+          targetAttempts.push(first);
+          resolvedTargetAttemptId = first.id;
+        } else {
+          resolvedTargetAttemptId =
+            targetAttempts[targetAttempts.length - 1].id;
+        }
+      }
+
+      let movedTradeNumber = 1;
+      const nextTargetAttempts = targetAttempts.map((att) => {
+        if (att.id !== resolvedTargetAttemptId) return att;
+        // Deduplicate by id in case of retry after partial success
+        const existingWithout = (att.trades || []).filter(
+          (t) => t.id !== params.updatedTrade.id
+        );
+        const movedTrade: BacktestTrade = {
+          ...params.updatedTrade,
+          n: existingWithout.length + 1,
+          updatedAt: nowIso,
+        };
+        movedTradeNumber = movedTrade.n;
+        return {
+          ...att,
+          updatedAt: nowIso,
+          trades: [...existingWithout, movedTrade].map((t, idx) => ({
+            ...t,
+            n: idx + 1,
+          })),
+        };
+      });
+
+      // If source & target are the SAME (date, symbol) row (moving between attempts on same day)
+      const isSameRow = srcKey === tgtKey;
+      const finalTargetAttempts = isSameRow
+        ? nextTargetAttempts.map((att) => {
+            if (att.id !== params.sourceAttemptId) return att;
+            return {
+              ...att,
+              updatedAt: nowIso,
+              trades: (att.trades || [])
+                .filter((t) => t.id !== params.updatedTrade.id)
+                .map((t, idx) => ({ ...t, n: idx + 1 })),
+            };
+          })
+        : nextTargetAttempts;
+
+      // Write TARGET to Supabase FIRST and confirm!
+      setHonestStatus('saving');
+      const { data: savedTgtRow, error: tgtErr } = await supabase
+        .from('backtests')
+        .upsert(
+          {
+            user_id: userId,
+            date: params.targetDate,
+            symbol: tgtSym,
+            data: { attempts: finalTargetAttempts },
+            updated_at: nowIso,
+          },
+          { onConflict: 'user_id,date,symbol' }
+        )
+        .select('id, user_id, date, symbol, data, created_at, updated_at')
+        .single();
+
+      if (tgtErr) {
+        const msg = formatSupabaseError(tgtErr);
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, error: msg };
+      }
+
+      const confirmedTarget: BacktestRecord = {
+        id: savedTgtRow.id,
+        user_id: savedTgtRow.user_id,
+        date: savedTgtRow.date,
+        symbol: normalizeBacktestSymbol(savedTgtRow.symbol),
+        data: {
+          attempts: Array.isArray(savedTgtRow.data?.attempts)
+            ? (savedTgtRow.data.attempts as BacktestAttempt[])
+            : [],
+        },
+        created_at: savedTgtRow.created_at,
+        updated_at: savedTgtRow.updated_at,
+      };
+      serverUpdatedAtRef.current[tgtKey] = confirmedTarget.updated_at || nowIso;
+
+      if (isSameRow) {
+        setBacktestsMap((prev) => {
+          const next = { ...prev, [tgtKey]: confirmedTarget };
+          mapRef.current = next;
+          writeLocalMirrorNonDestructive(userId, next);
+          return next;
+        });
+        setLastSavedAt(new Date().toISOString());
+        setLastError(null);
+        setHonestStatus('saved');
+        return {
+          ok: true,
+          targetAttemptId: resolvedTargetAttemptId,
+          movedTradeNumber,
+        };
+      }
+
+      // Step 2: Target is CONFIRMED on server -> now remove trade from SOURCE and renumber!
+      const nextSourceAttempts = (srcRec.data?.attempts || []).map((att) => {
+        if (att.id !== params.sourceAttemptId) return att;
+        const remaining = (att.trades || [])
+          .filter((t) => t.id !== params.updatedTrade.id)
+          .map((t, idx) => ({ ...t, n: idx + 1 }));
+        return { ...att, updatedAt: nowIso, trades: remaining };
+      });
+
+      const nextSourceRecord: BacktestRecord = {
+        ...srcRec,
+        data: { attempts: nextSourceAttempts },
+        updated_at: nowIso,
+      };
+
+      setBacktestsMap((prev) => {
+        const next = {
+          ...prev,
+          [tgtKey]: confirmedTarget,
+          [srcKey]: nextSourceRecord,
+        };
+        mapRef.current = next;
+        writeLocalMirrorNonDestructive(userId, next);
+        return next;
+      });
+
+      // Queue & save source cleanup immediately (with tombstone so merge keeps it removed)
+      const srcRes = await queueAndSaveNow(srcKey, nextSourceRecord, {
+        deletedTradeIds: [params.updatedTrade.id],
+      });
+
+      if (!srcRes.ok) {
+        // Target IS saved safely; source cleanup stays queued in IndexedDB and will auto-retry!
+        return {
+          ok: true,
+          targetAttemptId: resolvedTargetAttemptId,
+          movedTradeNumber,
+        };
+      }
+
+      return {
+        ok: true,
+        targetAttemptId: resolvedTargetAttemptId,
+        movedTradeNumber,
+      };
+    },
+    [userId, fetchSingleServerRecord, queueAndSaveNow]
+  );
+
+  /**
+   * Phase 1 §11: Re-links an orphan storage chart file to an existing trade (or chosen slot).
+   */
+  const relinkOrphanChartToTrade = useCallback(
+    async (params: {
+      dateIso: string;
+      symbol: string;
+      attemptId: string;
+      tradeId: string;
+      slot: TradeChartSlot;
+      imagePath: string;
+      sizeBytes?: number | null;
+    }): Promise<{ ok: boolean; errorText?: string }> => {
+      const sym = normalizeBacktestSymbol(params.symbol);
+      const key = makeBacktestKey(params.dateIso, sym);
+      const existing = mapRef.current[key];
+      if (!existing) {
+        return { ok: false, errorText: 'Selected day record was not found.' };
+      }
+
+      const nowIso = new Date().toISOString();
+      const attachment: TradeChartAttachment = {
+        slot: params.slot,
+        type: 'upload',
+        imagePath: params.imagePath,
+        sizeBytes: params.sizeBytes || undefined,
+        addedAt: nowIso,
+      };
+
+      let found = false;
+      const nextAttempts = (existing.data?.attempts || []).map((att) => {
+        if (att.id !== params.attemptId) return att;
+        return {
+          ...att,
+          updatedAt: nowIso,
+          trades: (att.trades || []).map((t) => {
+            if (t.id !== params.tradeId) return t;
+            found = true;
+            const withoutSlot = (t.charts || []).filter(
+              (c) => c.slot !== params.slot
+            );
+            const nextCharts = [...withoutSlot, attachment].sort(
+              (a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot)
+            );
+            return { ...t, charts: nextCharts, updatedAt: nowIso };
+          }),
+        };
+      });
+
+      if (!found) {
+        return { ok: false, errorText: 'Selected trade was not found.' };
+      }
+
+      const nextRecord: BacktestRecord = {
+        ...existing,
+        data: { attempts: nextAttempts },
+        updated_at: nowIso,
+      };
+
+      setBacktestsMap((prev) => {
+        const next = { ...prev, [key]: nextRecord };
+        mapRef.current = next;
+        return next;
+      });
+
+      return await queueAndSaveNow(key, nextRecord);
+    },
+    [queueAndSaveNow]
+  );
+
+  /**
+   * Phase 2 §12 & §13: Merges incoming BacktestRecords (from local recovery or JSON backup)
+   * onto the server by attempt id & trade id (union, no duplicates, NEVER deletes).
+   */
+  const importMergedBacktestRecords = useCallback(
+    async (
+      incomingRecords: BacktestRecord[]
+    ): Promise<BacktestImportSummary> => {
+      const summary: BacktestImportSummary = {
+        daysSynced: 0,
+        attemptsAdded: 0,
+        tradesAdded: 0,
+        chartsCount: 0,
+        errors: [],
+      };
+
+      if (!userId || !isSupabaseConfigured) {
+        summary.errors.push('Not signed in or cloud database not configured.');
+        return summary;
+      }
+
+      setHonestStatus('saving');
+
+      const nextMap: Record<string, BacktestRecord> = { ...mapRef.current };
+
+      for (const rawRec of incomingRecords) {
+        if (!rawRec?.date || !Array.isArray(rawRec?.data?.attempts)) continue;
+        const sym = normalizeBacktestSymbol(rawRec.symbol);
+        const key = makeBacktestKey(rawRec.date, sym);
+
+        try {
+          const fetched = await fetchSingleServerRecord(userId, rawRec.date, sym);
+          if (fetched.error) {
+            const msg = formatSupabaseError(fetched.error);
+            if (isMissingBacktestsTableError(fetched.error)) {
+              setNeedsTableSetup(true);
+            }
+            summary.errors.push(`${rawRec.date} ${sym}: ${msg}`);
+            continue;
+          }
+
+          const serverBefore = fetched.record;
+          const beforeAttIds = new Set(
+            (serverBefore?.data?.attempts || []).map((a) => a.id)
+          );
+          const beforeTradeIds = new Set<string>();
+          for (const a of serverBefore?.data?.attempts || []) {
+            for (const t of a.trades || []) beforeTradeIds.add(t.id);
+          }
+
+          const merged = mergeBacktestRecords(
+            serverBefore,
+            { ...rawRec, symbol: sym, user_id: userId },
+            { isAdditiveRecovery: true }
+          );
+
+          const nowIso = new Date().toISOString();
+          const { data: savedRow, error: upErr } = await supabase
+            .from('backtests')
+            .upsert(
+              {
+                user_id: userId,
+                date: merged.date,
+                symbol: sym,
+                data: merged.data,
+                updated_at: nowIso,
+              },
+              { onConflict: 'user_id,date,symbol' }
+            )
+            .select('id, user_id, date, symbol, data, created_at, updated_at')
+            .single();
+
+          if (upErr) {
+            const msg = formatSupabaseError(upErr);
+            summary.errors.push(`${rawRec.date} ${sym}: ${msg}`);
+            continue;
+          }
+
+          const confirmed: BacktestRecord = {
+            id: savedRow.id,
+            user_id: savedRow.user_id,
+            date: savedRow.date,
+            symbol: normalizeBacktestSymbol(savedRow.symbol),
+            data: {
+              attempts: Array.isArray(savedRow.data?.attempts)
+                ? (savedRow.data.attempts as BacktestAttempt[])
+                : [],
+            },
+            created_at: savedRow.created_at,
+            updated_at: savedRow.updated_at,
+          };
+
+          nextMap[key] = confirmed;
+          serverUpdatedAtRef.current[key] = confirmed.updated_at || nowIso;
+          summary.daysSynced += 1;
+
+          for (const a of confirmed.data.attempts) {
+            if (!beforeAttIds.has(a.id)) summary.attemptsAdded += 1;
+            for (const t of a.trades || []) {
+              if (!beforeTradeIds.has(t.id)) summary.tradesAdded += 1;
+              summary.chartsCount += (t.charts || []).length;
+            }
+          }
+        } catch (err) {
+          summary.errors.push(
+            `${rawRec.date} ${sym}: ${err instanceof Error ? err.message : 'Import failed'}`
+          );
+        }
+      }
+
+      setBacktestsMap(nextMap);
+      mapRef.current = nextMap;
+      writeLocalMirrorNonDestructive(userId, nextMap);
+
+      if (summary.errors.length > 0) {
+        setLastError(summary.errors[0]);
+        setHonestStatus('error');
+      } else {
+        setLastSavedAt(new Date().toISOString());
+        setLastError(null);
+        setHonestStatus('saved');
+      }
+
+      return summary;
+    },
+    [userId, fetchSingleServerRecord]
   );
 
   const clearBacktestsOnLogout = useCallback(() => {
-    Object.values(timersRef.current).forEach((id) => window.clearTimeout(id));
-    timersRef.current = {};
-    // SAFETY: Never clear localStorage backtest data on logout/auto-lock so unsynced data is never lost
+    // SAFETY: Never clear IndexedDB or localStorage on logout/auto-lock!
     setBacktestsMap({});
     mapRef.current = {};
+    serverUpdatedAtRef.current = {};
     setNeedsTableSetup(false);
     setLoadError(null);
-    setBacktestSyncStatus('saved');
-  }, []);
+    setLastError(null);
+    setLastSavedAt(null);
+    updatePendingCountState(0);
+    setHonestStatus('saved');
+  }, [updatePendingCountState]);
+
+  // Compatible SyncStatus for the global top bar pill (never lies when backtests failed or queued)
+  const backtestSyncStatus: SyncStatus =
+    honestStatus === 'error' || honestStatus === 'queued'
+      ? 'offline'
+      : honestStatus === 'saving'
+        ? 'saving'
+        : 'saved';
 
   return {
     backtestsMap,
     isLoadingBacktests,
     backtestSyncStatus,
+    honestStatus,
     needsTableSetup,
     loadError,
     lastSavedAt,
     lastError,
-    retryLoadBacktests: loadFromCloud,
+    pendingQueueCount,
+    retryLoadBacktests: () => loadFromCloud({ silent: false }),
+    syncFromServerSilent: () => loadFromCloud({ silent: true }),
+    flushPendingQueue,
+    setHasUnsavedDraftNotes,
     createAttempt,
     updateAttemptMeta,
     addBacktestTrade,
@@ -623,6 +1661,9 @@ export function useBacktests(
     deleteBacktestTrade,
     deleteAttempt,
     deleteBacktestDay,
+    moveBacktestTrade,
+    relinkOrphanChartToTrade,
+    importMergedBacktestRecords,
     clearBacktestsOnLogout,
   };
 }

@@ -39,6 +39,7 @@ export interface BacktestTrade {
   charts: TradeChartAttachment[];
   reviewNote?: string;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface BacktestAttempt {
@@ -50,6 +51,7 @@ export interface BacktestAttempt {
   dayKnown: boolean; // true automatically for attempt 2+
   trades: BacktestTrade[];
   notes: string;
+  updatedAt?: string;
 }
 
 export interface BacktestDayData {

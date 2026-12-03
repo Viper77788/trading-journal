@@ -7,7 +7,10 @@ import {
   BarChart3,
   AlertCircle,
   RefreshCw,
+  Check,
+  CloudOff,
 } from 'lucide-react';
+import { HonestBacktestStatus } from '../hooks/useBacktests';
 import {
   BacktestAttempt,
   BacktestRecord,
@@ -63,8 +66,16 @@ export interface BacktestPageProps {
   backtestsMap: Record<string, BacktestRecord>;
   isLoadingBacktests: boolean;
   backtestSyncStatus: SyncStatus;
+  honestStatus: HonestBacktestStatus;
+  lastSavedAt: string | null;
+  lastError: string | null;
+  pendingQueueCount: number;
+  needsTableSetup: boolean;
   loadError: string | null;
   onRetryLoad: () => void;
+  onSyncFromServer: () => void;
+  onFlushQueue: () => Promise<unknown>;
+  onDraftNotesDirtyChange: (isDirty: boolean) => void;
   daysMap: Record<string, DayRecord>;
   settings: AccountSettings;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
@@ -117,13 +128,32 @@ const SUB_TABS: Array<{
   { id: 'stats', label: 'STATS', icon: BarChart3 },
 ];
 
+function formatTimeHHMM(iso?: string | null): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch {
+    return '';
+  }
+}
+
 export const BacktestPage: React.FC<BacktestPageProps> = ({
   userId,
   backtestsMap,
   isLoadingBacktests,
   backtestSyncStatus,
+  honestStatus,
+  lastSavedAt,
+  lastError,
+  pendingQueueCount,
+  needsTableSetup,
   loadError,
   onRetryLoad,
+  onSyncFromServer,
+  onFlushQueue,
+  onDraftNotesDirtyChange,
   daysMap,
   settings,
   onUpdateSettings,
@@ -139,6 +169,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   const [subTab, setSubTab] = useState<BacktestSubTabId>(
     () => rememberedBacktestSubTab
   );
+  const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
 
   const btSettings: BacktestSettings = useMemo(
     () => ({
@@ -148,6 +179,12 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     [settings.backtestSettings]
   );
 
+  // Reload from server whenever BACKTEST tab opens (server is source of truth)
+  useEffect(() => {
+    void onSyncFromServer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const initialLatest = useMemo(
     () => getLatestBacktestedRecord(backtestsMap),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,7 +192,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   );
 
   const [selectedDate, setSelectedDate] = useState<string>(
-    () => initialLatest?.date || getTodayDateISO()
+    () => initialLatest?.date || btSettings.lastDate || getTodayDateISO()
   );
   const [selectedSymbol, setSelectedSymbol] = useState<string>(() =>
     normalizeBacktestSymbol(
@@ -166,7 +203,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     null
   );
 
-  // If backtests finish loading asynchronously and the user hasn't picked a date yet, default to last backtested date
+  // If backtests finish loading asynchronously and the user hasn't picked a date yet, default to most recent server date (or backtestSettings.lastDate)
   const userPickedDateRef = useRef<boolean>(Boolean(initialLatest));
   useEffect(() => {
     if (userPickedDateRef.current || isLoadingBacktests) return;
@@ -176,8 +213,11 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       setSelectedDate(latest.date);
       setSelectedSymbol(normalizeBacktestSymbol(latest.symbol));
       setSelectedAttemptId(null);
+    } else if (btSettings.lastDate) {
+      userPickedDateRef.current = true;
+      setSelectedDate(btSettings.lastDate);
     }
-  }, [backtestsMap, isLoadingBacktests]);
+  }, [backtestsMap, isLoadingBacktests, btSettings.lastDate]);
 
   const handleSelectSubTab = useCallback((next: BacktestSubTabId) => {
     rememberedBacktestSubTab = next;
@@ -195,6 +235,17 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     },
     [btSettings, onUpdateSettings]
   );
+
+  const handleManualSyncClick = useCallback(async () => {
+    if (isManualSyncing) return;
+    setIsManualSyncing(true);
+    try {
+      await onFlushQueue();
+      await onSyncFromServer();
+    } finally {
+      setIsManualSyncing(false);
+    }
+  }, [isManualSyncing, onFlushQueue, onSyncFromServer]);
 
   const activeRecordKey = makeBacktestKey(selectedDate, selectedSymbol);
   const activeRecord = backtestsMap[activeRecordKey];
@@ -321,36 +372,124 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
           })}
         </div>
 
-        {/* Integrated lavender PRACTICE MODE chip (replaces separate banner row) */}
-        <span
-          data-testid="backtest-practice-chip"
-          title="PRACTICE MODE - not counted in journal stats"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] lg:text-[14px] font-extrabold text-[#5C3D2E] whitespace-nowrap shrink-0"
-        >
-          <FlaskConical className="w-3.5 h-3.5 text-[#5C3D2E] shrink-0" />
-          <span>
-            PRACTICE MODE
-            <span className="hidden lg:inline">
-              {' '}
-              - not counted in journal stats
+        {/* Right side: Honest Sync Status Chip + Small Sync Icon Button + Practice Mode Chip */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* ONE Honest Status Chip in a Fixed Place */}
+          {honestStatus === 'saving' || isManualSyncing ? (
+            <span
+              data-testid="bt-honest-sync-chip"
+              data-status="saving"
+              className="h-[34px] px-2.5 rounded-full bg-[#F7E2A0] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>Saving...</span>
+            </span>
+          ) : honestStatus === 'error' || needsTableSetup ? (
+            <button
+              type="button"
+              data-testid="bt-honest-sync-chip"
+              data-status="error"
+              onClick={() => void handleManualSyncClick()}
+              title={
+                lastError ||
+                loadError ||
+                'Save failed. Click to retry syncing with server.'
+              }
+              className="h-[34px] px-2.5 rounded-full bg-[#F5B8B0] border-2 border-[#9B2C20] text-[13.5px] font-extrabold text-[#9B2C20] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {pendingQueueCount > 0
+                  ? `Not saved (${pendingQueueCount}) - Retry`
+                  : 'Not saved - Retry'}
+              </span>
+            </button>
+          ) : pendingQueueCount > 0 || honestStatus === 'queued' ? (
+            <button
+              type="button"
+              data-testid="bt-honest-sync-chip"
+              data-status="queued"
+              onClick={() => void handleManualSyncClick()}
+              title={
+                lastError ||
+                `${pendingQueueCount} change(s) stored safely on this device and waiting to sync.`
+              }
+              className="h-[34px] px-2.5 rounded-full bg-[#F7E2A0] border-2 border-[#9B2C20] text-[13.5px] font-extrabold text-[#9B2C20] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <CloudOff className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {pendingQueueCount}{' '}
+                {pendingQueueCount === 1 ? 'change' : 'changes'} waiting to sync
+              </span>
+            </button>
+          ) : (
+            <span
+              data-testid="bt-honest-sync-chip"
+              data-status="saved"
+              title={
+                lastSavedAt
+                  ? `Confirmed saved on server at ${new Date(lastSavedAt).toLocaleTimeString()}`
+                  : 'Synced with server'
+              }
+              className="h-[34px] px-2.5 rounded-full bg-[#BFE3C0] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#2F6B3A] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Check className="w-3.5 h-3.5 stroke-[2.6] shrink-0" />
+              <span>
+                {lastSavedAt ? `Saved at ${formatTimeHHMM(lastSavedAt)}` : 'Synced'}
+              </span>
+            </span>
+          )}
+
+          {/* Small Sync Icon Button */}
+          <button
+            type="button"
+            data-testid="bt-sync-now-btn"
+            disabled={isManualSyncing || isLoadingBacktests}
+            onClick={() => void handleManualSyncClick()}
+            title="Sync backtests with server now"
+            aria-label="Sync backtests with server now"
+            className="w-[34px] h-[34px] rounded-xl bg-[#FFFBF2] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${isManualSyncing ? 'animate-spin' : ''}`}
+            />
+          </button>
+
+          {/* Integrated lavender PRACTICE MODE chip */}
+          <span
+            data-testid="backtest-practice-chip"
+            title="PRACTICE MODE - not counted in journal stats"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] lg:text-[14px] font-extrabold text-[#5C3D2E] whitespace-nowrap shrink-0"
+          >
+            <FlaskConical className="w-3.5 h-3.5 text-[#5C3D2E] shrink-0" />
+            <span>
+              PRACTICE MODE
+              <span className="hidden xl:inline">
+                {' '}
+                - not counted in journal stats
+              </span>
             </span>
           </span>
-        </span>
+        </div>
       </div>
 
-      {/* Calm Inline Error Banner (if cloud load failed) */}
-      {loadError && (
+      {/* Prominent Error Banner (if table missing or cloud load/save failed — NEVER hidden) */}
+      {(loadError || needsTableSetup) && (
         <div
           data-testid="backtest-load-error"
-          className="shrink-0 px-3 py-2 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 text-[15px] font-extrabold text-[#9B2C20]"
+          className="shrink-0 px-3 py-2 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-[15px] font-extrabold text-[#9B2C20]"
         >
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-2 min-w-0">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{loadError}</span>
+            <span className="truncate">
+              {needsTableSetup
+                ? 'Supabase "backtests" table is missing — run the SQL in SETTINGS > Backtest > Data Check before saving across devices.'
+                : loadError}
+            </span>
           </span>
           <button
             type="button"
-            onClick={onRetryLoad}
+            onClick={() => void handleManualSyncClick()}
             className="h-[34px] px-3 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -384,6 +523,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                   userPickedDateRef.current = true;
                   setSelectedDate(d);
                   setSelectedAttemptId(null);
+                  handleUpdateBacktestSettings({ lastDate: d });
                 }}
                 selectedSymbol={selectedSymbol}
                 onSelectSymbol={(s) => {
@@ -403,6 +543,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
                 onOpenViewer={handleOpenAttemptViewer}
+                onDraftNotesDirtyChange={onDraftNotesDirtyChange}
                 onNotify={onNotify}
               />
             )}

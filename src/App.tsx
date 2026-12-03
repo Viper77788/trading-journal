@@ -174,10 +174,16 @@ export default function App() {
     backtestsMap,
     isLoadingBacktests,
     backtestSyncStatus,
+    honestStatus: backtestHonestStatus,
+    needsTableSetup: backtestNeedsTableSetup,
     loadError: backtestLoadError,
     lastSavedAt: backtestLastSavedAt,
     lastError: backtestLastError,
+    pendingQueueCount: backtestPendingQueueCount,
     retryLoadBacktests,
+    syncFromServerSilent: syncBacktestsFromServerSilent,
+    flushPendingQueue: flushBacktestPendingQueue,
+    setHasUnsavedDraftNotes: setBacktestDraftNotesDirty,
     createAttempt,
     updateAttemptMeta,
     addBacktestTrade,
@@ -185,6 +191,7 @@ export default function App() {
     deleteBacktestTrade,
     deleteAttempt,
     deleteBacktestDay,
+    relinkOrphanChartToTrade,
     clearBacktestsOnLogout,
   } = useBacktests(userId, addToast);
 
@@ -448,8 +455,16 @@ export default function App() {
                     backtestsMap={backtestsMap}
                     isLoadingBacktests={isLoadingBacktests}
                     backtestSyncStatus={backtestSyncStatus}
+                    honestStatus={backtestHonestStatus}
+                    lastSavedAt={backtestLastSavedAt}
+                    lastError={backtestLastError}
+                    pendingQueueCount={backtestPendingQueueCount}
+                    needsTableSetup={backtestNeedsTableSetup}
                     loadError={backtestLoadError}
                     onRetryLoad={retryLoadBacktests}
+                    onSyncFromServer={syncBacktestsFromServerSilent}
+                    onFlushQueue={flushBacktestPendingQueue}
+                    onDraftNotesDirtyChange={setBacktestDraftNotesDirty}
                     daysMap={daysMap}
                     settings={settings}
                     onUpdateSettings={updateAccountSettings}
@@ -495,6 +510,8 @@ export default function App() {
                     userEmail={userEmail}
                     backtestLastSavedAt={backtestLastSavedAt}
                     backtestLastError={backtestLastError}
+                    backtestQueuedCount={backtestPendingQueueCount}
+                    onRelinkOrphanChart={relinkOrphanChartToTrade}
                     onUpdateSettings={updateAccountSettings}
                     onExportJson={handleExportJson}
                     onNotify={addToast}
