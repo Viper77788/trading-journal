@@ -45,6 +45,7 @@ import { shiftDateISO, formatReadableDate } from '../../utils/formatters';
 import { prefetchBacktestSignedUrls } from '../../utils/chartStorage';
 import { ChartThumb } from '../ChartThumbnail';
 import { SyncStatus } from '../../hooks/useTrades';
+import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 
 const LazyBacktestQuickAddModal = React.lazy(
@@ -62,6 +63,7 @@ interface BacktestLogTabProps {
   selectedAttemptId: string | null;
   onSelectAttemptId: (attemptId: string | null) => void;
   record: BacktestRecord | undefined;
+  backtestsMap: Record<string, BacktestRecord>;
   settings: AccountSettings;
   backtestSyncStatus: SyncStatus;
   onUpdateBacktestSettings: (patch: Partial<BacktestSettings>) => void;
@@ -95,6 +97,15 @@ interface BacktestLogTabProps {
     attemptId: string,
     tradeId: string
   ) => void;
+  onMoveTrade: (params: {
+    sourceDate: string;
+    sourceSymbol: string;
+    sourceAttemptId: string;
+    targetDate: string;
+    targetSymbol: string;
+    targetAttemptId: string | null;
+    updatedTrade: BacktestTrade;
+  }) => Promise<MoveBacktestTradeResult>;
   onOpenViewer: (
     dateIso: string,
     symbol: string,
@@ -107,7 +118,9 @@ interface BacktestLogTabProps {
   onClearPendingRebuildOrphan?: () => void;
   onNotify?: (
     title: string,
-    type: 'success' | 'warning' | 'error' | 'info'
+    type: 'success' | 'warning' | 'error' | 'info',
+    actionLabel?: string,
+    onAction?: () => void
   ) => void;
 }
 
@@ -242,6 +255,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   selectedAttemptId,
   onSelectAttemptId,
   record,
+  backtestsMap,
   settings,
   onUpdateBacktestSettings,
   onCreateAttempt,
@@ -249,6 +263,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
+  onMoveTrade,
   onOpenViewer,
   onDraftNotesDirtyChange,
   pendingRebuildOrphan,
@@ -496,11 +511,27 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
     [onUpdateBacktestSettings, selectedSymbol]
   );
 
+  const formatShortMonthDay = (iso: string): string => {
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+
   const handleSaveFromModal = useCallback(
     (
       payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string },
-      mode: 'close' | 'addNext'
+      mode: 'close' | 'addNext',
+      targetOpts?: { targetDate: string; targetAttemptId: string | null }
     ) => {
+      const targetDate = targetOpts?.targetDate || selectedDate;
+      const targetAttemptId =
+        targetOpts && targetOpts.targetDate !== selectedDate
+          ? targetOpts.targetAttemptId
+          : targetOpts?.targetAttemptId || activeAttempt?.id || null;
+
       if (editingTrade && activeAttempt) {
         onUpdateTrade(
           selectedDate,
@@ -516,18 +547,33 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
       }
 
       const res = onAddTrade(
-        selectedDate,
+        targetDate,
         selectedSymbol,
-        activeAttempt?.id || null,
+        targetAttemptId,
         payload
       );
-      onSelectAttemptId(res.attemptId);
-      setLastAddedTradeId(res.trade.id);
-      window.setTimeout(() => setLastAddedTradeId(null), 500);
+
+      if (targetDate === selectedDate) {
+        onSelectAttemptId(res.attemptId);
+        setLastAddedTradeId(res.trade.id);
+        window.setTimeout(() => setLastAddedTradeId(null), 500);
+      } else {
+        const shortLabel = formatShortMonthDay(targetDate);
+        onNotify?.(
+          `Saved #${res.trade.n} to ${shortLabel}`,
+          'success',
+          'View day',
+          () => {
+            onSelectDate(targetDate);
+            onSelectAttemptId(res.attemptId);
+          }
+        );
+      }
 
       if (mode === 'close') {
         setIsQuickAddOpen(false);
         setEditingTrade(null);
+        setPreAttachedChart(null);
       }
 
       return { savedNumber: res.trade.n };
@@ -540,6 +586,56 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
       selectedSymbol,
       onNotify,
       onAddTrade,
+      onSelectAttemptId,
+      onSelectDate,
+    ]
+  );
+
+  const handleMoveFromModal = useCallback(
+    async (params: {
+      targetDate: string;
+      targetAttemptId: string | null;
+      updatedTrade: BacktestTrade;
+    }): Promise<MoveBacktestTradeResult> => {
+      if (!activeAttempt) {
+        return { ok: false, error: 'Source attempt not found.' };
+      }
+      const res = await onMoveTrade({
+        sourceDate: selectedDate,
+        sourceSymbol: selectedSymbol,
+        sourceAttemptId: activeAttempt.id,
+        targetDate: params.targetDate,
+        targetSymbol: selectedSymbol,
+        targetAttemptId: params.targetAttemptId,
+        updatedTrade: params.updatedTrade,
+      });
+
+      if (res.ok) {
+        setIsQuickAddOpen(false);
+        setEditingTrade(null);
+        const shortLabel = formatShortMonthDay(params.targetDate);
+        onNotify?.(
+          `Moved to ${shortLabel}`,
+          'success',
+          'View day',
+          () => {
+            onSelectDate(params.targetDate);
+            if (res.targetAttemptId) {
+              onSelectAttemptId(res.targetAttemptId);
+            }
+          }
+        );
+      }
+
+      return res;
+    },
+    [
+      activeAttempt,
+      onMoveTrade,
+      selectedDate,
+      selectedSymbol,
+      onNotify,
+      onSelectDate,
       onSelectAttemptId,
     ]
   );
@@ -1220,8 +1316,10 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
             userId={userId}
             dateIso={selectedDate}
             symbol={selectedSymbol}
+            attemptId={activeAttempt?.id || null}
             attemptNumber={currentAttemptNumber}
             nextTradeNumber={nextTradeNumber}
+            backtestsMap={backtestsMap}
             editingTrade={editingTrade}
             initialChartAttachment={preAttachedChart}
             backtestSettings={btSettings}
@@ -1232,6 +1330,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
             }}
             onRememberSession={handleRememberSession}
             onSaveTrade={handleSaveFromModal}
+            onMoveTrade={handleMoveFromModal}
             onDeleteTrade={handleDeleteFromModal}
           />
         </Suspense>

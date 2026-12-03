@@ -195,6 +195,7 @@ export default function App() {
     deleteBacktestTrade,
     deleteAttempt,
     deleteBacktestDay,
+    moveBacktestTrade,
     relinkOrphanChartToTrade,
     importMergedBacktestRecords,
     clearBacktestsOnLogout,
@@ -500,6 +501,7 @@ export default function App() {
                     onDeleteTrade={deleteBacktestTrade}
                     onDeleteAttempt={deleteAttempt}
                     onDeleteBacktestDay={deleteBacktestDay}
+                    onMoveTrade={moveBacktestTrade}
                     onNotify={addToast}
                   />
                 )}

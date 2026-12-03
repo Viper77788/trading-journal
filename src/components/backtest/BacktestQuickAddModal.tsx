@@ -8,15 +8,24 @@ import {
   RefreshCw,
   AlertCircle,
   Plus,
+  ChevronLeft,
+  ChevronRight,
+  CalendarDays,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { Overlay, OverlayHeader } from '../Overlay';
 import {
   BACKTEST_SESSIONS,
   BacktestDirection,
+  BacktestRecord,
   BacktestSession,
   BacktestTrade,
   isKnownBacktestSession,
+  makeBacktestKey,
+  normalizeBacktestSymbol,
 } from '../../types/backtest';
+import { shiftDateISO } from '../../utils/formatters';
+import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import {
   BacktestSettings,
   DEFAULT_BACKTEST_SETTINGS,
@@ -55,13 +64,24 @@ const SLOT_LABELS: Record<TradeChartSlot, string> = {
   extra: 'Extra',
 };
 
+function formatShortMonthDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export interface BacktestQuickAddModalProps {
   isOpen: boolean;
   userId: string;
   dateIso: string;
   symbol: string;
+  attemptId?: string | null;
   attemptNumber: number;
   nextTradeNumber: number;
+  backtestsMap?: Record<string, BacktestRecord>;
   editingTrade: BacktestTrade | null;
   initialChartAttachment?: TradeChartAttachment | null;
   backtestSettings: BacktestSettings;
@@ -69,8 +89,14 @@ export interface BacktestQuickAddModalProps {
   onRememberSession: (session: BacktestSession) => void;
   onSaveTrade: (
     payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string },
-    mode: 'close' | 'addNext'
+    mode: 'close' | 'addNext',
+    targetOpts?: { targetDate: string; targetAttemptId: string | null }
   ) => { savedNumber: number } | void;
+  onMoveTrade?: (params: {
+    targetDate: string;
+    targetAttemptId: string | null;
+    updatedTrade: BacktestTrade;
+  }) => Promise<MoveBacktestTradeResult>;
   onDeleteTrade?: (trade: BacktestTrade) => void;
 }
 
@@ -79,14 +105,17 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   userId,
   dateIso,
   symbol,
+  attemptId = null,
   attemptNumber,
   nextTradeNumber,
+  backtestsMap = {},
   editingTrade,
   initialChartAttachment = null,
   backtestSettings,
   onClose,
   onRememberSession,
   onSaveTrade,
+  onMoveTrade,
   onDeleteTrade,
 }) => {
   const isEditing = Boolean(editingTrade);
@@ -106,6 +135,10 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
 
   const [draftTradeId, setDraftTradeId] = useState<string>(
     () => `bt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  );
+  const [modalDate, setModalDate] = useState<string>(dateIso);
+  const [targetAttemptId, setTargetAttemptId] = useState<string>(
+    attemptId || ''
   );
   const [direction, setDirection] = useState<BacktestDirection>('long');
   const [session, setSession] = useState<BacktestSession>(defaultSession);
@@ -127,13 +160,18 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     useState<TradeChartSlot | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
 
-  // Validation, saved confirmation, and close/delete confirms
+  // Validation, saved confirmation, and close/delete/move confirms
   const [resultError, setResultError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState<boolean>(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState<boolean>(false);
+  const [pendingMovePayload, setPendingMovePayload] =
+    useState<BacktestTrade | null>(null);
+  const [isMoving, setIsMoving] = useState<boolean>(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   const resultInputRef = useRef<HTMLInputElement | null>(null);
+  const moveCancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const tvInputRef = useRef<HTMLInputElement | null>(null);
   const chartsRef = useRef<TradeChartAttachment[]>(charts);
@@ -150,7 +188,12 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     setTargetSlotForInput(null);
     setConfirmDiscardOpen(false);
     setConfirmDeleteOpen(false);
+    setPendingMovePayload(null);
+    setMoveError(null);
+    setIsMoving(false);
     setSavedNotice(null);
+    setModalDate(dateIso);
+    setTargetAttemptId(attemptId || '');
 
     if (editingTrade) {
       const existingTags = (editingTrade.tags || []).filter(
@@ -204,6 +247,92 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     };
   }, []);
 
+  // Attempts available on the chosen modalDate for this symbol
+  const targetDayAttempts = useMemo(() => {
+    const key = makeBacktestKey(modalDate, normalizeBacktestSymbol(symbol));
+    const rec = backtestsMap[key];
+    return (rec?.data?.attempts || [])
+      .slice()
+      .sort((a, b) => a.number - b.number);
+  }, [backtestsMap, modalDate, symbol]);
+
+  // Whenever modalDate changes, default targetAttemptId to the latest attempt on that date
+  const handleChangeModalDate = useCallback(
+    (nextDate: string) => {
+      if (!nextDate || !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return;
+      setModalDate(nextDate);
+      setMoveError(null);
+      if (nextDate === dateIso && attemptId) {
+        setTargetAttemptId(attemptId);
+        return;
+      }
+      const key = makeBacktestKey(nextDate, normalizeBacktestSymbol(symbol));
+      const rec = backtestsMap[key];
+      const list = (rec?.data?.attempts || [])
+        .slice()
+        .sort((a, b) => a.number - b.number);
+      if (list.length > 0) {
+        setTargetAttemptId(list[list.length - 1].id);
+      } else {
+        setTargetAttemptId('');
+      }
+    },
+    [backtestsMap, symbol, dateIso, attemptId]
+  );
+
+  // Live header attempt label & next trade number for the selected modalDate
+  const resolvedTargetAttempt = useMemo(() => {
+    if (targetAttemptId === '__NEW__') return null;
+    if (targetAttemptId) {
+      const found = targetDayAttempts.find((a) => a.id === targetAttemptId);
+      if (found) return found;
+    }
+    return targetDayAttempts.length > 0
+      ? targetDayAttempts[targetDayAttempts.length - 1]
+      : null;
+  }, [targetAttemptId, targetDayAttempts]);
+
+  const liveAttemptLabel = useMemo(() => {
+    if (targetAttemptId === '__NEW__') {
+      const nextNum =
+        targetDayAttempts.reduce((m, a) => Math.max(m, a.number), 0) + 1;
+      return `Attempt ${nextNum} (New)`;
+    }
+    if (resolvedTargetAttempt) {
+      return (
+        resolvedTargetAttempt.label || `Attempt ${resolvedTargetAttempt.number}`
+      );
+    }
+    if (modalDate === dateIso) {
+      return `Attempt ${attemptNumber}`;
+    }
+    return 'Attempt 1';
+  }, [
+    targetAttemptId,
+    targetDayAttempts,
+    resolvedTargetAttempt,
+    modalDate,
+    dateIso,
+    attemptNumber,
+  ]);
+
+  const liveNextTradeNumber = useMemo(() => {
+    if (editingTrade) return editingTrade.n;
+    if (targetAttemptId === '__NEW__') return 1;
+    if (modalDate === dateIso && (!resolvedTargetAttempt || resolvedTargetAttempt.id === attemptId)) {
+      return nextTradeNumber;
+    }
+    return (resolvedTargetAttempt?.trades?.length || 0) + 1;
+  }, [
+    editingTrade,
+    targetAttemptId,
+    modalDate,
+    dateIso,
+    resolvedTargetAttempt,
+    attemptId,
+    nextTradeNumber,
+  ]);
+
   // Risk calculation (uses backtest default risk %, or preserves existing trade's riskPct when editing)
   const effectiveRiskPct = useMemo(() => {
     if (
@@ -256,6 +385,10 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
         .map((c) => `${c.slot}:${c.imagePath || c.tvLink || ''}`)
         .join(',');
       return (
+        modalDate !== dateIso ||
+        (Boolean(attemptId) &&
+          Boolean(targetAttemptId) &&
+          targetAttemptId !== attemptId) ||
         resultInput.trim() !== origR ||
         direction !== editingTrade.direction ||
         followedPlan !== Boolean(editingTrade.followedPlan) ||
@@ -275,6 +408,10 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   }, [
     isOpen,
     editingTrade,
+    modalDate,
+    dateIso,
+    attemptId,
+    targetAttemptId,
     resultInput,
     direction,
     session,
@@ -375,7 +512,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
         setUploadProgress(90);
         const uploaded = await uploadChartBlobToStorage({
           userId,
-          dateIso: `backtest-${dateIso}`,
+          dateIso: `backtest-${modalDate}`,
           tradeId: draftTradeId,
           slot,
           blob: compressed.blob,
@@ -419,7 +556,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
         setTargetSlotForInput(null);
       }
     },
-    [userId, dateIso, draftTradeId, resolveChartSlot, editingTrade]
+    [userId, modalDate, draftTradeId, resolveChartSlot, editingTrade]
   );
 
   // Ctrl+V paste works anywhere inside the modal
@@ -539,10 +676,41 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       reviewNote: editingTrade?.reviewNote,
     };
 
-    const res = onSaveTrade(payload, isEditing ? 'close' : mode);
+    // EDIT mode with changed Market Date (or changed Attempt) -> confirm Move first!
+    const isDateOrAttemptChanged =
+      isEditing &&
+      editingTrade &&
+      (modalDate !== dateIso ||
+        (Boolean(attemptId) &&
+          Boolean(targetAttemptId) &&
+          targetAttemptId !== attemptId));
+
+    if (isDateOrAttemptChanged && editingTrade && onMoveTrade) {
+      setMoveError(null);
+      setPendingMovePayload({
+        ...editingTrade,
+        ...payload,
+        id: editingTrade.id,
+        n: editingTrade.n,
+        createdAt: editingTrade.createdAt,
+      });
+      return;
+    }
+
+    const res = onSaveTrade(
+      payload,
+      isEditing ? 'close' : mode,
+      {
+        targetDate: modalDate,
+        targetAttemptId:
+          targetAttemptId === '__NEW__'
+            ? '__NEW__'
+            : resolvedTargetAttempt?.id || null,
+      }
+    );
 
     if (!isEditing && mode === 'addNext') {
-      const savedNum = res?.savedNumber ?? nextTradeNumber;
+      const savedNum = res?.savedNumber ?? liveNextTradeNumber;
       setSavedNotice(`Saved #${savedNum}`);
       if (savedTimerRef.current !== null) {
         window.clearTimeout(savedTimerRef.current);
@@ -584,8 +752,53 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     }
   };
 
-  const displayTradeNumber = editingTrade ? editingTrade.n : nextTradeNumber;
+  const executeConfirmedMove = useCallback(
+    async (tradeToMove?: BacktestTrade | null) => {
+      const candidate = tradeToMove || pendingMovePayload;
+      if (!candidate || !onMoveTrade || isMoving) return;
+      setIsMoving(true);
+      setMoveError(null);
+      try {
+        const res = await onMoveTrade({
+          targetDate: modalDate,
+          targetAttemptId:
+            targetAttemptId === '__NEW__'
+              ? '__NEW__'
+              : resolvedTargetAttempt?.id || null,
+          updatedTrade: candidate,
+        });
+        if (res.ok) {
+          setPendingMovePayload(null);
+        } else {
+          setPendingMovePayload(null);
+          setMoveError(
+            res.error || 'Could not move trade. Original trade was kept safe.'
+          );
+        }
+      } catch (err) {
+        setPendingMovePayload(null);
+        setMoveError(
+          err instanceof Error
+            ? err.message
+            : 'Could not move trade. Original trade was kept safe.'
+        );
+      } finally {
+        setIsMoving(false);
+      }
+    },
+    [
+      pendingMovePayload,
+      onMoveTrade,
+      isMoving,
+      modalDate,
+      targetAttemptId,
+      resolvedTargetAttempt,
+    ]
+  );
+
+  const displayTradeNumber = liveNextTradeNumber;
   const showMistakeChips = !followedPlan || mistakesExpanded || selectedTags.length > 0;
+  const showAttemptDropdown = targetDayAttempts.length > 1;
 
   return (
     <>
@@ -615,7 +828,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
               ? `EDIT PRACTICE TRADE - #${displayTradeNumber}`
               : `ADD PRACTICE TRADE - #${displayTradeNumber}`
           }
-          subtitle={`${dateIso} · ${symbol} · Attempt ${attemptNumber}`}
+          subtitle={`${modalDate} · ${symbol} · ${liveAttemptLabel}`}
           onClose={handleRequestClose}
           closeLabel="Close modal"
           closeTestId="bt-modal-close-btn"
@@ -628,11 +841,112 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
           onKeyDown={handleFormKeyDown}
           className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFBF2]"
         >
-          {/* BODY: 16px gaps, fits 1920x1080 at 80% zoom without scrolling */}
+          {/* BODY: compact gaps so it fits 1920x1080 at 80% zoom without scrolling */}
           <div
             data-testid="bt-modal-body"
-            className="flex-1 min-h-0 panel-scroll p-4 flex flex-col gap-4"
+            className="flex-1 min-h-0 panel-scroll px-4 py-3 flex flex-col gap-3"
           >
+            {/* Market Date Row (with Prev/Next day buttons + Attempt picker when target date has multiple attempts) */}
+            <div
+              data-testid="bt-modal-market-date-row"
+              className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#8B5E3C]/30 shrink-0"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="bt-qa-market-date"
+                  className="text-[14px] font-extrabold uppercase text-[#8B5E3C] inline-flex items-center gap-1.5"
+                >
+                  <CalendarDays className="w-4 h-4 text-[#8B5E3C]" />
+                  <span>Market date</span>
+                </label>
+
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="bt-qa-date-prev"
+                    onClick={() =>
+                      handleChangeModalDate(shiftDateISO(modalDate, -1))
+                    }
+                    title="Previous day"
+                    aria-label="Previous market day"
+                    className="w-[36px] h-[38px] rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <input
+                    id="bt-qa-market-date"
+                    type="date"
+                    data-testid="bt-qa-date-input"
+                    value={modalDate}
+                    onChange={(e) => handleChangeModalDate(e.target.value)}
+                    className="h-[38px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-testid="bt-qa-date-next"
+                    onClick={() =>
+                      handleChangeModalDate(shiftDateISO(modalDate, 1))
+                    }
+                    title="Next day"
+                    aria-label="Next market day"
+                    className="w-[36px] h-[38px] rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {showAttemptDropdown && (
+                <div className="flex items-center gap-1.5">
+                  <label
+                    htmlFor="bt-qa-attempt-select"
+                    className="text-[13.5px] font-extrabold uppercase text-[#8B5E3C]"
+                  >
+                    Attempt
+                  </label>
+                  <select
+                    id="bt-qa-attempt-select"
+                    data-testid="bt-qa-attempt-select"
+                    value={
+                      targetAttemptId === '__NEW__'
+                        ? '__NEW__'
+                        : resolvedTargetAttempt?.id || ''
+                    }
+                    onChange={(e) => setTargetAttemptId(e.target.value)}
+                    className="h-[38px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] outline-none cursor-pointer"
+                  >
+                    {targetDayAttempts.map((att) => (
+                      <option key={att.id} value={att.id}>
+                        {att.label || `Attempt ${att.number}`} (
+                        {att.trades?.length || 0})
+                      </option>
+                    ))}
+                    <option value="__NEW__">+ New attempt</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {moveError && (
+              <div
+                data-testid="bt-move-error-banner"
+                className="p-2.5 rounded-xl bg-[#F5B8B0] border-2 border-[#9B2C20] text-[14.5px] font-extrabold text-[#9B2C20] flex flex-wrap items-center justify-between gap-2 shrink-0"
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="break-words">{moveError}</span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="bt-move-retry-btn"
+                  disabled={isMoving}
+                  onClick={() => executeSave('close')}
+                  className="h-[34px] px-3 rounded-lg bg-[#FFFDF7] border-2 border-[#5C3D2E] text-[14px] font-extrabold text-[#5C3D2E] cursor-pointer shrink-0"
+                >
+                  Retry move
+                </button>
+              </div>
+            )}
             {/* a) ONE ROW: DIRECTION (Long / Short) + SESSION (London | NY | Asia), each >= 48px high */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 shrink-0">
               <div className="sm:col-span-5 space-y-1.5">
@@ -1251,6 +1565,67 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
             </div>
           </footer>
         </form>
+      </Overlay>
+
+      {/* Nested Move Trade Confirm Dialog (when Market date / attempt changed in Edit mode) */}
+      <Overlay
+        isOpen={Boolean(pendingMovePayload)}
+        onClose={() => {
+          if (!isMoving) setPendingMovePayload(null);
+        }}
+        variant="confirm"
+        layer="confirm"
+        nested={true}
+        closeOnScrimClick={!isMoving}
+        initialFocusRef={moveCancelBtnRef}
+        ariaLabel="Confirm move practice trade"
+        testId="bt-move-confirm-dialog"
+        surfaceTestId="bt-move-confirm-surface"
+        surfaceClassName="max-w-[440px]"
+      >
+        <OverlayHeader
+          title="MOVE PRACTICE TRADE?"
+          icon={<ArrowRightLeft className="w-5 h-5 text-[#E2DCEB]" />}
+          onClose={() => {
+            if (!isMoving) setPendingMovePayload(null);
+          }}
+          closeLabel="Cancel move"
+          practiceStripe={true}
+        />
+        <div className="p-5 bg-[#FFFBF2] space-y-5">
+          <p
+            data-testid="bt-move-confirm-message"
+            className="text-[16px] font-bold text-[#5C3D2E] m-0 leading-relaxed"
+          >
+            Move trade #{editingTrade?.n} from {formatShortMonthDay(dateIso)} to{' '}
+            {formatShortMonthDay(modalDate)} ({liveAttemptLabel})?
+          </p>
+          <p className="text-[14px] font-semibold text-[#8B5E3C] m-0">
+            All notes, tags, review notes, and chart screenshots will move
+            safely with this trade.
+          </p>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              ref={moveCancelBtnRef}
+              type="button"
+              data-testid="bt-move-cancel-btn"
+              disabled={isMoving}
+              onClick={() => setPendingMovePayload(null)}
+              className="touch-btn h-[46px] px-5 rounded-xl bg-[#FFFDF7] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-testid="bt-move-confirm-btn"
+              disabled={isMoving}
+              onClick={() => void executeConfirmedMove()}
+              className="touch-btn h-[46px] px-5 rounded-xl bg-[#5C3D2E] border-2 border-[#5C3D2E] font-heading text-[16px] font-bold uppercase text-[#FFFBF2] cursor-pointer disabled:opacity-50"
+            >
+              {isMoving ? 'Moving...' : 'Move'}
+            </button>
+          </div>
+        </div>
       </Overlay>
 
       {/* Nested Discard unsaved trade confirm dialog on top of Quick Add (0.5 scrim, confirm layer 110) */}

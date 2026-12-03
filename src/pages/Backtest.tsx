@@ -14,7 +14,11 @@ import {
   Upload,
   ChevronDown,
 } from 'lucide-react';
-import { BacktestImportSummary, HonestBacktestStatus } from '../hooks/useBacktests';
+import {
+  BacktestImportSummary,
+  HonestBacktestStatus,
+  MoveBacktestTradeResult,
+} from '../hooks/useBacktests';
 import {
   exportBacktestDataJson,
   formatLastBackupAge,
@@ -128,9 +132,20 @@ export interface BacktestPageProps {
   ) => void;
   onDeleteAttempt: (dateIso: string, symbol: string, attemptId: string) => void;
   onDeleteBacktestDay: (dateIso: string, symbol: string) => void;
+  onMoveTrade: (params: {
+    sourceDate: string;
+    sourceSymbol: string;
+    sourceAttemptId: string;
+    targetDate: string;
+    targetSymbol: string;
+    targetAttemptId: string | null;
+    updatedTrade: BacktestTrade;
+  }) => Promise<MoveBacktestTradeResult>;
   onNotify?: (
     title: string,
-    type: 'success' | 'warning' | 'error' | 'info'
+    type: 'success' | 'warning' | 'error' | 'info',
+    actionLabel?: string,
+    onAction?: () => void
   ) => void;
 }
 
@@ -184,6 +199,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   onDeleteTrade,
   onDeleteAttempt,
   onDeleteBacktestDay,
+  onMoveTrade,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<BacktestSubTabId>(
@@ -717,6 +733,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 selectedAttemptId={selectedAttemptId}
                 onSelectAttemptId={setSelectedAttemptId}
                 record={activeRecord}
+                backtestsMap={backtestsMap}
                 settings={settings}
                 backtestSyncStatus={backtestSyncStatus}
                 onUpdateBacktestSettings={handleUpdateBacktestSettings}
@@ -725,6 +742,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onAddTrade={onAddTrade}
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
+                onMoveTrade={onMoveTrade}
                 onOpenViewer={handleOpenAttemptViewer}
                 onDraftNotesDirtyChange={onDraftNotesDirtyChange}
                 pendingRebuildOrphan={pendingRebuildOrphan}
