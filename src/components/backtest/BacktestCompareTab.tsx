@@ -7,6 +7,7 @@ import {
   Plus,
   BookOpen,
   AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import {
   BacktestRecord,
@@ -28,6 +29,7 @@ import {
   round2,
 } from '../../utils/backtestCalculations';
 import { ChartThumb } from '../ChartThumbnail';
+import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 import type { DayChartViewerItem } from '../ChartViewerModal';
 
 interface BacktestCompareTabProps {
@@ -36,6 +38,12 @@ interface BacktestCompareTabProps {
   settings: AccountSettings;
   initialDate: string;
   initialSymbol: string;
+  deletingAttemptIds?: Set<string>;
+  onDeleteAttempt?: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string
+  ) => Promise<{ ok: boolean; errorText?: string }>;
   onAddAnotherAttempt: (dateIso: string, symbol: string) => void;
   onOpenViewerItems: (params: {
     dateIso: string;
@@ -46,6 +54,10 @@ interface BacktestCompareTabProps {
     initialSlot: TradeChartSlot;
     isReadOnlyJournal: boolean;
   }) => void;
+  onNotify?: (
+    title: string,
+    type: 'success' | 'warning' | 'error' | 'info'
+  ) => void;
 }
 
 function renderDeltaChip(
@@ -97,8 +109,11 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
   settings,
   initialDate,
   initialSymbol,
+  deletingAttemptIds,
+  onDeleteAttempt,
   onAddAnotherAttempt,
   onOpenViewerItems,
+  onNotify,
 }) => {
   // All market dates that have at least 1 backtest record
   const backtestedDates = useMemo(() => {
@@ -168,6 +183,8 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
   const [sideAId, setSideAId] = useState<string>('');
   const [sideBId, setSideBId] = useState<string>('');
   const [tabletFocusSide, setTabletFocusSide] = useState<'A' | 'B'>('A');
+  const [pendingDeleteSide, setPendingDeleteSide] =
+    useState<ComparisonSideData | null>(null);
 
   // Auto-select valid A and B whenever the date/options change
   useEffect(() => {
@@ -566,6 +583,23 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                         Day known
                       </span>
                     )}
+                    {sideA.kind === 'attempt' &&
+                      sideA.tradesCount === 0 &&
+                      onDeleteAttempt && (
+                        <button
+                          type="button"
+                          data-testid="bt-compare-delete-empty-a"
+                          disabled={Boolean(
+                            deletingAttemptIds?.has(sideA.optionId)
+                          )}
+                          onClick={() => setPendingDeleteSide(sideA)}
+                          title="Delete empty attempt (no trades logged)"
+                          className="no-scale-active h-[28px] px-2 rounded-lg bg-[#fee2e2] hover:bg-[#fecaca] border border-[#dc2626] text-[12px] font-extrabold text-[#7f1d1d] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Delete</span>
+                        </button>
+                      )}
                   </div>
                 </div>
 
@@ -694,6 +728,23 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                         Day known
                       </span>
                     )}
+                    {sideB.kind === 'attempt' &&
+                      sideB.tradesCount === 0 &&
+                      onDeleteAttempt && (
+                        <button
+                          type="button"
+                          data-testid="bt-compare-delete-empty-b"
+                          disabled={Boolean(
+                            deletingAttemptIds?.has(sideB.optionId)
+                          )}
+                          onClick={() => setPendingDeleteSide(sideB)}
+                          title="Delete empty attempt (no trades logged)"
+                          className="no-scale-active h-[28px] px-2 rounded-lg bg-[#fee2e2] hover:bg-[#fecaca] border border-[#dc2626] text-[12px] font-extrabold text-[#7f1d1d] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Delete</span>
+                        </button>
+                      )}
                   </div>
                 </div>
 
@@ -860,6 +911,38 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
           </div>
         </div>
       )}
+      <BacktestConfirmDialog
+        isOpen={Boolean(pendingDeleteSide)}
+        title="Delete empty attempt?"
+        message={
+          pendingDeleteSide
+            ? `Delete ${pendingDeleteSide.title} on ${selectedDate} (${selectedSymbol})? It has no trades logged.`
+            : ''
+        }
+        confirmLabel="Delete attempt"
+        onCancel={() => setPendingDeleteSide(null)}
+        onConfirm={() => {
+          const target = pendingDeleteSide;
+          setPendingDeleteSide(null);
+          if (target && target.kind === 'attempt' && onDeleteAttempt) {
+            void onDeleteAttempt(
+              selectedDate,
+              selectedSymbol,
+              target.optionId
+            ).then((res) => {
+              if (res.ok) {
+                onNotify?.(`Deleted empty ${target.title}`, 'info');
+              } else {
+                onNotify?.(
+                  res.errorText ||
+                    'Could not delete attempt on server. Kept safe.',
+                  'error'
+                );
+              }
+            });
+          }
+        }}
+      />
     </div>
   );
 });

@@ -94,6 +94,12 @@ interface BacktestLogTabProps {
     attemptId: string,
     tradeId: string
   ) => Promise<{ ok: boolean; errorText?: string }>;
+  onDeleteAttempt?: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string
+  ) => Promise<{ ok: boolean; errorText?: string }>;
+  deletingAttemptIds?: Set<string>;
   deletingTradeIds?: Set<string>;
   fadingOutTradeIds?: Set<string>;
   onMoveTrade: (params: {
@@ -482,6 +488,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
+  onDeleteAttempt,
+  deletingAttemptIds,
   deletingTradeIds,
   fadingOutTradeIds,
   onMoveTrade,
@@ -553,6 +561,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   const [newAttemptLearned, setNewAttemptLearned] = useState<string>('');
   const [pendingDeleteTrade, setPendingDeleteTrade] =
     useState<BacktestTrade | null>(null);
+  const [pendingDeleteAttempt, setPendingDeleteAttempt] =
+    useState<BacktestAttempt | null>(null);
 
   // Right-card Notes box (Attempt 1 -> attempt.notes; Attempt 2+ -> attempt.learnedSince), debounced 600ms
   const currentAttemptNumber = activeAttempt?.number ?? 1;
@@ -676,7 +686,14 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   // Pressing N (when no input is focused and no dialog is open) opens Quick Add modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isQuickAddOpen || isNewAttemptOpen || pendingDeleteTrade) return;
+      if (
+        isQuickAddOpen ||
+        isNewAttemptOpen ||
+        pendingDeleteTrade ||
+        pendingDeleteAttempt
+      ) {
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key !== 'n' && e.key !== 'N') return;
       const target = e.target as HTMLElement | null;
@@ -697,7 +714,13 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isQuickAddOpen, isNewAttemptOpen, pendingDeleteTrade, openAddModal]);
+  }, [
+    isQuickAddOpen,
+    isNewAttemptOpen,
+    pendingDeleteTrade,
+    pendingDeleteAttempt,
+    openAddModal,
+  ]);
 
   const handleRememberSession = useCallback(
     (nextSession: BacktestSession) => {
@@ -1088,6 +1111,20 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
               <span>New attempt</span>
             </button>
 
+            {activeAttempt && trades.length === 0 && onDeleteAttempt && (
+              <button
+                type="button"
+                data-testid="bt-delete-empty-attempt-btn"
+                disabled={Boolean(deletingAttemptIds?.has(activeAttempt.id))}
+                onClick={() => setPendingDeleteAttempt(activeAttempt)}
+                title={`Delete empty Attempt ${activeAttempt.number} (no trades logged)`}
+                className="no-scale-active touch-btn h-[38px] px-3 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] text-[14px] font-extrabold text-[#7f1d1d] inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 transition-colors"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>Delete attempt</span>
+              </button>
+            )}
+
             {isDayKnown && activeAttempt && (
               <span
                 data-testid="backtest-day-known-chip"
@@ -1161,15 +1198,32 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
                   MT5 and press <strong>N</strong> or click below to log your
                   first practice trade.
                 </p>
-                <button
-                  type="button"
-                  data-testid="bt-empty-quick-add-btn"
-                  onClick={openAddModal}
-                  className="touch-btn h-[48px] px-6 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
-                  <span>Quick add your first trade</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="bt-empty-quick-add-btn"
+                    onClick={openAddModal}
+                    className="touch-btn h-[48px] px-6 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="w-5 h-5 stroke-[2.5]" />
+                    <span>Quick add your first trade</span>
+                  </button>
+
+                  {activeAttempt && onDeleteAttempt && (
+                    <button
+                      type="button"
+                      data-testid="bt-empty-delete-attempt-btn"
+                      disabled={Boolean(
+                        deletingAttemptIds?.has(activeAttempt.id)
+                      )}
+                      onClick={() => setPendingDeleteAttempt(activeAttempt)}
+                      className="no-scale-active touch-btn h-[48px] px-4 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] font-heading text-[15.5px] font-bold uppercase text-[#7f1d1d] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span>Delete Attempt {activeAttempt.number}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               displayedTrades.map((trade) => (
@@ -1501,6 +1555,44 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
                 onNotify?.(
                   res.errorText ||
                     'Could not delete trade on server. Trade kept safe.',
+                  'error'
+                );
+              }
+            });
+          }
+        }}
+      />
+      {/* Delete Empty Attempt Confirmation Dialog */}
+      <BacktestConfirmDialog
+        isOpen={Boolean(pendingDeleteAttempt)}
+        title={
+          pendingDeleteAttempt
+            ? `Delete empty Attempt ${pendingDeleteAttempt.number}?`
+            : 'Delete empty attempt?'
+        }
+        message={
+          pendingDeleteAttempt
+            ? `Delete Attempt ${pendingDeleteAttempt.number} ("${pendingDeleteAttempt.label}") on ${selectedDate} (${selectedSymbol})? It has no trades logged.`
+            : ''
+        }
+        confirmLabel="Delete attempt"
+        onCancel={() => setPendingDeleteAttempt(null)}
+        onConfirm={() => {
+          const target = pendingDeleteAttempt;
+          setPendingDeleteAttempt(null);
+          if (target && onDeleteAttempt) {
+            void onDeleteAttempt(
+              selectedDate,
+              selectedSymbol,
+              target.id
+            ).then((res) => {
+              if (res.ok) {
+                onSelectAttemptId(null);
+                onNotify?.(`Deleted empty Attempt ${target.number}`, 'info');
+              } else {
+                onNotify?.(
+                  res.errorText ||
+                    'Could not delete attempt on server. Kept safe.',
                   'error'
                 );
               }

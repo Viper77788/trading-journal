@@ -849,6 +849,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onAddTrade={onAddTrade}
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
+                onDeleteAttempt={onDeleteAttempt}
+                deletingAttemptIds={deletingAttemptIds}
                 deletingTradeIds={deletingTradeIds}
                 fadingOutTradeIds={fadingOutTradeIds}
                 onMoveTrade={onMoveTrade}
@@ -882,8 +884,11 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 settings={settings}
                 initialDate={selectedDate}
                 initialSymbol={selectedSymbol}
+                deletingAttemptIds={deletingAttemptIds}
+                onDeleteAttempt={onDeleteAttempt}
                 onAddAnotherAttempt={handleAddAnotherAttemptFromCompare}
                 onOpenViewerItems={handleOpenViewerItemsFromCompare}
+                onNotify={onNotify}
               />
             )}
 
