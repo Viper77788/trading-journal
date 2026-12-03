@@ -9,8 +9,20 @@ import {
   RefreshCw,
   Check,
   CloudOff,
+  Download,
+  Archive,
+  Upload,
+  ChevronDown,
 } from 'lucide-react';
-import { HonestBacktestStatus } from '../hooks/useBacktests';
+import { BacktestImportSummary, HonestBacktestStatus } from '../hooks/useBacktests';
+import {
+  exportBacktestDataJson,
+  formatLastBackupAge,
+} from '../utils/backtestBackup';
+import { downloadBacktestChartsZip } from '../utils/chartStorage';
+import { BacktestStorageFileInfo } from '../utils/backtestDiagnostics';
+import { Z_INDEX } from '../components/Overlay';
+import { BacktestRestoreModal } from '../components/backtest/BacktestRestoreModal';
 import {
   BacktestAttempt,
   BacktestRecord,
@@ -75,7 +87,12 @@ export interface BacktestPageProps {
   onRetryLoad: () => void;
   onSyncFromServer: () => void;
   onFlushQueue: () => Promise<unknown>;
+  onImportBacktests: (
+    records: BacktestRecord[]
+  ) => Promise<BacktestImportSummary>;
   onDraftNotesDirtyChange: (isDirty: boolean) => void;
+  pendingRebuildOrphan?: BacktestStorageFileInfo | null;
+  onClearPendingRebuildOrphan?: () => void;
   daysMap: Record<string, DayRecord>;
   settings: AccountSettings;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
@@ -153,7 +170,10 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   onRetryLoad,
   onSyncFromServer,
   onFlushQueue,
+  onImportBacktests,
   onDraftNotesDirtyChange,
+  pendingRebuildOrphan,
+  onClearPendingRebuildOrphan,
   daysMap,
   settings,
   onUpdateSettings,
@@ -170,6 +190,10 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     () => rememberedBacktestSubTab
   );
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
+  const [isBackupMenuOpen, setIsBackupMenuOpen] = useState<boolean>(false);
+  const [isZippingCharts, setIsZippingCharts] = useState<boolean>(false);
+  const [isRestoreOpen, setIsRestoreOpen] = useState<boolean>(false);
+  const backupMenuRef = useRef<HTMLDivElement | null>(null);
 
   const btSettings: BacktestSettings = useMemo(
     () => ({
@@ -178,6 +202,37 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     }),
     [settings.backtestSettings]
   );
+
+  const backupAge = useMemo(
+    () => formatLastBackupAge(btSettings.lastBackupAt),
+    [btSettings.lastBackupAt]
+  );
+
+  // Close Backup popover on outside click or Escape
+  useEffect(() => {
+    if (!isBackupMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        backupMenuRef.current &&
+        e.target instanceof Node &&
+        !backupMenuRef.current.contains(e.target)
+      ) {
+        setIsBackupMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsBackupMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isBackupMenuOpen]);
 
   // Reload from server whenever BACKTEST tab opens (server is source of truth)
   useEffect(() => {
@@ -246,6 +301,50 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       setIsManualSyncing(false);
     }
   }, [isManualSyncing, onFlushQueue, onSyncFromServer]);
+
+  // If user clicked "Create trade" on an orphan chart from Settings > Data Check, jump to that date in LOG
+  useEffect(() => {
+    if (!pendingRebuildOrphan) return;
+    if (pendingRebuildOrphan.dateHint) {
+      userPickedDateRef.current = true;
+      setSelectedDate(pendingRebuildOrphan.dateHint);
+      setSelectedAttemptId(null);
+    }
+    rememberedBacktestSubTab = 'log';
+    setSubTab('log');
+  }, [pendingRebuildOrphan]);
+
+  const handleExportBacktestJson = useCallback(async () => {
+    setIsBackupMenuOpen(false);
+    const counts = await exportBacktestDataJson(userId, backtestsMap);
+    handleUpdateBacktestSettings({ lastBackupAt: new Date().toISOString() });
+    onNotify?.(
+      `Exported backtest JSON (${counts.daysCount} day(s), ${counts.tradesCount} trade(s), ${counts.chartsCount} chart ref(s))!`,
+      'success'
+    );
+  }, [userId, backtestsMap, handleUpdateBacktestSettings, onNotify]);
+
+  const handleDownloadBacktestZip = useCallback(async () => {
+    if (isZippingCharts) return;
+    setIsBackupMenuOpen(false);
+    setIsZippingCharts(true);
+    try {
+      const res = await downloadBacktestChartsZip(backtestsMap);
+      if (res.count > 0) {
+        handleUpdateBacktestSettings({ lastBackupAt: new Date().toISOString() });
+        onNotify?.(
+          `Downloaded ${res.count} backtest chart ${res.count === 1 ? 'image' : 'images'} (ZIP)!`,
+          'success'
+        );
+      } else {
+        onNotify?.('No uploaded backtest charts found to zip.', 'info');
+      }
+    } catch {
+      onNotify?.('Could not build backtest charts ZIP.', 'error');
+    } finally {
+      setIsZippingCharts(false);
+    }
+  }, [isZippingCharts, backtestsMap, handleUpdateBacktestSettings, onNotify]);
 
   const activeRecordKey = makeBacktestKey(selectedDate, selectedSymbol);
   const activeRecord = backtestsMap[activeRecordKey];
@@ -338,10 +437,10 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       data-testid="backtest-page-root"
       className="backtest-page-shell h-full min-h-0"
     >
-      {/* FIXED 48px SUB-TAB ROW with integrated lavender PRACTICE MODE chip on the right */}
+      {/* FIXED 48px SUB-TAB ROW with Honest Status Chip, Sync, Backup Menu & Practice Chip */}
       <div
         data-testid="backtest-subtabs-bar"
-        className="backtest-subtabs-sticky-row h-[48px] min-h-[48px] shrink-0 px-2 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 overflow-hidden"
+        className="backtest-subtabs-sticky-row h-[48px] min-h-[48px] shrink-0 px-2 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 overflow-visible relative"
       >
         <div
           role="tablist"
@@ -455,6 +554,90 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             />
           </button>
 
+          {/* Small Backup Menu Popover */}
+          <div ref={backupMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              data-testid="bt-backup-menu-btn"
+              aria-haspopup="menu"
+              aria-expanded={isBackupMenuOpen}
+              onClick={() => setIsBackupMenuOpen((v) => !v)}
+              title={backupAge.label}
+              className={`h-[34px] px-2.5 rounded-xl border text-[13.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                backupAge.isStale
+                  ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
+                  : 'bg-[#FFFBF2] hover:bg-[#E2DCEB] border-[#8B5E3C] text-[#5C3D2E]'
+              }`}
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Backup</span>
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            </button>
+
+            {isBackupMenuOpen && (
+              <div
+                role="menu"
+                data-testid="bt-backup-menu-popover"
+                style={{ zIndex: Z_INDEX.popover }}
+                className="overlay-popover-surface absolute right-0 mt-2.5 w-[278px] p-2 rounded-xl flex flex-col gap-1.5"
+              >
+                <div
+                  aria-hidden="true"
+                  className="absolute -top-[7px] right-5 w-3 h-3 rotate-45 bg-[#FFFBF2] border-l-2 border-t-2 border-[#5C3D2E]"
+                />
+                <div
+                  data-testid="bt-backup-age-pill"
+                  className={`relative z-10 px-2.5 py-1.5 rounded-lg border border-[#8B5E3C] text-[13.5px] font-extrabold ${
+                    backupAge.isStale
+                      ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                      : 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
+                  }`}
+                >
+                  {backupAge.label}
+                  {backupAge.isStale && ' (back up recommended)'}
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="bt-backup-export-json"
+                  onClick={() => void handleExportBacktestJson()}
+                  className="relative z-10 w-full px-3 py-2 rounded-lg bg-[#FFFDF7] hover:bg-[#E2DCEB]/70 border border-[#8B5E3C]/60 text-left text-[14.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Export backtest data (JSON)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="bt-backup-export-zip"
+                  disabled={isZippingCharts}
+                  onClick={() => void handleDownloadBacktestZip()}
+                  className="relative z-10 w-full px-3 py-2 rounded-lg bg-[#FFFDF7] hover:bg-[#F2D29B]/70 border border-[#8B5E3C]/60 text-left text-[14.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Archive className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isZippingCharts
+                      ? 'Building charts ZIP...'
+                      : 'Download backtest charts (ZIP)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="bt-backup-restore-json"
+                  onClick={() => {
+                    setIsBackupMenuOpen(false);
+                    setIsRestoreOpen(true);
+                  }}
+                  className="relative z-10 w-full px-3 py-2 rounded-lg bg-[#E2DCEB]/65 hover:bg-[#E2DCEB] border border-[#8B5E3C]/60 text-left text-[14.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>Restore from backup (JSON)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Integrated lavender PRACTICE MODE chip */}
           <span
             data-testid="backtest-practice-chip"
@@ -544,6 +727,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onDeleteTrade={onDeleteTrade}
                 onOpenViewer={handleOpenAttemptViewer}
                 onDraftNotesDirtyChange={onDraftNotesDirtyChange}
+                pendingRebuildOrphan={pendingRebuildOrphan}
+                onClearPendingRebuildOrphan={onClearPendingRebuildOrphan}
                 onNotify={onNotify}
               />
             )}
@@ -649,6 +834,13 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
           />
         </Suspense>
       )}
+      {/* Restore from Backup JSON Preview Modal */}
+      <BacktestRestoreModal
+        isOpen={isRestoreOpen}
+        onClose={() => setIsRestoreOpen(false)}
+        onImportRecords={onImportBacktests}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

@@ -9,6 +9,11 @@ import {
   Clock,
   FileImage,
   Link2,
+  Download,
+  Archive,
+  Upload,
+  RotateCcw,
+  PlusCircle,
 } from 'lucide-react';
 import { supabaseHost } from '../../lib/supabaseClient';
 import { BacktestRecord } from '../../types/backtest';
@@ -20,8 +25,16 @@ import {
   getShortUserId,
   runBacktestDataCheckReadOnly,
 } from '../../utils/backtestDiagnostics';
+import {
+  collectDeviceAndServerBacktests,
+  exportBacktestDataJson,
+  formatLastBackupAge,
+} from '../../utils/backtestBackup';
+import { downloadBacktestChartsZip } from '../../utils/chartStorage';
+import { BacktestImportSummary } from '../../hooks/useBacktests';
 import { ChartImageSurface } from '../ChartThumbnail';
 import { Overlay, OverlayHeader } from '../Overlay';
+import { BacktestRestoreModal } from './BacktestRestoreModal';
 
 export interface BacktestDataCheckCardProps {
   userId?: string | null;
@@ -29,6 +42,7 @@ export interface BacktestDataCheckCardProps {
   backtestsMap?: Record<string, BacktestRecord>;
   lastSavedAt?: string | null;
   lastError?: string | null;
+  lastBackupAt?: string | null;
   queuedChangesCount?: number;
   onRelinkOrphanChart?: (params: {
     dateIso: string;
@@ -39,12 +53,16 @@ export interface BacktestDataCheckCardProps {
     imagePath: string;
     sizeBytes?: number | null;
   }) => Promise<{ ok: boolean; errorText?: string }>;
+  onImportBacktests?: (
+    records: BacktestRecord[]
+  ) => Promise<BacktestImportSummary>;
+  onFlushQueue?: () => Promise<unknown>;
+  onRecordBackupTime?: (iso: string) => void;
+  onRebuildFromOrphanChart?: (file: BacktestStorageFileInfo) => void;
   onNotify?: (
     title: string,
     type: 'success' | 'warning' | 'error' | 'info'
   ) => void;
-  /** Optional extra action bar rendered inside Data Check (Phase 2 recovery & backup actions). */
-  extraActions?: React.ReactNode;
 }
 
 function formatDateTimeShort(iso?: string | null): string {
@@ -70,14 +88,23 @@ export const BacktestDataCheckCard: React.FC<BacktestDataCheckCardProps> = ({
   backtestsMap = {},
   lastSavedAt,
   lastError,
+  lastBackupAt,
   queuedChangesCount = 0,
   onRelinkOrphanChart,
+  onImportBacktests,
+  onFlushQueue,
+  onRecordBackupTime,
+  onRebuildFromOrphanChart,
   onNotify,
-  extraActions,
 }) => {
   const [report, setReport] = useState<BacktestDataCheckReport | null>(null);
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [showOrphans, setShowOrphans] = useState<boolean>(false);
+  const [isRecovering, setIsRecovering] = useState<boolean>(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [isZippingBacktestCharts, setIsZippingBacktestCharts] =
+    useState<boolean>(false);
+  const [isRestoreOpen, setIsRestoreOpen] = useState<boolean>(false);
 
   // Re-link Orphan Chart Modal state
   const [relinkFile, setRelinkFile] = useState<BacktestStorageFileInfo | null>(
@@ -173,6 +200,84 @@ export const BacktestDataCheckCard: React.FC<BacktestDataCheckCardProps> = ({
     if (file.name.includes('-result-')) setTargetSlot('result');
     else if (file.name.includes('-extra-')) setTargetSlot('extra');
     else setTargetSlot('entry');
+  };
+
+  const backupAge = useMemo(
+    () => formatLastBackupAge(lastBackupAt),
+    [lastBackupAt]
+  );
+
+  const hasRecoverableLocalData = Boolean(
+    report &&
+      (report.localInspection.unsyncedLocalChangesCount > 0 ||
+        report.localInspection.localOnlyKeys.length > 0)
+  );
+
+  const handleRecoverLocalData = async () => {
+    if (!userId || !onImportBacktests || isRecovering) return;
+    setIsRecovering(true);
+    setRecoveryNotice(null);
+    try {
+      const combined = await collectDeviceAndServerBacktests(userId, {});
+      const records = Object.values(combined).filter(
+        (r) => (r.data?.attempts?.length || 0) > 0
+      );
+      if (onFlushQueue) {
+        await onFlushQueue();
+      }
+      if (records.length === 0) {
+        setRecoveryNotice('No unsynced local backtest records were found on this device.');
+        onNotify?.('No unsynced local backtest data found on this device.', 'info');
+        await runCheck();
+        return;
+      }
+      const summary = await onImportBacktests(records);
+      if (summary.errors.length === 0) {
+        const msg = `Recovered & merged ${summary.daysSynced} day(s): +${summary.attemptsAdded} attempt(s), +${summary.tradesAdded} trade(s), ${summary.chartsCount} chart ref(s).`;
+        setRecoveryNotice(msg);
+        onNotify?.(msg, 'success');
+      } else {
+        const msg = `Recovery hit an error: ${summary.errors[0]}`;
+        setRecoveryNotice(msg);
+        onNotify?.(msg, 'error');
+      }
+      await runCheck();
+    } finally {
+      setIsRecovering(false);
+    }
+  };
+
+  const handleExportBacktestJson = async () => {
+    const counts = await exportBacktestDataJson(userId, backtestsMap);
+    onRecordBackupTime?.(new Date().toISOString());
+    onNotify?.(
+      `Exported backtest JSON (${counts.daysCount} day(s), ${counts.tradesCount} trade(s), ${counts.chartsCount} chart ref(s))!`,
+      'success'
+    );
+  };
+
+  const handleDownloadBacktestZip = async () => {
+    if (isZippingBacktestCharts) return;
+    setIsZippingBacktestCharts(true);
+    try {
+      const res = await downloadBacktestChartsZip(
+        backtestsMap,
+        report?.orphanStorageFiles || []
+      );
+      if (res.count > 0) {
+        onRecordBackupTime?.(new Date().toISOString());
+        onNotify?.(
+          `Downloaded ${res.count} backtest chart ${res.count === 1 ? 'image' : 'images'} (ZIP)!`,
+          'success'
+        );
+      } else {
+        onNotify?.('No uploaded backtest chart files found to zip.', 'info');
+      }
+    } catch {
+      onNotify?.('Could not build backtest charts ZIP.', 'error');
+    } finally {
+      setIsZippingBacktestCharts(false);
+    }
   };
 
   const handleConfirmRelink = async () => {
@@ -349,8 +454,89 @@ export const BacktestDataCheckCard: React.FC<BacktestDataCheckCardProps> = ({
           </div>
         </div>
 
-        {/* Extra recovery & backup actions slot (Phase 2) */}
-        {extraActions}
+        {/* Phase 2: Local Recovery + Export / ZIP / Restore Controls */}
+        <div
+          data-testid="data-check-backup-bar"
+          className="p-3 rounded-xl bg-[#E2DCEB]/45 border border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="data-check-last-backup-badge"
+              className={`px-2.5 py-1 rounded-full border border-[#8B5E3C] text-[13.5px] font-extrabold ${
+                backupAge.isStale
+                  ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                  : 'bg-[#BFE3C0] text-[#2F6B3A]'
+              }`}
+            >
+              {backupAge.label}
+            </span>
+
+            {hasRecoverableLocalData && onImportBacktests && (
+              <button
+                type="button"
+                data-testid="recover-local-data-btn"
+                disabled={isRecovering}
+                onClick={() => void handleRecoverLocalData()}
+                className="touch-btn h-[38px] px-3.5 rounded-xl bg-[#BFE3C0] border-2 border-[#5C3D2E] text-[14.5px] font-extrabold text-[#2F6B3A] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RotateCcw
+                  className={`w-4 h-4 ${isRecovering ? 'animate-spin' : ''}`}
+                />
+                <span>
+                  {isRecovering ? 'Recovering...' : 'Recover local data'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="data-check-export-json-btn"
+              onClick={() => void handleExportBacktestJson()}
+              className="touch-btn h-[38px] px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export backtest data (JSON)</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="data-check-export-zip-btn"
+              disabled={isZippingBacktestCharts}
+              onClick={() => void handleDownloadBacktestZip()}
+              className="touch-btn h-[38px] px-3 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Archive className="w-4 h-4" />
+              <span>
+                {isZippingBacktestCharts
+                  ? 'Zipping...'
+                  : 'Download backtest charts (ZIP)'}
+              </span>
+            </button>
+
+            {onImportBacktests && (
+              <button
+                type="button"
+                data-testid="data-check-restore-json-btn"
+                onClick={() => setIsRestoreOpen(true)}
+                className="touch-btn h-[38px] px-3 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Restore from backup (JSON)</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {recoveryNotice && (
+          <div
+            data-testid="data-check-recovery-notice"
+            className="p-2.5 rounded-xl bg-[#BFE3C0]/80 border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#2F6B3A]"
+          >
+            {recoveryNotice}
+          </div>
+        )}
 
         {/* Prominent Error Details Box (never swallowed) */}
         {effectiveError && (
@@ -520,17 +706,30 @@ export const BacktestDataCheckCard: React.FC<BacktestDataCheckCardProps> = ({
                                 : ''}
                             </div>
                           </div>
-                          {onRelinkOrphanChart && (
-                            <button
-                              type="button"
-                              data-testid="relink-orphan-btn"
-                              onClick={() => openRelinkModal(file)}
-                              className="h-[36px] px-3 rounded-lg bg-[#E2DCEB] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                            >
-                              <Link2 className="w-3.5 h-3.5" />
-                              <span>Re-link to a trade</span>
-                            </button>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {onRelinkOrphanChart && (
+                              <button
+                                type="button"
+                                data-testid="relink-orphan-btn"
+                                onClick={() => openRelinkModal(file)}
+                                className="flex-1 h-[36px] px-2.5 rounded-lg bg-[#E2DCEB] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                                <span>Re-link</span>
+                              </button>
+                            )}
+                            {onRebuildFromOrphanChart && (
+                              <button
+                                type="button"
+                                data-testid="rebuild-from-orphan-btn"
+                                onClick={() => onRebuildFromOrphanChart(file)}
+                                className="flex-1 h-[36px] px-2.5 rounded-lg bg-[#BFE3C0] border border-[#8B5E3C] text-[13px] font-extrabold text-[#2F6B3A] inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                              >
+                                <PlusCircle className="w-3.5 h-3.5" />
+                                <span>Create trade</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -696,6 +895,19 @@ export const BacktestDataCheckCard: React.FC<BacktestDataCheckCardProps> = ({
           </div>
         </div>
       </Overlay>
+
+      {/* Restore from JSON Backup Modal */}
+      {onImportBacktests && (
+        <BacktestRestoreModal
+          isOpen={isRestoreOpen}
+          onClose={() => {
+            setIsRestoreOpen(false);
+            void runCheck();
+          }}
+          onImportRecords={onImportBacktests}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 };

@@ -31,7 +31,8 @@ import {
   BacktestSettings,
   DEFAULT_BACKTEST_SETTINGS,
 } from '../../types/settings';
-import { TradeChartSlot } from '../../types/trade';
+import { TradeChartAttachment, TradeChartSlot } from '../../types/trade';
+import { BacktestStorageFileInfo } from '../../utils/backtestDiagnostics';
 import { isMinorMistake } from '../../utils/calculations';
 import {
   calculateAttemptTotals,
@@ -102,6 +103,8 @@ interface BacktestLogTabProps {
     slot: TradeChartSlot
   ) => void;
   onDraftNotesDirtyChange?: (isDirty: boolean) => void;
+  pendingRebuildOrphan?: BacktestStorageFileInfo | null;
+  onClearPendingRebuildOrphan?: () => void;
   onNotify?: (
     title: string,
     type: 'success' | 'warning' | 'error' | 'info'
@@ -248,6 +251,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   onDeleteTrade,
   onOpenViewer,
   onDraftNotesDirtyChange,
+  pendingRebuildOrphan,
+  onClearPendingRebuildOrphan,
   onNotify,
 }) => {
   const btSettings: BacktestSettings = useMemo(
@@ -301,6 +306,27 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   // Modal state (Add or Edit)
   const [isQuickAddOpen, setIsQuickAddOpen] = useState<boolean>(false);
   const [editingTrade, setEditingTrade] = useState<BacktestTrade | null>(null);
+  const [preAttachedChart, setPreAttachedChart] =
+    useState<TradeChartAttachment | null>(null);
+
+  useEffect(() => {
+    if (!pendingRebuildOrphan) return;
+    const slot: TradeChartSlot = pendingRebuildOrphan.name.includes('-result-')
+      ? 'result'
+      : pendingRebuildOrphan.name.includes('-extra-')
+        ? 'extra'
+        : 'entry';
+    setPreAttachedChart({
+      slot,
+      type: 'upload',
+      imagePath: pendingRebuildOrphan.path,
+      sizeBytes: pendingRebuildOrphan.sizeBytes || undefined,
+      addedAt: pendingRebuildOrphan.createdAt || new Date().toISOString(),
+    });
+    setEditingTrade(null);
+    setIsQuickAddOpen(true);
+    onClearPendingRebuildOrphan?.();
+  }, [pendingRebuildOrphan, onClearPendingRebuildOrphan]);
 
   // Pair custom input
   const [isCustomPair, setIsCustomPair] = useState<boolean>(false);
@@ -1197,10 +1223,12 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
             attemptNumber={currentAttemptNumber}
             nextTradeNumber={nextTradeNumber}
             editingTrade={editingTrade}
+            initialChartAttachment={preAttachedChart}
             backtestSettings={btSettings}
             onClose={() => {
               setIsQuickAddOpen(false);
               setEditingTrade(null);
+              setPreAttachedChart(null);
             }}
             onRememberSession={handleRememberSession}
             onSaveTrade={handleSaveFromModal}

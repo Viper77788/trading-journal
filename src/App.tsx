@@ -7,6 +7,8 @@ import { useCalculator } from './hooks/useCalculator';
 import { useLayoutMode } from './hooks/useLayoutMode';
 import { getTodayDateISO } from './utils/formatters';
 import { computeBacktestFutureStats } from './utils/backtestCalculations';
+import { collectDeviceAndServerBacktests } from './utils/backtestBackup';
+import { BacktestStorageFileInfo } from './utils/backtestDiagnostics';
 import { Sidebar, NavPageId } from './components/Sidebar';
 import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { Overlay, OverlayHeader } from './components/Overlay';
@@ -57,6 +59,8 @@ export default function App() {
   );
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateISO());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [pendingRebuildOrphan, setPendingRebuildOrphan] =
+    useState<BacktestStorageFileInfo | null>(null);
 
   const { effectiveLayout } = useLayoutMode();
 
@@ -192,6 +196,7 @@ export default function App() {
     deleteAttempt,
     deleteBacktestDay,
     relinkOrphanChartToTrade,
+    importMergedBacktestRecords,
     clearBacktestsOnLogout,
   } = useBacktests(userId, addToast);
 
@@ -317,11 +322,15 @@ export default function App() {
 
   const currentDayRecord = getDayRecord(selectedDate);
 
-  const handleExportJson = () => {
+  const handleExportJson = async () => {
     let json = exportBackupJson();
     try {
       const parsed = JSON.parse(json);
-      parsed.backtests = backtestsMap;
+      const mergedBacktests = await collectDeviceAndServerBacktests(
+        userId,
+        backtestsMap
+      );
+      parsed.backtests = mergedBacktests;
       json = JSON.stringify(parsed, null, 2);
     } catch {
       // Fall back to base JSON if parsing ever fails
@@ -335,8 +344,19 @@ export default function App() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    updateAccountSettings({
+      backtestSettings: {
+        ...(settings.backtestSettings || {
+          accountSize: 25000,
+          defaultRiskPct: 1,
+          setups: [],
+          lastPair: 'XAUUSD',
+        }),
+        lastBackupAt: new Date().toISOString(),
+      },
+    });
     addToast(
-      'Backup downloaded! (Includes journal, backtests & chart metadata; use ZIP export in Settings for uploaded images)',
+      'Backup downloaded! (Includes journal, backtests & chart metadata; use ZIP export for uploaded images)',
       'success'
     );
   };
@@ -464,7 +484,12 @@ export default function App() {
                     onRetryLoad={retryLoadBacktests}
                     onSyncFromServer={syncBacktestsFromServerSilent}
                     onFlushQueue={flushBacktestPendingQueue}
+                    onImportBacktests={importMergedBacktestRecords}
                     onDraftNotesDirtyChange={setBacktestDraftNotesDirty}
+                    pendingRebuildOrphan={pendingRebuildOrphan}
+                    onClearPendingRebuildOrphan={() =>
+                      setPendingRebuildOrphan(null)
+                    }
                     daysMap={daysMap}
                     settings={settings}
                     onUpdateSettings={updateAccountSettings}
@@ -512,8 +537,14 @@ export default function App() {
                     backtestLastError={backtestLastError}
                     backtestQueuedCount={backtestPendingQueueCount}
                     onRelinkOrphanChart={relinkOrphanChartToTrade}
+                    onImportBacktests={importMergedBacktestRecords}
+                    onFlushBacktestQueue={flushBacktestPendingQueue}
+                    onRebuildFromOrphanChart={(file) => {
+                      setPendingRebuildOrphan(file);
+                      handleSelectPage('backtest');
+                    }}
                     onUpdateSettings={updateAccountSettings}
-                    onExportJson={handleExportJson}
+                    onExportJson={() => void handleExportJson()}
                     onNotify={addToast}
                   />
                 )}

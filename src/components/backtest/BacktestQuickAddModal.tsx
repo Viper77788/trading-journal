@@ -63,6 +63,7 @@ export interface BacktestQuickAddModalProps {
   attemptNumber: number;
   nextTradeNumber: number;
   editingTrade: BacktestTrade | null;
+  initialChartAttachment?: TradeChartAttachment | null;
   backtestSettings: BacktestSettings;
   onClose: () => void;
   onRememberSession: (session: BacktestSession) => void;
@@ -81,6 +82,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   attemptNumber,
   nextTradeNumber,
   editingTrade,
+  initialChartAttachment = null,
   backtestSettings,
   onClose,
   onRememberSession,
@@ -180,7 +182,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       setSelectedTags([]);
       setMistakesExpanded(false);
       setNote('');
-      setCharts([]);
+      setCharts(initialChartAttachment ? [initialChartAttachment] : []);
     }
 
     const focusTimer = window.setTimeout(() => {
@@ -299,10 +301,16 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   }, [confirmDeleteOpen, confirmDiscardOpen, isDirty, onClose]);
 
   const handleConfirmDiscard = useCallback(() => {
-    // Clean up any newly uploaded draft charts that were never saved
+    // Clean up any newly uploaded draft charts that were never saved (NEVER delete a pre-existing orphan chart!)
     if (!editingTrade) {
+      const preAttachedPath = initialChartAttachment?.imagePath || null;
       const unsavedPaths = chartsRef.current
-        .filter((c) => c.type === 'upload' && c.imagePath)
+        .filter(
+          (c) =>
+            c.type === 'upload' &&
+            c.imagePath &&
+            c.imagePath !== preAttachedPath
+        )
         .map((c) => c.imagePath);
       if (unsavedPaths.length > 0) {
         void removeChartFilesFromStorage(unsavedPaths);

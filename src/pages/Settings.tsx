@@ -28,6 +28,8 @@ import {
   LayoutPreference,
 } from '../hooks/useLayoutMode';
 import { TradeChartSlot } from '../types/trade';
+import { BacktestImportSummary } from '../hooks/useBacktests';
+import { BacktestStorageFileInfo } from '../utils/backtestDiagnostics';
 import { BacktestDataCheckCard } from '../components/backtest/BacktestDataCheckCard';
 
 interface SettingsPageProps {
@@ -48,6 +50,11 @@ interface SettingsPageProps {
     imagePath: string;
     sizeBytes?: number | null;
   }) => Promise<{ ok: boolean; errorText?: string }>;
+  onImportBacktests?: (
+    records: BacktestRecord[]
+  ) => Promise<BacktestImportSummary>;
+  onFlushBacktestQueue?: () => Promise<unknown>;
+  onRebuildFromOrphanChart?: (file: BacktestStorageFileInfo) => void;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
   onExportJson: () => void;
   onNotify?: (
@@ -86,6 +93,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     backtestLastError,
     backtestQueuedCount = 0,
     onRelinkOrphanChart,
+    onImportBacktests,
+    onFlushBacktestQueue,
+    onRebuildFromOrphanChart,
     onUpdateSettings,
     onExportJson,
     onNotify,
@@ -545,8 +555,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
               backtestsMap={backtestsMap}
               lastSavedAt={backtestLastSavedAt}
               lastError={backtestLastError}
+              lastBackupAt={backtestSettings.lastBackupAt}
               queuedChangesCount={backtestQueuedCount}
               onRelinkOrphanChart={onRelinkOrphanChart}
+              onImportBacktests={onImportBacktests}
+              onFlushQueue={onFlushBacktestQueue}
+              onRecordBackupTime={(iso) =>
+                updateBacktestSettings({ lastBackupAt: iso })
+              }
+              onRebuildFromOrphanChart={onRebuildFromOrphanChart}
               onNotify={onNotify}
             />
           </div>

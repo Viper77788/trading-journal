@@ -568,3 +568,77 @@ export async function downloadAllChartImagesZip(
 
   return { count: zipFiles.length };
 }
+
+/**
+ * Downloads a ZIP containing ONLY backtest chart images (referenced by backtest trades + optional orphan storage paths).
+ */
+export async function downloadBacktestChartsZip(
+  backtestsMap: Record<string, BacktestRecord>,
+  orphanPaths: Array<{ path: string; folder?: string; name: string }> = []
+): Promise<{ count: number }> {
+  const entries: Array<{ zipPath: string; imagePath: string }> = [];
+  const seenImagePaths = new Set<string>();
+
+  for (const record of Object.values(backtestsMap || {})) {
+    for (const att of record?.data?.attempts || []) {
+      (att.trades || []).forEach((trade, idx) => {
+        for (const chart of trade.charts || []) {
+          if (chart.type === 'upload' && chart.imagePath) {
+            seenImagePaths.add(chart.imagePath);
+            entries.push({
+              zipPath: `${record.date}-${record.symbol}/attempt-${att.number}-trade-${idx + 1}-${chart.slot}.webp`,
+              imagePath: chart.imagePath,
+            });
+          }
+        }
+      });
+    }
+  }
+
+  for (const orphan of orphanPaths) {
+    if (!orphan.path || seenImagePaths.has(orphan.path)) continue;
+    seenImagePaths.add(orphan.path);
+    entries.push({
+      zipPath: `unlinked-storage/${orphan.folder || 'charts'}/${orphan.name}`,
+      imagePath: orphan.path,
+    });
+  }
+
+  if (entries.length === 0) {
+    return { count: 0 };
+  }
+
+  const zipFiles: Array<{ name: string; data: Uint8Array }> = [];
+  for (const entry of entries) {
+    try {
+      const { data, error } = await supabase.storage
+        .from(TRADE_CHARTS_BUCKET)
+        .download(entry.imagePath);
+      if (!error && data) {
+        const buf = await data.arrayBuffer();
+        zipFiles.push({
+          name: entry.zipPath,
+          data: new Uint8Array(buf),
+        });
+      }
+    } catch {
+      // Skip unreachable file
+    }
+  }
+
+  if (zipFiles.length === 0) {
+    return { count: 0 };
+  }
+
+  const zipBlob = buildZipBlob(zipFiles);
+  const url = URL.createObjectURL(zipBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `backtest-charts-${new Date().toISOString().slice(0, 10)}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  return { count: zipFiles.length };
+}
