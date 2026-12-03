@@ -11,6 +11,10 @@ import {
   Play,
   AlertCircle,
   RefreshCw,
+  Check,
+  X,
+  Camera,
+  ExternalLink,
 } from 'lucide-react';
 import { BacktestRecord } from '../../types/backtest';
 import { DayRecord } from '../../types/day';
@@ -18,7 +22,9 @@ import {
   BacktestDaySummary,
   buildBacktestDaySummaries,
   formatBacktestSignedR,
+  round2,
 } from '../../utils/backtestCalculations';
+import { formatReadableDate, getTodayDateISO } from '../../utils/formatters';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 
 export interface BacktestDaysTabProps {
@@ -416,7 +422,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
     onDeleteAttempt,
     onNotify,
   }) => {
-    const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+    const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [pairFilter, setPairFilter] = useState<string>('ALL');
     const [monthFilter, setMonthFilter] = useState<string>('ALL');
@@ -460,6 +466,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
     }, [allSummaries, pairFilter, monthFilter, searchQuery]);
 
     // Calendar month state (defaults to latest backtested day's month or current month)
+    const todayIso = getTodayDateISO();
     const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(
       () => {
         const latest = allSummaries[0]?.date;
@@ -470,6 +477,9 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
         const now = new Date();
         return { year: now.getFullYear(), month: now.getMonth() };
       }
+    );
+    const [selectedCalDate, setSelectedCalDate] = useState<string>(
+      () => allSummaries[0]?.date || todayIso
     );
 
     const summariesByDate = useMemo(() => {
@@ -482,30 +492,64 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
       return map;
     }, [filteredSummaries]);
 
-    const calendarCells = useMemo(() => {
-      const firstOfMonth = new Date(calMonth.year, calMonth.month, 1);
-      const startDow = firstOfMonth.getDay();
-      const startDate = new Date(calMonth.year, calMonth.month, 1 - startDow);
-      const cells: Array<{
-        dateIso: string;
-        dayNum: number;
-        inCurrentMonth: boolean;
-      }> = [];
-      for (let i = 0; i < 42; i++) {
-        const d = new Date(
-          startDate.getFullYear(),
-          startDate.getMonth(),
-          startDate.getDate() + i
-        );
-        const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-        cells.push({
-          dateIso: iso,
-          dayNum: d.getDate(),
-          inCurrentMonth: d.getMonth() === calMonth.month,
-        });
-      }
-      return cells;
+    // Always render 6 fixed rows (42 slots) with clean blank leading/trailing slots — matching History calendar
+    const calendarGrid = useMemo(() => {
+      const firstDayOfWeek = new Date(
+        Date.UTC(calMonth.year, calMonth.month, 1)
+      ).getUTCDay();
+      const daysInMonth = new Date(
+        Date.UTC(calMonth.year, calMonth.month + 1, 0)
+      ).getUTCDate();
+      const leadingBlanks = Array.from({ length: firstDayOfWeek }, (_, i) => i);
+      const trailingBlanks = Array.from(
+        { length: Math.max(0, 42 - (firstDayOfWeek + daysInMonth)) },
+        (_, i) => i
+      );
+      const mm = pad2(calMonth.month + 1);
+      const days = Array.from({ length: daysInMonth }, (_, idx) => {
+        const dayNum = idx + 1;
+        const dateIso = `${calMonth.year}-${mm}-${pad2(dayNum)}`;
+        return { dateIso, dayNum };
+      });
+      return { leadingBlanks, days, trailingBlanks };
     }, [calMonth]);
+
+    const currentCalMonthPrefix = `${calMonth.year}-${pad2(calMonth.month + 1)}`;
+
+    const monthStats = useMemo(() => {
+      const inMonth = filteredSummaries.filter((s) =>
+        s.date.startsWith(currentCalMonthPrefix)
+      );
+      let winDays = 0;
+      let lossDays = 0;
+      let totalBestR = 0;
+      let totalTrades = 0;
+      for (const item of inMonth) {
+        if (item.bestAttemptR > 0) winDays += 1;
+        else if (item.bestAttemptR < 0) lossDays += 1;
+        totalBestR = round2(totalBestR + item.bestAttemptR);
+        for (const a of item.attempts) {
+          totalTrades += a.totals.tradesCount;
+        }
+      }
+      return {
+        items: inMonth,
+        daysCount: inMonth.length,
+        winDays,
+        lossDays,
+        totalBestR,
+        totalTrades,
+      };
+    }, [filteredSummaries, currentCalMonthPrefix]);
+
+    const selectedDayItems = useMemo(
+      () => summariesByDate.get(selectedCalDate) || [],
+      [summariesByDate, selectedCalDate]
+    );
+
+    const selectedDayHasJournal = Boolean(
+      daysMap[selectedCalDate]?.trades?.length
+    );
 
     const shiftCalMonth = useCallback((delta: number) => {
       setCalMonth((prev) => {
@@ -591,20 +635,6 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
           >
             <button
               type="button"
-              data-testid="bt-days-view-list"
-              aria-pressed={viewMode === 'list'}
-              onClick={() => setViewMode('list')}
-              className={`no-scale-active h-[30px] px-3 rounded-lg text-[14px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                viewMode === 'list'
-                  ? 'bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E]'
-                  : 'text-[#8B5E3C]'
-              }`}
-            >
-              <List className="w-4 h-4" />
-              <span>List</span>
-            </button>
-            <button
-              type="button"
               data-testid="bt-days-view-calendar"
               aria-pressed={viewMode === 'calendar'}
               onClick={() => setViewMode('calendar')}
@@ -616,6 +646,20 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
             >
               <CalendarIcon className="w-4 h-4" />
               <span>Calendar</span>
+            </button>
+            <button
+              type="button"
+              data-testid="bt-days-view-list"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`no-scale-active h-[30px] px-3 rounded-lg text-[14px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E]'
+                  : 'text-[#8B5E3C]'
+              }`}
+            >
+              <List className="w-4 h-4" />
+              <span>List</span>
             </button>
           </div>
         </div>
@@ -671,32 +715,6 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
               </select>
             )}
           </div>
-
-          {viewMode === 'calendar' && (
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => shiftCalMonth(-1)}
-                aria-label="Previous month"
-                title="Previous month"
-                className="no-scale-active touch-btn w-[38px] h-[38px] rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <span className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] min-w-[155px] text-center">
-                {MONTH_NAMES[calMonth.month]} {calMonth.year}
-              </span>
-              <button
-                type="button"
-                onClick={() => shiftCalMonth(1)}
-                aria-label="Next month"
-                title="Next month"
-                className="no-scale-active touch-btn w-[38px] h-[38px] rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Red Delete Error Banner with Retry (only shown when server delete fails) */}
@@ -798,159 +816,587 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
             )}
           </div>
         ) : (
-          /* CALENDAR VIEW */
+          /* HISTORY-STYLE CALENDAR VIEW (2-col split: crisp square monthly grid left + Month Summary & Selected Day right) */
           <div
             data-testid="bt-days-calendar-view"
-            className="flex-1 min-h-0 p-3 flex flex-col gap-2 bg-[#FFFDF7] overflow-hidden"
+            className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 bg-[#FFFDF7] overflow-y-auto lg:overflow-hidden"
           >
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[14px] font-extrabold uppercase text-[#8B5E3C] shrink-0">
-              {WEEKDAY_HEADERS.map((wd) => (
-                <div key={wd} className="py-1">
-                  {wd}
+            {/* LEFT (~42%): Framed History-Style Monthly Calendar */}
+            <div className="lg:col-span-5 flex flex-col min-h-[480px] lg:min-h-0 h-full gap-1.5">
+              {/* Month Title Bar with Prev / Next Month Buttons */}
+              <div className="px-3 py-1.5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => shiftCalMonth(-1)}
+                  aria-label="Previous month"
+                  title="Previous month"
+                  className="no-scale-active touch-btn w-10 h-10 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+
+                <h3 className="font-heading text-[20px] sm:text-[22px] font-bold uppercase text-[#5C3D2E] m-0 text-center">
+                  {MONTH_NAMES[calMonth.month]} {calMonth.year}
+                </h3>
+
+                <button
+                  type="button"
+                  onClick={() => shiftCalMonth(1)}
+                  aria-label="Next month"
+                  title="Next month"
+                  className="no-scale-active touch-btn w-10 h-10 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Calendar Grid Card (6 fixed rows, square-proportioned tiles matching History) */}
+              <div className="flex-1 flex flex-col min-h-0 p-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] gap-1 overflow-hidden">
+                <div className="grid grid-cols-7 gap-1.5 text-center pb-0.5 border-b border-dotted border-[#8B5E3C]/40 shrink-0">
+                  {WEEKDAY_HEADERS.map((wd) => (
+                    <div
+                      key={wd}
+                      className="font-heading text-[13px] sm:text-[14px] font-bold text-[#8B5E3C]"
+                    >
+                      {wd}
+                    </div>
+                  ))}
                 </div>
-              ))}
+
+                <div className="calendar-6row-grid flex-1 min-h-0">
+                  {calendarGrid.leadingBlanks.map((b) => (
+                    <div key={`bt-lead-${b}`} className="rounded-lg bg-transparent" />
+                  ))}
+
+                  {calendarGrid.days.map((cell) => {
+                    const items = summariesByDate.get(cell.dateIso) || [];
+                    const hasBacktest = items.length > 0;
+                    const bestR = hasBacktest
+                      ? Math.max(...items.map((x) => x.bestAttemptR))
+                      : 0;
+                    const primary = items[0];
+                    const chartsCount = items.reduce(
+                      (sum, it) =>
+                        sum +
+                        it.attempts.reduce(
+                          (aSum, a) =>
+                            aSum +
+                            (a.attempt.trades || []).reduce(
+                              (tSum, t) => tSum + (t.charts?.length || 0),
+                              0
+                            ),
+                          0
+                        ),
+                      0
+                    );
+                    const hasJournal = Boolean(
+                      daysMap[cell.dateIso]?.trades?.length
+                    );
+                    const isSelected = cell.dateIso === selectedCalDate;
+                    const isToday = cell.dateIso === todayIso;
+                    const isWinDay = hasBacktest && bestR > 0;
+                    const isLossDay = hasBacktest && bestR < 0;
+                    const isBreakevenDay = hasBacktest && bestR === 0;
+
+                    const cellSurfaceClass = isWinDay
+                      ? `bg-[#dcfce7] hover:bg-[#bbf7d0] border-2 border-[#16a34a] hover:border-[#15803d] ${
+                          isSelected
+                            ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+                            : isToday
+                              ? 'ring-2 ring-[#15803d]/60'
+                              : ''
+                        }`
+                      : isLossDay
+                        ? `bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] hover:border-[#b91c1c] ${
+                            isSelected
+                              ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+                              : isToday
+                                ? 'ring-2 ring-[#b91c1c]/60'
+                                : ''
+                          }`
+                        : isBreakevenDay
+                          ? `bg-[#f1ece1] hover:bg-[#e8e0cf] border-2 border-[#8B5E3C] ${
+                              isSelected
+                                ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+                                : isToday
+                                  ? 'ring-2 ring-[#8B5E3C]/60'
+                                  : ''
+                            }`
+                          : isSelected
+                            ? 'bg-[#E2DCEB]/75 border-2 border-[#5C3D2E] ring-1 ring-[#5C3D2E]'
+                            : isToday
+                              ? 'bg-[#E2DCEB]/45 border-2 border-[#8B5E3C]'
+                              : 'bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C]/25';
+
+                    const dayNumClass = isWinDay
+                      ? 'font-extrabold text-[#14532d]'
+                      : isLossDay
+                        ? 'font-extrabold text-[#7f1d1d]'
+                        : isBreakevenDay || isToday || isSelected
+                          ? 'font-extrabold text-[#5C3D2E]'
+                          : 'font-bold text-[#8B5E3C]/80';
+
+                    return (
+                      <button
+                        key={cell.dateIso}
+                        type="button"
+                        data-testid={`bt-cal-cell-${cell.dateIso}`}
+                        data-outcome={
+                          isWinDay
+                            ? 'win'
+                            : isLossDay
+                              ? 'loss'
+                              : isBreakevenDay
+                                ? 'breakeven'
+                                : 'empty'
+                        }
+                        onClick={() => setSelectedCalDate(cell.dateIso)}
+                        onDoubleClick={() =>
+                          onOpenDayInLog(
+                            cell.dateIso,
+                            primary?.symbol ||
+                              (pairFilter !== 'ALL' ? pairFilter : 'XAUUSD'),
+                            null
+                          )
+                        }
+                        title={
+                          hasBacktest
+                            ? `${cell.dateIso}: ${formatBacktestSignedR(bestR)} (${primary.symbol}) — click to inspect, double-click to open`
+                            : `Select ${cell.dateIso} (double-click to start replaying)`
+                        }
+                        className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
+                      >
+                        {/* Real journal dot top-left */}
+                        {hasJournal && (
+                          <span
+                            title="Real journal day exists"
+                            className="absolute top-1 left-1 w-2 h-2 rounded-full bg-[#5C3D2E] ring-1 ring-[#FFFDF7] pointer-events-none"
+                          />
+                        )}
+
+                        {/* Backtest charts count badge top-right (matching History) */}
+                        {chartsCount > 0 && (
+                          <span
+                            title={`${chartsCount} practice ${chartsCount === 1 ? 'chart' : 'charts'}`}
+                            className="absolute top-0.5 right-0.5 px-1 py-0.2 rounded-full bg-[#FFFDF7] border border-[#5C3D2E]/80 text-[9px] font-extrabold text-[#5C3D2E] leading-none inline-flex items-center gap-0.5 pointer-events-none"
+                          >
+                            <Camera className="w-2.5 h-2.5 text-[#5C3D2E]" />
+                            <span>{chartsCount}</span>
+                          </span>
+                        )}
+
+                        {/* Top: Centered Day Number */}
+                        <span
+                          className={`text-[12.5px] sm:text-[13.5px] tabular-nums leading-none ${dayNumClass}`}
+                        >
+                          {cell.dayNum}
+                        </span>
+
+                        {/* Middle: Crisp Outcome Circle (identical rhythm to History) */}
+                        <div
+                          className={`w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-full border-[1.5px] flex items-center justify-center shrink-0 ${
+                            isWinDay
+                              ? 'bg-[#bbf7d0] border-[#15803d] text-[#14532d]'
+                              : isLossDay
+                                ? 'bg-[#fecaca] border-[#b91c1c] text-[#7f1d1d]'
+                                : isBreakevenDay
+                                  ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
+                                  : 'bg-[#FFFDF7]/90 border-[#8B5E3C]/35'
+                          }`}
+                        >
+                          {isWinDay && <Check className="w-3 h-3 stroke-[3]" />}
+                          {isBreakevenDay && (
+                            <span className="text-[13px] font-extrabold leading-none">
+                              ~
+                            </span>
+                          )}
+                          {isLossDay && <X className="w-3 h-3 stroke-[3]" />}
+                        </div>
+
+                        {/* Bottom: Bold Centered Tabular R Label */}
+                        {hasBacktest ? (
+                          <span
+                            data-testid={`bt-cal-r-${cell.dateIso}`}
+                            className={`text-[12.5px] sm:text-[13.5px] font-extrabold tracking-tight tabular-nums leading-none max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${
+                              isWinDay
+                                ? 'text-[#14532d]'
+                                : isLossDay
+                                  ? 'text-[#7f1d1d]'
+                                  : 'text-[#5C3D2E]'
+                            }`}
+                          >
+                            {formatBacktestSignedR(bestR)}
+                          </span>
+                        ) : (
+                          <span className="h-[13px]" />
+                        )}
+                      </button>
+                    );
+                  })}
+
+                  {calendarGrid.trailingBlanks.map((b) => (
+                    <div key={`bt-trail-${b}`} className="rounded-lg bg-transparent" />
+                  ))}
+                </div>
+              </div>
+
+              {/* Single-line Selected-Day Strip underneath (matching History, never wraps) */}
+              <div
+                data-testid="bt-calendar-selected-strip"
+                className="h-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-2 shrink-0 overflow-hidden"
+              >
+                <div className="flex-1 min-w-0 text-[13px] xl:text-[13.5px] font-bold text-[#5C3D2E] truncate tabular-nums">
+                  <strong>{formatReadableDate(selectedCalDate)}:</strong>{' '}
+                  {selectedDayItems.length === 0 ? (
+                    <span className="text-[#8B5E3C]">No replay logged</span>
+                  ) : (
+                    (() => {
+                      const bestR = Math.max(
+                        ...selectedDayItems.map((x) => x.bestAttemptR)
+                      );
+                      const attCount = selectedDayItems.reduce(
+                        (s, x) => s + x.attemptsCount,
+                        0
+                      );
+                      const trCount = selectedDayItems.reduce(
+                        (s, x) =>
+                          s +
+                          x.attempts.reduce(
+                            (aSum, a) => aSum + a.totals.tradesCount,
+                            0
+                          ),
+                        0
+                      );
+                      return (
+                        <>
+                          <span
+                            className={
+                              bestR > 0
+                                ? 'text-[#14532d] font-extrabold'
+                                : bestR < 0
+                                  ? 'text-[#7f1d1d] font-extrabold'
+                                  : 'text-[#5C3D2E] font-extrabold'
+                            }
+                          >
+                            {formatBacktestSignedR(bestR)}
+                          </span>{' '}
+                          • {attCount} {attCount === 1 ? 'att' : 'atts'} •{' '}
+                          {trCount} {trCount === 1 ? 'trade' : 'trades'}
+                        </>
+                      );
+                    })()
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="bt-calendar-open-day-btn"
+                  onClick={() =>
+                    onOpenDayInLog(
+                      selectedCalDate,
+                      selectedDayItems[0]?.symbol ||
+                        (pairFilter !== 'ALL' ? pairFilter : 'XAUUSD'),
+                      null
+                    )
+                  }
+                  className="no-scale-active h-[30px] px-2.5 rounded-lg bg-[#E2DCEB] hover:bg-[#d5cce4] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <span>
+                    {selectedDayItems.length > 0 ? 'Open day' : 'Replay day'}
+                  </span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </button>
+              </div>
+
+              {/* Clean Legend Underneath */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13.5px] font-bold text-[#5C3D2E] shrink-0">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#bbf7d0] border-2 border-[#15803d] inline-block" />
+                  <span>Profit (+R)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#fecaca] border-2 border-[#b91c1c] inline-block" />
+                  <span>Loss (-R)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#FFFDF7] border-2 border-[#8B5E3C]/50 inline-block" />
+                  <span>No replay</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#5C3D2E] inline-block" />
+                  <span>Journal day</span>
+                </span>
+              </div>
             </div>
 
-            <div className="calendar-6row-grid flex-1 min-h-0">
-              {calendarCells.map((cell) => {
-                const items = summariesByDate.get(cell.dateIso) || [];
-                const hasBacktest = items.length > 0;
-                const bestR = hasBacktest
-                  ? Math.max(...items.map((x) => x.bestAttemptR))
-                  : 0;
-                const totalAttempts = items.reduce(
-                  (s, x) => s + x.attemptsCount,
-                  0
-                );
-                const primary = items[0];
-                const hasJournal = Boolean(
-                  daysMap[cell.dateIso]?.trades?.length
-                );
+            {/* RIGHT (~58%): Month Summary Cards + Selected Day Attempts + Month Quick List */}
+            <div className="lg:col-span-7 flex flex-col min-h-0 gap-3">
+              {/* 4 Pastel Month Stat Tiles */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+                <div className="p-2.5 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] flex flex-col justify-between">
+                  <span className="text-[12.5px] font-extrabold uppercase text-[#5C3D2E]">
+                    Replayed Days
+                  </span>
+                  <div className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
+                    {monthStats.daysCount}
+                  </div>
+                </div>
 
-                const isWinDay = hasBacktest && bestR > 0;
-                const isLossDay = hasBacktest && bestR < 0;
-                const isBreakevenDay = hasBacktest && bestR === 0;
+                <div className="p-2.5 rounded-xl bg-[#dcfce7] border-2 border-[#16a34a] flex flex-col justify-between">
+                  <span className="text-[12.5px] font-extrabold uppercase text-[#166534]">
+                    Win / Loss Days
+                  </span>
+                  <div className="font-heading text-[21px] font-bold tabular-nums leading-tight">
+                    <span className="text-[#14532d]">{monthStats.winDays}W</span>
+                    <span className="text-[#8B5E3C]"> / </span>
+                    <span className="text-[#7f1d1d]">{monthStats.lossDays}L</span>
+                  </div>
+                </div>
 
-                const cellSurfaceClass = isWinDay
-                  ? 'bg-[#dcfce7] hover:bg-[#bbf7d0] border-2 border-[#16a34a] hover:border-[#15803d]'
-                  : isLossDay
-                    ? 'bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] hover:border-[#b91c1c]'
-                    : isBreakevenDay
-                      ? 'bg-[#f1ece1] hover:bg-[#e8e0cf] border-2 border-[#8B5E3C]'
-                      : cell.inCurrentMonth
-                        ? 'bg-[#FFFBF2] hover:bg-[#E2DCEB]/25 border border-[#8B5E3C]/25'
-                        : 'bg-[#FFFBF2]/45 border border-[#8B5E3C]/15 opacity-50';
+                <div
+                  className={`p-2.5 rounded-xl border-2 flex flex-col justify-between ${
+                    monthStats.totalBestR > 0
+                      ? 'bg-[#dcfce7] border-[#16a34a]'
+                      : monthStats.totalBestR < 0
+                        ? 'bg-[#fee2e2] border-[#dc2626]'
+                        : 'bg-[#FFFBF2] border-[#8B5E3C]'
+                  }`}
+                >
+                  <span className="text-[12.5px] font-extrabold uppercase text-[#5C3D2E]">
+                    Month Net R
+                  </span>
+                  <div
+                    className={`font-heading text-[22px] font-bold tabular-nums leading-tight ${
+                      monthStats.totalBestR > 0
+                        ? 'text-[#14532d]'
+                        : monthStats.totalBestR < 0
+                          ? 'text-[#7f1d1d]'
+                          : 'text-[#5C3D2E]'
+                    }`}
+                  >
+                    {formatBacktestSignedR(monthStats.totalBestR)}
+                  </div>
+                </div>
 
-                const dayNumClass = isWinDay
-                  ? 'text-[#14532d]'
-                  : isLossDay
-                    ? 'text-[#7f1d1d]'
-                    : isBreakevenDay
-                      ? 'text-[#5C3D2E]'
-                      : 'text-[#8B5E3C]/85';
+                <div className="p-2.5 rounded-xl bg-[#DCEEF2]/80 border-2 border-[#8B5E3C] flex flex-col justify-between">
+                  <span className="text-[12.5px] font-extrabold uppercase text-[#5C3D2E]">
+                    Practice Trades
+                  </span>
+                  <div className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
+                    {monthStats.totalTrades}
+                  </div>
+                </div>
+              </div>
 
-                const metaTextClass = isWinDay
-                  ? 'text-[#166534]'
-                  : isLossDay
-                    ? 'text-[#991b1b]'
-                    : 'text-[#5C3D2E]';
-
-                return (
+              {/* Selected Day Inspector Card */}
+              <div className="rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden shrink-0">
+                <div className="px-3.5 py-2 bg-[#E2DCEB]/85 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
+                      {formatReadableDate(selectedCalDate)}
+                    </span>
+                    {selectedDayHasJournal && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E]">
+                        <BookOpen className="w-3 h-3 text-[#8B5E3C]" />
+                        <span>Journal day exists</span>
+                      </span>
+                    )}
+                  </div>
                   <button
-                    key={cell.dateIso}
                     type="button"
-                    data-testid={`bt-cal-cell-${cell.dateIso}`}
-                    data-outcome={
-                      isWinDay
-                        ? 'win'
-                        : isLossDay
-                          ? 'loss'
-                          : isBreakevenDay
-                            ? 'breakeven'
-                            : 'empty'
-                    }
                     onClick={() =>
                       onOpenDayInLog(
-                        cell.dateIso,
-                        primary?.symbol ||
+                        selectedCalDate,
+                        selectedDayItems[0]?.symbol ||
                           (pairFilter !== 'ALL' ? pairFilter : 'XAUUSD'),
                         null
                       )
                     }
-                    className={`no-scale-active calendar-day-cell p-2 rounded-xl text-left flex flex-col justify-between transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
+                    className="no-scale-active h-[34px] px-3 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`text-[14.5px] font-extrabold tabular-nums leading-none ${dayNumClass}`}
-                      >
-                        {cell.dayNum}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {hasBacktest && (
-                          <span
-                            title="Backtested day"
-                            className={`w-2.5 h-2.5 rounded-full ring-2 ring-[#FFFDF7]/85 ${
-                              isWinDay
-                                ? 'bg-[#15803d]'
-                                : isLossDay
-                                  ? 'bg-[#b91c1c]'
-                                  : 'bg-[#8B5E3C]'
-                            }`}
-                          />
-                        )}
-                        {hasJournal && (
-                          <span
-                            title="Real journal day exists"
-                            className="w-2.5 h-2.5 rounded-full bg-[#5C3D2E] ring-1 ring-[#FFFDF7]"
-                          />
-                        )}
-                      </div>
-                    </div>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>
+                      {selectedDayItems.length > 0
+                        ? 'Open in LOG'
+                        : 'Replay in LOG'}
+                    </span>
+                  </button>
+                </div>
 
-                    {hasBacktest && (
-                      <div className="space-y-0.5 min-w-0">
+                <div className="p-3 space-y-2 max-h-[210px] overflow-y-auto panel-scroll">
+                  {selectedDayItems.length === 0 ? (
+                    <div className="py-3 text-center text-[15px] font-bold text-[#8B5E3C]">
+                      No practice replay logged for {selectedCalDate}. Click{' '}
+                      <strong>Replay in LOG</strong> to log this market day.
+                    </div>
+                  ) : (
+                    selectedDayItems.flatMap((item) =>
+                      item.attempts.map(({ attempt, totals }) => {
+                        const isDeletingAtt = deletingAttemptIds.has(attempt.id);
+                        return (
+                          <div
+                            key={`${item.key}-${attempt.id}`}
+                            className={`px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C]/70 flex flex-wrap items-center justify-between gap-2 ${
+                              isDeletingAtt ? 'opacity-45 pointer-events-none' : ''
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="px-2 py-0.5 rounded-md bg-[#E2DCEB] border border-[#8B5E3C] font-heading text-[13px] font-bold text-[#5C3D2E]">
+                                {item.symbol}
+                              </span>
+                              <span className="font-heading text-[15px] font-bold text-[#5C3D2E]">
+                                Attempt {attempt.number}: {attempt.label}
+                              </span>
+                              <span className="text-[13.5px] font-bold text-[#8B5E3C] tabular-nums">
+                                {totals.tradesCount}{' '}
+                                {totals.tradesCount === 1 ? 'trade' : 'trades'} •{' '}
+                                {totals.winRate.toFixed(0)}% WR
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`px-2 py-0.5 rounded-lg border text-[14px] font-extrabold tabular-nums ${
+                                  totals.totalR > 0
+                                    ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
+                                    : totals.totalR < 0
+                                      ? 'bg-[#fee2e2] border-[#dc2626] text-[#7f1d1d]'
+                                      : 'bg-[#FFFBF2] border-[#8B5E3C] text-[#5C3D2E]'
+                                }`}
+                              >
+                                {formatBacktestSignedR(totals.totalR)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenDayInLog(
+                                    item.date,
+                                    item.symbol,
+                                    attempt.id
+                                  )
+                                }
+                                className="no-scale-active h-[34px] px-3 rounded-lg bg-[#E2DCEB] hover:bg-[#d5cce4] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] cursor-pointer transition-colors"
+                              >
+                                Open
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete attempt ${attempt.number} on ${item.date}`}
+                                onClick={() =>
+                                  handleRequestDeleteAttempt({
+                                    kind: 'attempt',
+                                    key: item.key,
+                                    date: item.date,
+                                    symbol: item.symbol,
+                                    attemptId: attempt.id,
+                                    attemptNumber: attempt.number,
+                                    label: attempt.label,
+                                  })
+                                }
+                                className="no-scale-active w-[34px] h-[34px] rounded-lg bg-[#F8D0CC] hover:bg-[#F5B8B0] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )
+                  )}
+                </div>
+              </div>
+
+              {/* Replayed Days in This Month Quick List */}
+              <div className="flex-1 min-h-[160px] rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] flex flex-col overflow-hidden">
+                <div className="px-3.5 py-2 bg-[#FFFDF7] border-b border-[#8B5E3C]/60 flex items-center justify-between gap-2 shrink-0">
+                  <span className="font-heading text-[15px] font-bold uppercase text-[#8B5E3C]">
+                    {MONTH_NAMES[calMonth.month]} REPLAYS ({monthStats.items.length})
+                  </span>
+                  <span className="text-[13px] font-bold text-[#8B5E3C]">
+                    Click a day to inspect
+                  </span>
+                </div>
+
+                <div
+                  style={{ overflowAnchor: 'none' }}
+                  className="flex-1 min-h-0 panel-scroll p-2.5 space-y-1.5 bg-[#FFFDF7]"
+                >
+                  {monthStats.items.length === 0 ? (
+                    <div className="py-6 text-center text-[15px] font-bold text-[#8B5E3C]">
+                      No replayed days in {MONTH_NAMES[calMonth.month]}{' '}
+                      {calMonth.year}.
+                    </div>
+                  ) : (
+                    monthStats.items.map((item) => {
+                      const isRowSelected = item.date === selectedCalDate;
+                      const isWin = item.bestAttemptR > 0;
+                      const isLoss = item.bestAttemptR < 0;
+                      return (
                         <div
-                          data-testid={`bt-cal-r-${cell.dateIso}`}
-                          className={`text-[16px] sm:text-[17px] font-extrabold tracking-tight tabular-nums leading-tight ${
-                            isWinDay
-                              ? 'text-[#14532d]'
-                              : isLossDay
-                                ? 'text-[#7f1d1d]'
-                                : 'text-[#5C3D2E]'
+                          key={item.recordId || item.key}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setSelectedCalDate(item.date)}
+                          onDoubleClick={() =>
+                            onOpenDayInLog(item.date, item.symbol, null)
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedCalDate(item.date);
+                            }
+                          }}
+                          className={`px-3 py-2 rounded-xl border-2 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            isRowSelected
+                              ? 'bg-[#E2DCEB]/55 border-[#5C3D2E]'
+                              : 'bg-[#FFFBF2] hover:bg-[#E2DCEB]/30 border-[#8B5E3C]/65'
                           }`}
                         >
-                          {formatBacktestSignedR(bestR)}
-                        </div>
-                        <div
-                          className={`text-[12.5px] font-bold truncate ${metaTextClass}`}
-                        >
-                          {primary.symbol} · {totalAttempts}
-                          {totalAttempts === 1 ? ' att' : ' atts'}
-                        </div>
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-heading text-[15px] font-bold text-[#5C3D2E] tabular-nums whitespace-nowrap">
+                              {item.date}
+                            </span>
+                            <span className="text-[13.5px] font-extrabold text-[#8B5E3C]">
+                              {item.weekday}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#E2DCEB] border border-[#8B5E3C] font-heading text-[13px] font-bold text-[#5C3D2E]">
+                              {item.symbol}
+                            </span>
+                            <span className="text-[13.5px] font-bold text-[#8B5E3C] tabular-nums whitespace-nowrap">
+                              {item.attemptsCount}{' '}
+                              {item.attemptsCount === 1 ? 'att' : 'atts'}
+                            </span>
+                          </div>
 
-            <div className="shrink-0 flex flex-wrap items-center gap-4 text-[13.5px] font-bold text-[#5C3D2E] pt-1">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3.5 h-3.5 rounded bg-[#dcfce7] border-2 border-[#16a34a] inline-block" />
-                <span>Profit (+R)</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3.5 h-3.5 rounded bg-[#fee2e2] border-2 border-[#dc2626] inline-block" />
-                <span>Loss (-R)</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3.5 h-3.5 rounded bg-[#f1ece1] border-2 border-[#8B5E3C] inline-block" />
-                <span>Breakeven (0R)</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#5C3D2E]" />
-                <span>Real journal day exists</span>
-              </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-lg border text-[14.5px] font-extrabold tabular-nums ${
+                                isWin
+                                  ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
+                                  : isLoss
+                                    ? 'bg-[#fee2e2] border-[#dc2626] text-[#7f1d1d]'
+                                    : 'bg-[#FFFDF7] border-[#8B5E3C] text-[#5C3D2E]'
+                              }`}
+                            >
+                              {formatBacktestSignedR(item.bestAttemptR)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenDayInLog(item.date, item.symbol, null);
+                              }}
+                              className="no-scale-active h-[32px] px-2.5 rounded-lg bg-[#FFFDF7] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] cursor-pointer transition-colors"
+                            >
+                              Open
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}
