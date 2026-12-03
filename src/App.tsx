@@ -8,7 +8,6 @@ import { useLayoutMode } from './hooks/useLayoutMode';
 import { getTodayDateISO } from './utils/formatters';
 import { computeBacktestFutureStats } from './utils/backtestCalculations';
 import { collectDeviceAndServerBacktests } from './utils/backtestBackup';
-import { BacktestStorageFileInfo } from './utils/backtestDiagnostics';
 import { Sidebar, NavPageId } from './components/Sidebar';
 import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { Overlay, OverlayHeader } from './components/Overlay';
@@ -59,8 +58,6 @@ export default function App() {
   );
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateISO());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [pendingRebuildOrphan, setPendingRebuildOrphan] =
-    useState<BacktestStorageFileInfo | null>(null);
 
   const { effectiveLayout } = useLayoutMode();
 
@@ -178,9 +175,7 @@ export default function App() {
     backtestsMap,
     isLoadingBacktests,
     hasLoadedBacktestsOnce,
-    backtestSyncStatus,
     honestStatus: backtestHonestStatus,
-    needsTableSetup: backtestNeedsTableSetup,
     loadError: backtestLoadError,
     lastSavedAt: backtestLastSavedAt,
     lastError: backtestLastError,
@@ -207,13 +202,6 @@ export default function App() {
     importMergedBacktestRecords,
     clearBacktestsOnLogout,
   } = useBacktests(userId, addToast);
-
-  const combinedSyncStatus =
-    syncStatus === 'offline' || backtestSyncStatus === 'offline'
-      ? 'offline'
-      : syncStatus === 'saving' || backtestSyncStatus === 'saving'
-        ? 'saving'
-        : 'saved';
 
   const backtestFutureStats = useMemo(
     () => computeBacktestFutureStats(backtestsMap),
@@ -384,7 +372,7 @@ export default function App() {
       <Sidebar
         activePage={activePage}
         onSelectPage={handleSelectPage}
-        syncStatus={combinedSyncStatus}
+        syncStatus={syncStatus}
         userEmail={userEmail}
         onLogout={handleLogout}
       />
@@ -483,7 +471,6 @@ export default function App() {
                     backtestsMap={backtestsMap}
                     isLoadingBacktests={isLoadingBacktests}
                     hasLoadedBacktestsOnce={hasLoadedBacktestsOnce}
-                    backtestSyncStatus={backtestSyncStatus}
                     honestStatus={backtestHonestStatus}
                     lastSavedAt={backtestLastSavedAt}
                     lastError={backtestLastError}
@@ -494,17 +481,12 @@ export default function App() {
                     fadingOutDayKeys={backtestFadingOutDayKeys}
                     fadingOutAttemptIds={backtestFadingOutAttemptIds}
                     fadingOutTradeIds={backtestFadingOutTradeIds}
-                    needsTableSetup={backtestNeedsTableSetup}
                     loadError={backtestLoadError}
                     onRetryLoad={retryLoadBacktests}
                     onSyncFromServer={syncBacktestsFromServerSilent}
                     onFlushQueue={flushBacktestPendingQueue}
                     onImportBacktests={importMergedBacktestRecords}
                     onDraftNotesDirtyChange={setBacktestDraftNotesDirty}
-                    pendingRebuildOrphan={pendingRebuildOrphan}
-                    onClearPendingRebuildOrphan={() =>
-                      setPendingRebuildOrphan(null)
-                    }
                     daysMap={daysMap}
                     settings={settings}
                     onUpdateSettings={updateAccountSettings}
@@ -555,10 +537,6 @@ export default function App() {
                     onRelinkOrphanChart={relinkOrphanChartToTrade}
                     onImportBacktests={importMergedBacktestRecords}
                     onFlushBacktestQueue={flushBacktestPendingQueue}
-                    onRebuildFromOrphanChart={(file) => {
-                      setPendingRebuildOrphan(file);
-                      handleSelectPage('backtest');
-                    }}
                     onUpdateSettings={updateAccountSettings}
                     onExportJson={() => void handleExportJson()}
                     onNotify={addToast}

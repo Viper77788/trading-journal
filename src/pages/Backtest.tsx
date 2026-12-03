@@ -24,7 +24,6 @@ import {
   formatLastBackupAge,
 } from '../utils/backtestBackup';
 import { downloadBacktestChartsZip } from '../utils/chartStorage';
-import { BacktestStorageFileInfo } from '../utils/backtestDiagnostics';
 import { Z_INDEX } from '../components/Overlay';
 import { BacktestRestoreModal } from '../components/backtest/BacktestRestoreModal';
 import {
@@ -41,7 +40,6 @@ import {
   DEFAULT_BACKTEST_SETTINGS,
 } from '../types/settings';
 import { TradeChartSlot, TradeEntry } from '../types/trade';
-import { SyncStatus } from '../hooks/useTrades';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { getTodayDateISO } from '../utils/formatters';
 import { buildOrderedAttemptCharts } from '../utils/backtestCalculations';
@@ -82,7 +80,6 @@ export interface BacktestPageProps {
   backtestsMap: Record<string, BacktestRecord>;
   isLoadingBacktests: boolean;
   hasLoadedBacktestsOnce: boolean;
-  backtestSyncStatus: SyncStatus;
   honestStatus: HonestBacktestStatus;
   lastSavedAt: string | null;
   lastError: string | null;
@@ -93,7 +90,6 @@ export interface BacktestPageProps {
   fadingOutDayKeys?: Set<string>;
   fadingOutAttemptIds?: Set<string>;
   fadingOutTradeIds?: Set<string>;
-  needsTableSetup: boolean;
   loadError: string | null;
   onRetryLoad: () => void;
   onSyncFromServer: () => void;
@@ -102,8 +98,6 @@ export interface BacktestPageProps {
     records: BacktestRecord[]
   ) => Promise<BacktestImportSummary>;
   onDraftNotesDirtyChange: (isDirty: boolean) => void;
-  pendingRebuildOrphan?: BacktestStorageFileInfo | null;
-  onClearPendingRebuildOrphan?: () => void;
   daysMap: Record<string, DayRecord>;
   settings: AccountSettings;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
@@ -190,7 +184,6 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   backtestsMap,
   isLoadingBacktests,
   hasLoadedBacktestsOnce,
-  backtestSyncStatus,
   honestStatus,
   lastSavedAt,
   lastError,
@@ -201,15 +194,12 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   fadingOutDayKeys,
   fadingOutAttemptIds,
   fadingOutTradeIds,
-  needsTableSetup,
   loadError,
   onRetryLoad,
   onSyncFromServer,
   onFlushQueue,
   onImportBacktests,
   onDraftNotesDirtyChange,
-  pendingRebuildOrphan,
-  onClearPendingRebuildOrphan,
   daysMap,
   settings,
   onUpdateSettings,
@@ -430,18 +420,6 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     }
   }, [isManualSyncing, onFlushQueue, onSyncFromServer]);
 
-  // If user clicked "Create trade" on an orphan chart from Settings > Data Check, jump to that date in LOG
-  useEffect(() => {
-    if (!pendingRebuildOrphan) return;
-    if (pendingRebuildOrphan.dateHint) {
-      userPickedDateRef.current = true;
-      setSelectedDate(pendingRebuildOrphan.dateHint);
-      setSelectedAttemptId(null);
-    }
-    rememberedBacktestSubTab = 'log';
-    setSubTab('log');
-  }, [pendingRebuildOrphan]);
-
   const handleExportBacktestJson = useCallback(async () => {
     setIsBackupMenuOpen(false);
     const counts = await exportBacktestDataJson(userId, backtestsMap);
@@ -611,7 +589,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
               <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
               <span>Saving...</span>
             </span>
-          ) : honestStatus === 'error' || needsTableSetup ? (
+          ) : honestStatus === 'error' ? (
             <button
               type="button"
               data-testid="bt-honest-sync-chip"
@@ -799,19 +777,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
         </div>
       </div>
 
-      {/* Prominent Error Banner (if table missing or cloud load/save failed — NEVER hidden) */}
-      {(loadError || needsTableSetup) && (
+      {/* Prominent Error Banner (if cloud load/save failed — NEVER hidden) */}
+      {loadError && (
         <div
           data-testid="backtest-load-error"
           className="shrink-0 px-3 py-2 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-[15px] font-extrabold text-[#9B2C20]"
         >
           <span className="inline-flex items-center gap-2 min-w-0">
             <AlertCircle className="w-4 h-4 shrink-0" />
-            <span className="truncate">
-              {needsTableSetup
-                ? 'Supabase "backtests" table is missing — run the SQL in SETTINGS > Backtest > Data Check before saving across devices.'
-                : loadError}
-            </span>
+            <span className="truncate">{loadError}</span>
           </span>
           <button
             type="button"
@@ -869,7 +843,6 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 record={activeRecord}
                 backtestsMap={backtestsMap}
                 settings={settings}
-                backtestSyncStatus={backtestSyncStatus}
                 onUpdateBacktestSettings={handleUpdateBacktestSettings}
                 onCreateAttempt={onCreateAttempt}
                 onUpdateAttemptMeta={onUpdateAttemptMeta}
@@ -881,8 +854,6 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onMoveTrade={onMoveTrade}
                 onOpenViewer={handleOpenAttemptViewer}
                 onDraftNotesDirtyChange={onDraftNotesDirtyChange}
-                pendingRebuildOrphan={pendingRebuildOrphan}
-                onClearPendingRebuildOrphan={onClearPendingRebuildOrphan}
                 onNotify={onNotify}
               />
             )}

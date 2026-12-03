@@ -32,7 +32,6 @@ import {
   DEFAULT_BACKTEST_SETTINGS,
 } from '../../types/settings';
 import { TradeChartAttachment, TradeChartSlot } from '../../types/trade';
-import { BacktestStorageFileInfo } from '../../utils/backtestDiagnostics';
 import { isMinorMistake } from '../../utils/calculations';
 import {
   calculateAttemptTotals,
@@ -44,7 +43,6 @@ import {
 import { shiftDateISO, formatReadableDate } from '../../utils/formatters';
 import { prefetchBacktestSignedUrls } from '../../utils/chartStorage';
 import { ChartThumb } from '../ChartThumbnail';
-import { SyncStatus } from '../../hooks/useTrades';
 import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 
@@ -65,7 +63,6 @@ interface BacktestLogTabProps {
   record: BacktestRecord | undefined;
   backtestsMap: Record<string, BacktestRecord>;
   settings: AccountSettings;
-  backtestSyncStatus: SyncStatus;
   onUpdateBacktestSettings: (patch: Partial<BacktestSettings>) => void;
   onCreateAttempt: (
     dateIso: string,
@@ -116,8 +113,6 @@ interface BacktestLogTabProps {
     slot: TradeChartSlot
   ) => void;
   onDraftNotesDirtyChange?: (isDirty: boolean) => void;
-  pendingRebuildOrphan?: BacktestStorageFileInfo | null;
-  onClearPendingRebuildOrphan?: () => void;
   onNotify?: (
     title: string,
     type: 'success' | 'warning' | 'error' | 'info',
@@ -492,8 +487,6 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   onMoveTrade,
   onOpenViewer,
   onDraftNotesDirtyChange,
-  pendingRebuildOrphan,
-  onClearPendingRebuildOrphan,
   onNotify,
 }) => {
   const btSettings: BacktestSettings = useMemo(
@@ -547,27 +540,6 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   // Modal state (Add or Edit)
   const [isQuickAddOpen, setIsQuickAddOpen] = useState<boolean>(false);
   const [editingTrade, setEditingTrade] = useState<BacktestTrade | null>(null);
-  const [preAttachedChart, setPreAttachedChart] =
-    useState<TradeChartAttachment | null>(null);
-
-  useEffect(() => {
-    if (!pendingRebuildOrphan) return;
-    const slot: TradeChartSlot = pendingRebuildOrphan.name.includes('-result-')
-      ? 'result'
-      : pendingRebuildOrphan.name.includes('-extra-')
-        ? 'extra'
-        : 'entry';
-    setPreAttachedChart({
-      slot,
-      type: 'upload',
-      imagePath: pendingRebuildOrphan.path,
-      sizeBytes: pendingRebuildOrphan.sizeBytes || undefined,
-      addedAt: pendingRebuildOrphan.createdAt || new Date().toISOString(),
-    });
-    setEditingTrade(null);
-    setIsQuickAddOpen(true);
-    onClearPendingRebuildOrphan?.();
-  }, [pendingRebuildOrphan, onClearPendingRebuildOrphan]);
 
   // Pair custom input
   const [isCustomPair, setIsCustomPair] = useState<boolean>(false);
@@ -799,7 +771,6 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
       if (mode === 'close') {
         setIsQuickAddOpen(false);
         setEditingTrade(null);
-        setPreAttachedChart(null);
       }
 
       return { savedNumber: res.trade.n };
@@ -1402,12 +1373,10 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
             nextTradeNumber={nextTradeNumber}
             backtestsMap={backtestsMap}
             editingTrade={editingTrade}
-            initialChartAttachment={preAttachedChart}
             backtestSettings={btSettings}
             onClose={() => {
               setIsQuickAddOpen(false);
               setEditingTrade(null);
-              setPreAttachedChart(null);
             }}
             onRememberSession={handleRememberSession}
             onSaveTrade={handleSaveFromModal}

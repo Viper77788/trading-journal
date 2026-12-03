@@ -11,10 +11,7 @@ import {
 import { TradeChartAttachment, TradeChartSlot } from '../types/trade';
 import { getTodayDateISO } from '../utils/formatters';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
-import {
-  LOCAL_BACKTEST_PREFIX,
-  isMissingBacktestsTableError,
-} from '../utils/backtestDiagnostics';
+import { LOCAL_BACKTEST_PREFIX } from '../utils/backtestDiagnostics';
 import {
   QueuedBacktestOp,
   getAllQueuedBacktestOps,
@@ -24,7 +21,6 @@ import {
   removeQueuedBacktestOpIfRevisionMatches,
 } from '../utils/backtestIdbQueue';
 import { mergeBacktestRecords } from '../utils/backtestMerge';
-import { SyncStatus } from './useTrades';
 
 export type HonestBacktestStatus = 'saved' | 'saving' | 'error' | 'queued';
 
@@ -150,7 +146,6 @@ export function useBacktests(
     useState<boolean>(false);
   const [honestStatus, setHonestStatus] =
     useState<HonestBacktestStatus>('saved');
-  const [needsTableSetup, setNeedsTableSetup] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -278,14 +273,10 @@ export function useBacktests(
         );
         if (fetched.error) {
           const msg = formatSupabaseError(fetched.error);
-          if (isMissingBacktestsTableError(fetched.error)) {
-            setNeedsTableSetup(true);
-          }
           setLastError(msg);
           return { ok: false, errorText: msg };
         }
 
-        setNeedsTableSetup(false);
         const serverRow = fetched.record;
 
         if (op.kind === 'delete') {
@@ -414,9 +405,6 @@ export function useBacktests(
 
         if (upErr) {
           const msg = formatSupabaseError(upErr);
-          if (isMissingBacktestsTableError(upErr)) {
-            setNeedsTableSetup(true);
-          }
           setLastError(msg);
           return { ok: false, errorText: msg };
         }
@@ -492,7 +480,7 @@ export function useBacktests(
       const ops = await getAllQueuedBacktestOps(userId);
       updatePendingCountState(ops.length);
       if (ops.length === 0) {
-        if (!needsTableSetup && !loadError && !lastError) {
+        if (!loadError && !lastError) {
           setHonestStatus('saved');
         }
         return { syncedCount: 0, remainingCount: 0, lastErr: null };
@@ -537,7 +525,6 @@ export function useBacktests(
     executeQueuedOp,
     refreshPendingCount,
     updatePendingCountState,
-    needsTableSetup,
     loadError,
     lastError,
   ]);
@@ -554,7 +541,6 @@ export function useBacktests(
         setIsLoadingBacktests(false);
         hasLoadedOnceRef.current = false;
         setHasLoadedBacktestsOnce(false);
-        setNeedsTableSetup(false);
         setLoadError(null);
         setLastError(null);
         setLastSavedAt(null);
@@ -599,9 +585,6 @@ export function useBacktests(
             const msg = formatSupabaseError(error);
             setLastError(msg);
             setLoadError(msg);
-            if (isMissingBacktestsTableError(error)) {
-              setNeedsTableSetup(true);
-            }
             // Apply any pending IndexedDB ops to current view so user sees their unsynced edits,
             // but NEVER falsely display "Saved"!
             if (queuedOps.length > 0) {
@@ -646,7 +629,6 @@ export function useBacktests(
           from += PAGE_SIZE;
         }
 
-        setNeedsTableSetup(false);
         serverUpdatedAtRef.current = nextServerUpdatedAt;
         lastLoadAtRef.current = Date.now();
 
@@ -1862,9 +1844,6 @@ export function useBacktests(
           const fetched = await fetchSingleServerRecord(userId, rawRec.date, sym);
           if (fetched.error) {
             const msg = formatSupabaseError(fetched.error);
-            if (isMissingBacktestsTableError(fetched.error)) {
-              setNeedsTableSetup(true);
-            }
             summary.errors.push(`${rawRec.date} ${sym}: ${msg}`);
             continue;
           }
@@ -1973,7 +1952,6 @@ export function useBacktests(
     serverUpdatedAtRef.current = {};
     hasLoadedOnceRef.current = false;
     setHasLoadedBacktestsOnce(false);
-    setNeedsTableSetup(false);
     setLoadError(null);
     setLastError(null);
     setLastSavedAt(null);
@@ -1981,21 +1959,11 @@ export function useBacktests(
     setHonestStatus('saved');
   }, [updatePendingCountState]);
 
-  // Compatible SyncStatus for the global top bar pill (never lies when backtests failed or queued)
-  const backtestSyncStatus: SyncStatus =
-    honestStatus === 'error' || honestStatus === 'queued'
-      ? 'offline'
-      : honestStatus === 'saving'
-        ? 'saving'
-        : 'saved';
-
   return {
     backtestsMap,
     isLoadingBacktests,
     hasLoadedBacktestsOnce,
-    backtestSyncStatus,
     honestStatus,
-    needsTableSetup,
     loadError,
     lastSavedAt,
     lastError,

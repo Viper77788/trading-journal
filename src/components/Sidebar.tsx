@@ -103,42 +103,45 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
               <span className="2xl:hidden">{activeTabMeta.shortTitle}</span>
             </h1>
 
-            {/* Tiny Cloud Sync Status Pill */}
-            <span
-              title={
-                syncStatus === 'saved'
-                  ? 'Saved to cloud'
-                  : syncStatus === 'saving'
-                    ? 'Saving to cloud...'
-                    : 'Offline'
-              }
-              className={`inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12px] sm:text-[13px] font-extrabold shrink-0 ${
-                syncStatus === 'saved'
-                  ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                  : syncStatus === 'saving'
-                    ? 'bg-[#F7E2A0] text-[#7A5A10]'
-                    : 'bg-[#F5B8B0] text-[#9B2C20]'
-              }`}
-            >
-              {syncStatus === 'saved' && (
-                <>
-                  <Check className="w-3.5 h-3.5 stroke-[2.6]" />
-                  <span className="hidden lg:inline">Saved</span>
-                </>
-              )}
-              {syncStatus === 'saving' && (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[2.4]" />
-                  <span className="hidden lg:inline">Saving...</span>
-                </>
-              )}
-              {syncStatus === 'offline' && (
-                <>
-                  <WifiOff className="w-3.5 h-3.5 stroke-[2.4]" />
-                  <span className="hidden lg:inline">Offline</span>
-                </>
-              )}
-            </span>
+            {/* Tiny Cloud Sync Status Pill (hidden on BACKTEST where the single honest status chip lives in the page header) */}
+            {activePage !== 'backtest' && (
+              <span
+                data-testid="topbar-sync-status-pill"
+                title={
+                  syncStatus === 'saved'
+                    ? 'Saved to cloud'
+                    : syncStatus === 'saving'
+                      ? 'Saving to cloud...'
+                      : 'Offline'
+                }
+                className={`inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12px] sm:text-[13px] font-extrabold shrink-0 ${
+                  syncStatus === 'saved'
+                    ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                    : syncStatus === 'saving'
+                      ? 'bg-[#F7E2A0] text-[#7A5A10]'
+                      : 'bg-[#F5B8B0] text-[#9B2C20]'
+                }`}
+              >
+                {syncStatus === 'saved' && (
+                  <>
+                    <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+                    <span className="hidden lg:inline">Saved</span>
+                  </>
+                )}
+                {syncStatus === 'saving' && (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[2.4]" />
+                    <span className="hidden lg:inline">Saving...</span>
+                  </>
+                )}
+                {syncStatus === 'offline' && (
+                  <>
+                    <WifiOff className="w-3.5 h-3.5 stroke-[2.4]" />
+                    <span className="hidden lg:inline">Offline</span>
+                  </>
+                )}
+              </span>
+            )}
           </div>
 
           {/* Right: 6 Pastel Tabs + User Email (2xl+) + Log out Button (fits cleanly at 744px, 1280px, and 1920px) */}

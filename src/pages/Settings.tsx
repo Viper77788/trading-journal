@@ -29,8 +29,8 @@ import {
 } from '../hooks/useLayoutMode';
 import { TradeChartSlot } from '../types/trade';
 import { BacktestImportSummary } from '../hooks/useBacktests';
-import { BacktestStorageFileInfo } from '../utils/backtestDiagnostics';
-import { BacktestDataCheckCard } from '../components/backtest/BacktestDataCheckCard';
+import { getAppBuildId } from '../utils/backtestDiagnostics';
+import { BacktestDataAndBackupSection } from '../components/backtest/BacktestDataAndBackupSection';
 
 interface SettingsPageProps {
   settings: AccountSettings;
@@ -54,7 +54,6 @@ interface SettingsPageProps {
     records: BacktestRecord[]
   ) => Promise<BacktestImportSummary>;
   onFlushBacktestQueue?: () => Promise<unknown>;
-  onRebuildFromOrphanChart?: (file: BacktestStorageFileInfo) => void;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
   onExportJson: () => void;
   onNotify?: (
@@ -95,7 +94,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     onRelinkOrphanChart,
     onImportBacktests,
     onFlushBacktestQueue,
-    onRebuildFromOrphanChart,
     onUpdateSettings,
     onExportJson,
     onNotify,
@@ -548,10 +546,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
               </div>
             </div>
 
-            {/* Backtest DATA CHECK Card */}
-            <BacktestDataCheckCard
+            {/* Compact Data and Backup Section (collapsed by default) */}
+            <BacktestDataAndBackupSection
               userId={userId}
-              userEmail={userEmail}
               backtestsMap={backtestsMap}
               lastSavedAt={backtestLastSavedAt}
               lastError={backtestLastError}
@@ -563,11 +560,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
               onRecordBackupTime={(iso) =>
                 updateBacktestSettings({ lastBackupAt: iso })
               }
-              onRebuildFromOrphanChart={onRebuildFromOrphanChart}
               onNotify={onNotify}
             />
           </div>
         </section>
+
+        {/* Quiet build identifier at very bottom of SETTINGS */}
+        <div
+          data-testid="settings-build-id"
+          className="pt-1 pb-2 text-right text-[12px] font-semibold text-[#8B5E3C]/65 tabular-nums select-text"
+        >
+          Build: {getAppBuildId()}
+        </div>
       </div>
     );
   }
