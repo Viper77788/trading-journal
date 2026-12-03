@@ -28,6 +28,8 @@ export interface BacktestDaysTabProps {
   onToggleExpandKey: (key: string) => void;
   deletingDayKeys: Set<string>;
   deletingAttemptIds: Set<string>;
+  fadingOutDayKeys?: Set<string>;
+  fadingOutAttemptIds?: Set<string>;
   onOpenDayInLog: (
     dateIso: string,
     symbol: string,
@@ -88,7 +90,9 @@ interface BacktestDayRowProps {
   item: BacktestDaySummary;
   isExpanded: boolean;
   isDeletingDay: boolean;
+  isFadingOutDay: boolean;
   deletingAttemptIds: Set<string>;
+  fadingOutAttemptIds?: Set<string>;
   onToggleExpand: (key: string) => void;
   onOpenDayInLog: (
     dateIso: string,
@@ -106,7 +110,9 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
     item,
     isExpanded,
     isDeletingDay,
+    isFadingOutDay,
     deletingAttemptIds,
+    fadingOutAttemptIds,
     onToggleExpand,
     onOpenDayInLog,
     onRequestDeleteDay,
@@ -180,9 +186,11 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
         data-testid={`bt-days-row-${item.date}-${item.symbol}`}
         data-deleting={isDeletingDay ? 'true' : 'false'}
         className={`bt-row-fade-in rounded-xl border-2 bg-[#FFFBF2] overflow-hidden transition-[background-color,border-color,box-shadow,opacity] duration-150 ease-out ${
-          isDeletingDay
-            ? 'opacity-45 pointer-events-none select-none border-[#8B5E3C]/60'
-            : 'border-[#8B5E3C] hover:border-[#5C3D2E] hover:shadow-[0_4px_12px_rgba(92,61,46,0.14)]'
+          isFadingOutDay
+            ? 'bt-row-fade-out border-[#8B5E3C]/60'
+            : isDeletingDay
+              ? 'opacity-45 pointer-events-none select-none border-[#8B5E3C]/60'
+              : 'border-[#8B5E3C] hover:border-[#5C3D2E] hover:shadow-[0_4px_12px_rgba(92,61,46,0.14)]'
         }`}
       >
         {/* Fixed-height collapsed row (~64px): hover changes ONLY bg/border/shadow — ZERO scale/translate/border-width change */}
@@ -274,7 +282,7 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
               className="no-scale-active bt-action-icon-btn w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl bg-[#FFFDF7] hover:bg-[#E2DCEB] border border-[#8B5E3C] hover:border-[#5C3D2E] text-[#5C3D2E] flex items-center justify-center cursor-pointer transition-colors duration-150 ease-out"
             >
               <ChevronDown
-                className={`w-5 h-5 transition-transform duration-200 ease-out ${
+                className={`bt-chevron-rotate w-5 h-5 transition-transform duration-200 ease-out ${
                   isExpanded ? 'rotate-180' : 'rotate-0'
                 }`}
               />
@@ -304,12 +312,17 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
           >
             {item.attempts.map(({ attempt, totals }) => {
               const isDeletingAtt = deletingAttemptIds.has(attempt.id);
+              const isFadingAtt = Boolean(fadingOutAttemptIds?.has(attempt.id));
               return (
                 <div
                   key={attempt.id}
                   data-deleting={isDeletingAtt ? 'true' : 'false'}
                   className={`px-3 py-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/70 flex flex-wrap items-center justify-between gap-2 transition-opacity duration-150 ${
-                    isDeletingAtt ? 'opacity-45 pointer-events-none select-none' : ''
+                    isFadingAtt
+                      ? 'bt-row-fade-out'
+                      : isDeletingAtt
+                        ? 'opacity-45 pointer-events-none select-none'
+                        : ''
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -396,6 +409,8 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
     onToggleExpandKey,
     deletingDayKeys,
     deletingAttemptIds,
+    fadingOutDayKeys,
+    fadingOutAttemptIds,
     onOpenDayInLog,
     onDeleteDay,
     onDeleteAttempt,
@@ -771,7 +786,9 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                   item={item}
                   isExpanded={expandedKeys.has(item.key)}
                   isDeletingDay={deletingDayKeys.has(item.key)}
+                  isFadingOutDay={Boolean(fadingOutDayKeys?.has(item.key))}
                   deletingAttemptIds={deletingAttemptIds}
+                  fadingOutAttemptIds={fadingOutAttemptIds}
                   onToggleExpand={onToggleExpandKey}
                   onOpenDayInLog={onOpenDayInLog}
                   onRequestDeleteDay={handleRequestDeleteDay}

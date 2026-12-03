@@ -90,6 +90,9 @@ export interface BacktestPageProps {
   deletingDayKeys: Set<string>;
   deletingAttemptIds: Set<string>;
   deletingTradeIds: Set<string>;
+  fadingOutDayKeys?: Set<string>;
+  fadingOutAttemptIds?: Set<string>;
+  fadingOutTradeIds?: Set<string>;
   needsTableSetup: boolean;
   loadError: string | null;
   onRetryLoad: () => void;
@@ -195,6 +198,9 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   deletingDayKeys,
   deletingAttemptIds,
   deletingTradeIds,
+  fadingOutDayKeys,
+  fadingOutAttemptIds,
+  fadingOutTradeIds,
   needsTableSetup,
   loadError,
   onRetryLoad,
@@ -671,7 +677,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             </span>
           )}
 
-          {/* Small Sync Icon Button */}
+          {/* Small Sync Icon Button (fixed size, transform-only spin while syncing) */}
           <button
             type="button"
             data-testid="bt-sync-now-btn"
@@ -679,10 +685,14 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             onClick={() => void handleManualSyncClick()}
             title="Sync backtests with server now"
             aria-label="Sync backtests with server now"
-            className="w-[34px] h-[34px] rounded-xl bg-[#FFFBF2] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0"
+            className="no-scale-active bt-sync-icon-btn w-[34px] h-[34px] min-w-[34px] min-h-[34px] rounded-xl bg-[#FFFBF2] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0 transition-colors duration-150"
           >
             <RefreshCw
-              className={`w-4 h-4 ${isManualSyncing ? 'animate-spin' : ''}`}
+              className={`w-4 h-4 ${
+                isManualSyncing || honestStatus === 'saving'
+                  ? 'bt-sync-spin'
+                  : ''
+              }`}
             />
           </button>
 
@@ -867,6 +877,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
                 deletingTradeIds={deletingTradeIds}
+                fadingOutTradeIds={fadingOutTradeIds}
                 onMoveTrade={onMoveTrade}
                 onOpenViewer={handleOpenAttemptViewer}
                 onDraftNotesDirtyChange={onDraftNotesDirtyChange}
@@ -884,6 +895,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onToggleExpandKey={handleToggleExpandDayKey}
                 deletingDayKeys={deletingDayKeys}
                 deletingAttemptIds={deletingAttemptIds}
+                fadingOutDayKeys={fadingOutDayKeys}
+                fadingOutAttemptIds={fadingOutAttemptIds}
                 onOpenDayInLog={handleOpenDayInLog}
                 onDeleteDay={onDeleteBacktestDay}
                 onDeleteAttempt={onDeleteAttempt}

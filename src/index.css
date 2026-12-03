@@ -1023,15 +1023,77 @@ button:active:not(:disabled):not(.no-scale-active) {
   animation: backtestTradeSlideIn 170ms ease-out;
 }
 
+/* Phase 2 smooth BACKTEST animations — ONLY transform and opacity (150-200ms ease-out) */
+@keyframes btRowFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bt-row-fade-in {
+  animation: btRowFadeIn 160ms ease-out;
+}
+
+.bt-row-fade-out {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+
+@keyframes btDrawerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.bt-drawer-enter {
+  animation: btDrawerIn 180ms ease-out;
+}
+
+@keyframes btSyncSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bt-sync-spin {
+  animation: btSyncSpin 800ms linear infinite;
+}
+
+/* Tablet 48px touch targets for row actions and sync button */
+[data-layout='tablet'] .bt-action-icon-btn,
+[data-layout='tablet'] .bt-sync-icon-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .week-quick-fade,
   .week-thumb-card,
-  .week-thumb-view-pill {
-    transition: none;
+  .week-thumb-view-pill,
+  .bt-chevron-rotate,
+  .bt-row-fade-out {
+    transition: none !important;
     transform: none !important;
   }
-  .backtest-trade-enter {
-    animation: none;
+  .backtest-trade-enter,
+  .bt-row-fade-in,
+  .bt-drawer-enter,
+  .bt-sync-spin {
+    animation: none !important;
   }
 }
 

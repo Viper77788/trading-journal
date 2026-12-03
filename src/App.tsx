@@ -188,6 +188,9 @@ export default function App() {
     deletingDayKeys: backtestDeletingDayKeys,
     deletingAttemptIds: backtestDeletingAttemptIds,
     deletingTradeIds: backtestDeletingTradeIds,
+    fadingOutDayKeys: backtestFadingOutDayKeys,
+    fadingOutAttemptIds: backtestFadingOutAttemptIds,
+    fadingOutTradeIds: backtestFadingOutTradeIds,
     retryLoadBacktests,
     syncFromServerSilent: syncBacktestsFromServerSilent,
     flushPendingQueue: flushBacktestPendingQueue,
@@ -488,6 +491,9 @@ export default function App() {
                     deletingDayKeys={backtestDeletingDayKeys}
                     deletingAttemptIds={backtestDeletingAttemptIds}
                     deletingTradeIds={backtestDeletingTradeIds}
+                    fadingOutDayKeys={backtestFadingOutDayKeys}
+                    fadingOutAttemptIds={backtestFadingOutAttemptIds}
+                    fadingOutTradeIds={backtestFadingOutTradeIds}
                     needsTableSetup={backtestNeedsTableSetup}
                     loadError={backtestLoadError}
                     onRetryLoad={retryLoadBacktests}

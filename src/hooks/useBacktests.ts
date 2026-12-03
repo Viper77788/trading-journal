@@ -81,6 +81,19 @@ function collectChartPathsFromAttempt(attempt: BacktestAttempt): string[] {
 
 const SLOT_ORDER: TradeChartSlot[] = ['entry', 'result', 'extra'];
 
+function waitForFadeOut(): Promise<void> {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 165);
+  });
+}
+
 function recordFingerprint(rec: BacktestRecord | undefined): string {
   if (!rec) return '';
   const attSig = (rec.data?.attempts || [])
@@ -149,6 +162,15 @@ export function useBacktests(
     () => new Set()
   );
   const [deletingTradeIds, setDeletingTradeIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [fadingOutDayKeys, setFadingOutDayKeys] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [fadingOutAttemptIds, setFadingOutAttemptIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [fadingOutTradeIds, setFadingOutTradeIds] = useState<Set<string>>(
     () => new Set()
   );
 
@@ -1143,6 +1165,11 @@ export function useBacktests(
         };
 
         serverUpdatedAtRef.current[key] = confirmed.updated_at || nowIso;
+
+        // Smooth fade-out after server confirms delete, before removing row
+        setFadingOutTradeIds((prev) => new Set(prev).add(tradeId));
+        await waitForFadeOut();
+
         setBacktestsMap((prev) => {
           const next = { ...prev, [key]: confirmed };
           mapRef.current = next;
@@ -1166,6 +1193,12 @@ export function useBacktests(
         return { ok: false, errorText: msg };
       } finally {
         setDeletingTradeIds((prev) => {
+          if (!prev.has(tradeId)) return prev;
+          const next = new Set(prev);
+          next.delete(tradeId);
+          return next;
+        });
+        setFadingOutTradeIds((prev) => {
           if (!prev.has(tradeId)) return prev;
           const next = new Set(prev);
           next.delete(tradeId);
@@ -1240,6 +1273,10 @@ export function useBacktests(
           }
 
           delete serverUpdatedAtRef.current[key];
+          setFadingOutAttemptIds((prev) => new Set(prev).add(attemptId));
+          setFadingOutDayKeys((prev) => new Set(prev).add(key));
+          await waitForFadeOut();
+
           setBacktestsMap((prev) => {
             const next = { ...prev };
             delete next[key];
@@ -1286,6 +1323,9 @@ export function useBacktests(
           };
 
           serverUpdatedAtRef.current[key] = confirmed.updated_at || nowIso;
+          setFadingOutAttemptIds((prev) => new Set(prev).add(attemptId));
+          await waitForFadeOut();
+
           setBacktestsMap((prev) => {
             const next = { ...prev, [key]: confirmed };
             mapRef.current = next;
@@ -1317,6 +1357,12 @@ export function useBacktests(
           next.delete(attemptId);
           return next;
         });
+        setFadingOutAttemptIds((prev) => {
+          if (!prev.has(attemptId)) return prev;
+          const next = new Set(prev);
+          next.delete(attemptId);
+          return next;
+        });
         if (isOnlyAttempt) {
           setDeletingDayKeys((prev) => {
             if (!prev.has(key)) return prev;
@@ -1325,6 +1371,12 @@ export function useBacktests(
             return next;
           });
         }
+        setFadingOutDayKeys((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
       }
     },
     [userId, fetchSingleServerRecord]
@@ -1438,6 +1490,9 @@ export function useBacktests(
           }
 
           delete serverUpdatedAtRef.current[key];
+          setFadingOutDayKeys((prev) => new Set(prev).add(key));
+          await waitForFadeOut();
+
           setBacktestsMap((prev) => {
             const next = { ...prev };
             delete next[key];
@@ -1463,6 +1518,12 @@ export function useBacktests(
         return { ok: false, errorText: msg };
       } finally {
         setDeletingDayKeys((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+        setFadingOutDayKeys((prev) => {
           if (!prev.has(key)) return prev;
           const next = new Set(prev);
           next.delete(key);
@@ -1942,6 +2003,9 @@ export function useBacktests(
     deletingDayKeys,
     deletingAttemptIds,
     deletingTradeIds,
+    fadingOutDayKeys,
+    fadingOutAttemptIds,
+    fadingOutTradeIds,
     retryLoadBacktests,
     syncFromServerSilent,
     flushPendingQueue,

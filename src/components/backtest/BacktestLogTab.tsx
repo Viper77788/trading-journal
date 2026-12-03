@@ -98,6 +98,7 @@ interface BacktestLogTabProps {
     tradeId: string
   ) => Promise<{ ok: boolean; errorText?: string }>;
   deletingTradeIds?: Set<string>;
+  fadingOutTradeIds?: Set<string>;
   onMoveTrade: (params: {
     sourceDate: string;
     sourceSymbol: string;
@@ -257,6 +258,7 @@ interface BacktestTradeRowProps {
   activeAttempt: BacktestAttempt | null;
   isNewAnim: boolean;
   isDeleting: boolean;
+  isFadingOut: boolean;
   onEdit: (trade: BacktestTrade) => void;
   onRequestDelete: (trade: BacktestTrade) => void;
   onOpenViewer: (
@@ -276,6 +278,7 @@ const BacktestTradeRow: React.FC<BacktestTradeRowProps> = React.memo(
     activeAttempt,
     isNewAnim,
     isDeleting,
+    isFadingOut,
     onEdit,
     onRequestDelete,
     onOpenViewer,
@@ -300,7 +303,11 @@ const BacktestTradeRow: React.FC<BacktestTradeRowProps> = React.memo(
             ? '2xl:flex-row 2xl:items-center 2xl:justify-between'
             : 'sm:flex-row sm:items-center sm:justify-between'
         } ${isNewAnim ? 'backtest-trade-enter' : ''} ${
-          isDeleting ? 'opacity-45 pointer-events-none select-none' : ''
+          isFadingOut
+            ? 'bt-row-fade-out'
+            : isDeleting
+              ? 'opacity-45 pointer-events-none select-none'
+              : ''
         }`}
       >
         <div className="flex-1 min-w-0 space-y-1.5">
@@ -481,6 +488,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   onUpdateTrade,
   onDeleteTrade,
   deletingTradeIds,
+  fadingOutTradeIds,
   onMoveTrade,
   onOpenViewer,
   onDraftNotesDirtyChange,
@@ -1202,6 +1210,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
                   activeAttempt={activeAttempt}
                   isNewAnim={trade.id === lastAddedTradeId}
                   isDeleting={Boolean(deletingTradeIds?.has(trade.id))}
+                  isFadingOut={Boolean(fadingOutTradeIds?.has(trade.id))}
                   onEdit={openEditModal}
                   onRequestDelete={setPendingDeleteTrade}
                   onOpenViewer={onOpenViewer}
