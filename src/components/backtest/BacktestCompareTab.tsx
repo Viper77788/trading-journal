@@ -91,7 +91,7 @@ function renderDeltaChip(
   );
 }
 
-export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = ({
+export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(({
   backtestsMap,
   daysMap,
   settings,
@@ -862,4 +862,6 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = ({
       )}
     </div>
   );
-};
+});
+
+BacktestCompareTab.displayName = 'BacktestCompareTab';

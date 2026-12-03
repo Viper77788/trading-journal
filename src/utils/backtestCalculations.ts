@@ -253,9 +253,11 @@ export function buildOrderedAttemptCharts(
 // ============================================================================
 export interface BacktestDaySummary {
   key: string;
+  recordId?: string;
   date: string;
   weekday: string;
   symbol: string;
+  updatedAt?: string;
   attemptsCount: number;
   totalTradesAllAttempts: number;
   bestAttemptR: number;
@@ -302,9 +304,11 @@ export function buildBacktestDaySummaries(
 
     summaries.push({
       key,
+      recordId: record.id,
       date: record.date,
       weekday,
       symbol: record.symbol,
+      updatedAt: record.updated_at,
       attemptsCount: attempts.length,
       totalTradesAllAttempts,
       bestAttemptR: bestEntry.totals.totalR,

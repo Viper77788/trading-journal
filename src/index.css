@@ -99,9 +99,8 @@
   }
 }
 
-/* Active pressed feedback on all interactive buttons (§3.5) */
-button:active:not(:disabled),
-[role='button']:active:not(:disabled) {
+/* Active pressed feedback on standalone buttons only — NEVER scale [role='button'] rows or .no-scale-active icon buttons so targets never shift under the cursor */
+button:active:not(:disabled):not(.no-scale-active) {
   transform: scale(0.97);
 }
 

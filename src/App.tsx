@@ -177,6 +177,7 @@ export default function App() {
   const {
     backtestsMap,
     isLoadingBacktests,
+    hasLoadedBacktestsOnce,
     backtestSyncStatus,
     honestStatus: backtestHonestStatus,
     needsTableSetup: backtestNeedsTableSetup,
@@ -184,6 +185,9 @@ export default function App() {
     lastSavedAt: backtestLastSavedAt,
     lastError: backtestLastError,
     pendingQueueCount: backtestPendingQueueCount,
+    deletingDayKeys: backtestDeletingDayKeys,
+    deletingAttemptIds: backtestDeletingAttemptIds,
+    deletingTradeIds: backtestDeletingTradeIds,
     retryLoadBacktests,
     syncFromServerSilent: syncBacktestsFromServerSilent,
     flushPendingQueue: flushBacktestPendingQueue,
@@ -475,11 +479,15 @@ export default function App() {
                     effectiveLayout={effectiveLayout}
                     backtestsMap={backtestsMap}
                     isLoadingBacktests={isLoadingBacktests}
+                    hasLoadedBacktestsOnce={hasLoadedBacktestsOnce}
                     backtestSyncStatus={backtestSyncStatus}
                     honestStatus={backtestHonestStatus}
                     lastSavedAt={backtestLastSavedAt}
                     lastError={backtestLastError}
                     pendingQueueCount={backtestPendingQueueCount}
+                    deletingDayKeys={backtestDeletingDayKeys}
+                    deletingAttemptIds={backtestDeletingAttemptIds}
+                    deletingTradeIds={backtestDeletingTradeIds}
                     needsTableSetup={backtestNeedsTableSetup}
                     loadError={backtestLoadError}
                     onRetryLoad={retryLoadBacktests}

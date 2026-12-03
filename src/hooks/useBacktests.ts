@@ -81,6 +81,45 @@ function collectChartPathsFromAttempt(attempt: BacktestAttempt): string[] {
 
 const SLOT_ORDER: TradeChartSlot[] = ['entry', 'result', 'extra'];
 
+function recordFingerprint(rec: BacktestRecord | undefined): string {
+  if (!rec) return '';
+  const attSig = (rec.data?.attempts || [])
+    .map(
+      (a) =>
+        `${a.id}:${a.number}:${a.label}:${a.updatedAt || ''}:${a.notes.length}:${a.learnedSince.length}:${(a.trades || []).map((t) => `${t.id}:${t.n}:${t.rResult}:${t.updatedAt || ''}:${(t.charts || []).length}`).join(',')}`
+    )
+    .join('|');
+  return `${rec.id || ''}|${rec.date}|${rec.symbol}|${rec.updated_at || ''}|${attSig}`;
+}
+
+/**
+ * Compares two backtests maps by row id, updated_at, and content signature.
+ * Reuses exact object references for unchanged rows; returns `changed: false`
+ * if nothing changed so React never triggers unnecessary re-renders.
+ */
+function reconcileBacktestMaps(
+  prev: Record<string, BacktestRecord>,
+  incoming: Record<string, BacktestRecord>
+): { changed: boolean; map: Record<string, BacktestRecord> } {
+  const prevKeys = Object.keys(prev);
+  const nextKeys = Object.keys(incoming);
+  let changed = prevKeys.length !== nextKeys.length;
+  const reconciled: Record<string, BacktestRecord> = {};
+
+  for (const key of nextKeys) {
+    const prevRec = prev[key];
+    const nextRec = incoming[key];
+    if (prevRec && recordFingerprint(prevRec) === recordFingerprint(nextRec)) {
+      reconciled[key] = prevRec;
+    } else {
+      reconciled[key] = nextRec;
+      changed = true;
+    }
+  }
+
+  return changed ? { changed: true, map: reconciled } : { changed: false, map: prev };
+}
+
 export function useBacktests(
   userId: string | null,
   onNotify?: (
@@ -94,6 +133,8 @@ export function useBacktests(
     Record<string, BacktestRecord>
   >({});
   const [isLoadingBacktests, setIsLoadingBacktests] = useState<boolean>(false);
+  const [hasLoadedBacktestsOnce, setHasLoadedBacktestsOnce] =
+    useState<boolean>(false);
   const [honestStatus, setHonestStatus] =
     useState<HonestBacktestStatus>('saved');
   const [needsTableSetup, setNeedsTableSetup] = useState<boolean>(false);
@@ -101,10 +142,20 @@ export function useBacktests(
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [pendingQueueCount, setPendingQueueCount] = useState<number>(0);
+  const [deletingDayKeys, setDeletingDayKeys] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [deletingAttemptIds, setDeletingAttemptIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [deletingTradeIds, setDeletingTradeIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const mapRef = useRef<Record<string, BacktestRecord>>({});
   mapRef.current = backtestsMap;
 
+  const hasLoadedOnceRef = useRef<boolean>(false);
   const serverUpdatedAtRef = useRef<Record<string, string>>({});
   const revisionByKeyRef = useRef<Record<string, number>>({});
   const inflightCountRef = useRef<number>(0);
@@ -479,6 +530,8 @@ export function useBacktests(
         setBacktestsMap({});
         mapRef.current = {};
         setIsLoadingBacktests(false);
+        hasLoadedOnceRef.current = false;
+        setHasLoadedBacktestsOnce(false);
         setNeedsTableSetup(false);
         setLoadError(null);
         setLastError(null);
@@ -488,7 +541,8 @@ export function useBacktests(
         return;
       }
 
-      if (!opts?.silent) {
+      // After first load, NEVER flash a loading skeleton on background/manual refresh
+      if (!opts?.silent && !hasLoadedOnceRef.current) {
         setIsLoadingBacktests(true);
       }
       setLoadError(null);
@@ -609,9 +663,15 @@ export function useBacktests(
           }
         }
 
-        setBacktestsMap(mergedView);
-        mapRef.current = mergedView;
-        writeLocalMirrorNonDestructive(userId, mergedView);
+        // Only call setBacktestsMap if at least one row truly changed (id + updated_at + content)
+        const reconciled = reconcileBacktestMaps(mapRef.current, mergedView);
+        if (reconciled.changed) {
+          setBacktestsMap(reconciled.map);
+          mapRef.current = reconciled.map;
+          writeLocalMirrorNonDestructive(userId, reconciled.map);
+        }
+        hasLoadedOnceRef.current = true;
+        setHasLoadedBacktestsOnce(true);
 
         if (queuedOps.length > 0) {
           setHonestStatus('queued');
@@ -633,6 +693,8 @@ export function useBacktests(
             : 'error'
         );
       } finally {
+        hasLoadedOnceRef.current = true;
+        setHasLoadedBacktestsOnce(true);
         setIsLoadingBacktests(false);
       }
     },
@@ -777,68 +839,6 @@ export function useBacktests(
           );
         }
       } else if (remaining > 0) {
-        setHonestStatus('queued');
-      }
-      return { ok: res.ok, errorText: res.errorText };
-    },
-    [userId, refreshPendingCount, executeQueuedOp]
-  );
-
-  const queueAndDeleteNow = useCallback(
-    async (
-      key: string,
-      dateIso: string,
-      symbol: string,
-      deletedAttemptIds: string[]
-    ): Promise<{ ok: boolean; errorText?: string }> => {
-      if (!userId) return { ok: false, errorText: 'Not signed in' };
-
-      const existingOp = await getQueuedBacktestOp(userId, key);
-      const nextRev = (revisionByKeyRef.current[key] || existingOp?.revision || 0) + 1;
-      revisionByKeyRef.current[key] = nextRev;
-
-      const op: QueuedBacktestOp = {
-        opKey: makeQueueOpKey(userId, key),
-        userId,
-        recordKey: key,
-        date: dateIso,
-        symbol: normalizeBacktestSymbol(symbol),
-        kind: 'delete',
-        deletedAttemptIds: Array.from(
-          new Set([
-            ...(existingOp?.deletedAttemptIds || []),
-            ...deletedAttemptIds,
-          ])
-        ),
-        deletedTradeIds: existingOp?.deletedTradeIds || [],
-        baseServerUpdatedAt:
-          existingOp?.baseServerUpdatedAt ??
-          serverUpdatedAtRef.current[key] ??
-          null,
-        queuedAt: new Date().toISOString(),
-        revision: nextRev,
-      };
-
-      await putQueuedBacktestOp(op);
-      await refreshPendingCount();
-
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        setLastError('Offline — delete queued locally and waiting to sync.');
-        setHonestStatus('queued');
-        return { ok: false, errorText: 'Offline' };
-      }
-
-      const res = await executeQueuedOp(op);
-      const remaining = await refreshPendingCount();
-      if (res.ok && remaining === 0) {
-        setHonestStatus('saved');
-      } else if (!res.ok) {
-        setHonestStatus('error');
-        onNotifyRef.current?.(
-          `Could not delete on server: ${res.errorText || 'Retry'}`,
-          'error'
-        );
-      } else {
         setHonestStatus('queued');
       }
       return { ok: res.ok, errorText: res.errorText };
@@ -1055,146 +1055,422 @@ export function useBacktests(
   );
 
   const deleteBacktestTrade = useCallback(
-    (
+    async (
       dateIso: string,
       rawSymbol: string,
       attemptId: string,
       tradeId: string
-    ) => {
+    ): Promise<{ ok: boolean; errorText?: string }> => {
       const symbol = normalizeBacktestSymbol(rawSymbol);
       const key = makeBacktestKey(dateIso, symbol);
       const existing = mapRef.current[key];
-      if (!existing) return;
+      if (!existing) return { ok: false, errorText: 'Trade day not found.' };
+      if (!userId || !isSupabaseConfigured) {
+        return { ok: false, errorText: 'Not connected to cloud database.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const msg = 'You are offline. Reconnect to delete this trade.';
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, errorText: msg };
+      }
 
-      const nowIso = new Date().toISOString();
-      const removedPaths: string[] = [];
-      const nextAttempts = (existing.data?.attempts || []).map((att) => {
-        if (att.id !== attemptId) return att;
-        const target = (att.trades || []).find((t) => t.id === tradeId);
-        if (target) {
-          for (const c of target.charts || []) {
-            if (c.type === 'upload' && c.imagePath) {
-              removedPaths.push(c.imagePath);
+      setDeletingTradeIds((prev) => new Set(prev).add(tradeId));
+      setHonestStatus('saving');
+
+      try {
+        const fetched = await fetchSingleServerRecord(userId, dateIso, symbol);
+        if (fetched.error) {
+          const msg = formatSupabaseError(fetched.error);
+          setLastError(msg);
+          setHonestStatus('error');
+          return { ok: false, errorText: msg };
+        }
+
+        const baseRecord = fetched.record || existing;
+        const nowIso = new Date().toISOString();
+        const removedPaths: string[] = [];
+        const nextAttempts = (baseRecord.data?.attempts || []).map((att) => {
+          if (att.id !== attemptId) return att;
+          const target = (att.trades || []).find((t) => t.id === tradeId);
+          if (target) {
+            for (const c of target.charts || []) {
+              if (c.type === 'upload' && c.imagePath) {
+                removedPaths.push(c.imagePath);
+              }
             }
           }
+          const remaining = (att.trades || [])
+            .filter((t) => t.id !== tradeId)
+            .map((t, idx) => ({ ...t, n: idx + 1 }));
+          return { ...att, updatedAt: nowIso, trades: remaining };
+        });
+
+        const { data: savedRow, error: upErr } = await supabase
+          .from('backtests')
+          .upsert(
+            {
+              user_id: userId,
+              date: dateIso,
+              symbol,
+              data: { attempts: nextAttempts },
+              updated_at: nowIso,
+            },
+            { onConflict: 'user_id,date,symbol' }
+          )
+          .select('id, user_id, date, symbol, data, created_at, updated_at')
+          .single();
+
+        if (upErr) {
+          const msg = formatSupabaseError(upErr);
+          setLastError(msg);
+          setHonestStatus('error');
+          return { ok: false, errorText: msg };
         }
-        const remaining = (att.trades || [])
-          .filter((t) => t.id !== tradeId)
-          .map((t, idx) => ({ ...t, n: idx + 1 }));
-        return { ...att, updatedAt: nowIso, trades: remaining };
-      });
 
-      const nextRecord: BacktestRecord = {
-        ...existing,
-        data: { attempts: nextAttempts },
-        updated_at: nowIso,
-      };
+        const confirmed: BacktestRecord = {
+          id: savedRow.id,
+          user_id: savedRow.user_id,
+          date: savedRow.date,
+          symbol: normalizeBacktestSymbol(savedRow.symbol),
+          data: {
+            attempts: Array.isArray(savedRow.data?.attempts)
+              ? (savedRow.data.attempts as BacktestAttempt[])
+              : [],
+          },
+          created_at: savedRow.created_at,
+          updated_at: savedRow.updated_at,
+        };
 
-      setBacktestsMap((prev) => {
-        const next = { ...prev, [key]: nextRecord };
-        mapRef.current = next;
-        return next;
-      });
+        serverUpdatedAtRef.current[key] = confirmed.updated_at || nowIso;
+        setBacktestsMap((prev) => {
+          const next = { ...prev, [key]: confirmed };
+          mapRef.current = next;
+          writeLocalMirrorNonDestructive(userId, next);
+          return next;
+        });
 
-      void queueAndSaveNow(key, nextRecord, { deletedTradeIds: [tradeId] }).then(
-        (res) => {
-          // Only remove storage files after server confirms the trade deletion
-          if (res.ok && removedPaths.length > 0) {
-            void removeChartFilesFromStorage(removedPaths);
-          }
+        if (removedPaths.length > 0) {
+          void removeChartFilesFromStorage(removedPaths);
         }
-      );
+
+        setLastSavedAt(new Date().toISOString());
+        setLastError(null);
+        setHonestStatus('saved');
+        return { ok: true };
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Network error deleting trade.';
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, errorText: msg };
+      } finally {
+        setDeletingTradeIds((prev) => {
+          if (!prev.has(tradeId)) return prev;
+          const next = new Set(prev);
+          next.delete(tradeId);
+          return next;
+        });
+      }
     },
-    [queueAndSaveNow]
+    [userId, fetchSingleServerRecord]
   );
 
   const deleteAttempt = useCallback(
-    (dateIso: string, rawSymbol: string, attemptId: string) => {
+    async (
+      dateIso: string,
+      rawSymbol: string,
+      attemptId: string
+    ): Promise<{ ok: boolean; errorText?: string }> => {
       const symbol = normalizeBacktestSymbol(rawSymbol);
       const key = makeBacktestKey(dateIso, symbol);
       const existing = mapRef.current[key];
-      if (!existing) return;
-
-      const targetAttempt = (existing.data?.attempts || []).find(
-        (a) => a.id === attemptId
-      );
-      const pathsToClean = targetAttempt
-        ? collectChartPathsFromAttempt(targetAttempt)
-        : [];
-
-      const remaining = (existing.data?.attempts || []).filter(
-        (a) => a.id !== attemptId
-      );
-
-      if (remaining.length === 0) {
-        setBacktestsMap((prev) => {
-          const next = { ...prev };
-          delete next[key];
-          mapRef.current = next;
-          if (userId) writeLocalMirrorNonDestructive(userId, next);
-          return next;
-        });
-        void queueAndDeleteNow(key, dateIso, symbol, [attemptId]).then((res) => {
-          if (res.ok && pathsToClean.length > 0) {
-            void removeChartFilesFromStorage(pathsToClean);
-          }
-        });
-        return;
+      if (!existing) return { ok: false, errorText: 'Practice day not found.' };
+      if (!userId || !isSupabaseConfigured) {
+        return { ok: false, errorText: 'Not connected to cloud database.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const msg = 'You are offline. Reconnect to delete this attempt.';
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, errorText: msg };
       }
 
-      const nowIso = new Date().toISOString();
-      const nextRecord: BacktestRecord = {
-        ...existing,
-        data: { attempts: remaining },
-        updated_at: nowIso,
-      };
+      const isOnlyAttempt = (existing.data?.attempts || []).length <= 1;
+      setDeletingAttemptIds((prev) => new Set(prev).add(attemptId));
+      if (isOnlyAttempt) {
+        setDeletingDayKeys((prev) => new Set(prev).add(key));
+      }
+      setHonestStatus('saving');
 
-      setBacktestsMap((prev) => {
-        const next = { ...prev, [key]: nextRecord };
-        mapRef.current = next;
-        return next;
-      });
-      void queueAndSaveNow(key, nextRecord, {
-        deletedAttemptIds: [attemptId],
-      }).then((res) => {
-        if (res.ok && pathsToClean.length > 0) {
+      try {
+        const fetched = await fetchSingleServerRecord(userId, dateIso, symbol);
+        if (fetched.error) {
+          const msg = formatSupabaseError(fetched.error);
+          setLastError(msg);
+          setHonestStatus('error');
+          return { ok: false, errorText: msg };
+        }
+
+        const baseRecord = fetched.record || existing;
+        const targetAttempt = (baseRecord.data?.attempts || []).find(
+          (a) => a.id === attemptId
+        );
+        const pathsToClean = targetAttempt
+          ? collectChartPathsFromAttempt(targetAttempt)
+          : [];
+
+        const remaining = (baseRecord.data?.attempts || []).filter(
+          (a) => a.id !== attemptId
+        );
+
+        if (remaining.length === 0) {
+          const { error: delErr } = await supabase
+            .from('backtests')
+            .delete()
+            .eq('user_id', userId)
+            .eq('date', dateIso)
+            .eq('symbol', symbol);
+
+          if (delErr) {
+            const msg = formatSupabaseError(delErr);
+            setLastError(msg);
+            setHonestStatus('error');
+            return { ok: false, errorText: msg };
+          }
+
+          delete serverUpdatedAtRef.current[key];
+          setBacktestsMap((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            mapRef.current = next;
+            writeLocalMirrorNonDestructive(userId, next);
+            return next;
+          });
+        } else {
+          const nowIso = new Date().toISOString();
+          const { data: savedRow, error: upErr } = await supabase
+            .from('backtests')
+            .upsert(
+              {
+                user_id: userId,
+                date: dateIso,
+                symbol,
+                data: { attempts: remaining },
+                updated_at: nowIso,
+              },
+              { onConflict: 'user_id,date,symbol' }
+            )
+            .select('id, user_id, date, symbol, data, created_at, updated_at')
+            .single();
+
+          if (upErr) {
+            const msg = formatSupabaseError(upErr);
+            setLastError(msg);
+            setHonestStatus('error');
+            return { ok: false, errorText: msg };
+          }
+
+          const confirmed: BacktestRecord = {
+            id: savedRow.id,
+            user_id: savedRow.user_id,
+            date: savedRow.date,
+            symbol: normalizeBacktestSymbol(savedRow.symbol),
+            data: {
+              attempts: Array.isArray(savedRow.data?.attempts)
+                ? (savedRow.data.attempts as BacktestAttempt[])
+                : [],
+            },
+            created_at: savedRow.created_at,
+            updated_at: savedRow.updated_at,
+          };
+
+          serverUpdatedAtRef.current[key] = confirmed.updated_at || nowIso;
+          setBacktestsMap((prev) => {
+            const next = { ...prev, [key]: confirmed };
+            mapRef.current = next;
+            writeLocalMirrorNonDestructive(userId, next);
+            return next;
+          });
+        }
+
+        if (pathsToClean.length > 0) {
           void removeChartFilesFromStorage(pathsToClean);
         }
-      });
+
+        setLastSavedAt(new Date().toISOString());
+        setLastError(null);
+        setHonestStatus('saved');
+        return { ok: true };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Network error deleting attempt.';
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, errorText: msg };
+      } finally {
+        setDeletingAttemptIds((prev) => {
+          if (!prev.has(attemptId)) return prev;
+          const next = new Set(prev);
+          next.delete(attemptId);
+          return next;
+        });
+        if (isOnlyAttempt) {
+          setDeletingDayKeys((prev) => {
+            if (!prev.has(key)) return prev;
+            const next = new Set(prev);
+            next.delete(key);
+            return next;
+          });
+        }
+      }
     },
-    [userId, queueAndSaveNow, queueAndDeleteNow]
+    [userId, fetchSingleServerRecord]
   );
 
   const deleteBacktestDay = useCallback(
-    (dateIso: string, rawSymbol: string) => {
+    async (
+      dateIso: string,
+      rawSymbol: string
+    ): Promise<{ ok: boolean; errorText?: string }> => {
       const symbol = normalizeBacktestSymbol(rawSymbol);
       const key = makeBacktestKey(dateIso, symbol);
       const existing = mapRef.current[key];
-      if (!existing) return;
-
-      const allPaths: string[] = [];
-      const deletedAttemptIds: string[] = [];
-      for (const att of existing.data?.attempts || []) {
-        deletedAttemptIds.push(att.id);
-        allPaths.push(...collectChartPathsFromAttempt(att));
+      if (!existing) return { ok: false, errorText: 'Practice day not found.' };
+      if (!userId || !isSupabaseConfigured) {
+        return { ok: false, errorText: 'Not connected to cloud database.' };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const msg = 'You are offline. Reconnect to delete this day.';
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, errorText: msg };
       }
 
-      setBacktestsMap((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        mapRef.current = next;
-        if (userId) writeLocalMirrorNonDestructive(userId, next);
-        return next;
-      });
-      void queueAndDeleteNow(key, dateIso, symbol, deletedAttemptIds).then(
-        (res) => {
-          if (res.ok && allPaths.length > 0) {
-            void removeChartFilesFromStorage(allPaths);
-          }
+      // Dim the row immediately — NEVER remove it before server confirms!
+      setDeletingDayKeys((prev) => new Set(prev).add(key));
+      setHonestStatus('saving');
+
+      try {
+        const fetched = await fetchSingleServerRecord(userId, dateIso, symbol);
+        if (fetched.error) {
+          const msg = formatSupabaseError(fetched.error);
+          setLastError(msg);
+          setHonestStatus('error');
+          return { ok: false, errorText: msg };
         }
-      );
+
+        const deletedAttemptIds = (existing.data?.attempts || []).map(
+          (a) => a.id
+        );
+        const allPaths: string[] = [];
+        for (const att of existing.data?.attempts || []) {
+          allPaths.push(...collectChartPathsFromAttempt(att));
+        }
+
+        // Preserve any brand-new attempts added from another PC not in deletedAttemptIds
+        const serverRow = fetched.record;
+        const deletedSet = new Set(deletedAttemptIds);
+        const remainingFromOtherPc = (serverRow?.data?.attempts || []).filter(
+          (a) => !deletedSet.has(a.id)
+        );
+
+        if (remainingFromOtherPc.length > 0) {
+          const nowIso = new Date().toISOString();
+          const { data: savedRow, error: upErr } = await supabase
+            .from('backtests')
+            .upsert(
+              {
+                user_id: userId,
+                date: dateIso,
+                symbol,
+                data: { attempts: remainingFromOtherPc },
+                updated_at: nowIso,
+              },
+              { onConflict: 'user_id,date,symbol' }
+            )
+            .select('id, user_id, date, symbol, data, created_at, updated_at')
+            .single();
+
+          if (upErr) {
+            const msg = formatSupabaseError(upErr);
+            setLastError(msg);
+            setHonestStatus('error');
+            return { ok: false, errorText: msg };
+          }
+
+          const confirmed: BacktestRecord = {
+            id: savedRow.id,
+            user_id: savedRow.user_id,
+            date: savedRow.date,
+            symbol: normalizeBacktestSymbol(savedRow.symbol),
+            data: {
+              attempts: Array.isArray(savedRow.data?.attempts)
+                ? (savedRow.data.attempts as BacktestAttempt[])
+                : [],
+            },
+            created_at: savedRow.created_at,
+            updated_at: savedRow.updated_at,
+          };
+
+          serverUpdatedAtRef.current[key] = confirmed.updated_at || nowIso;
+          setBacktestsMap((prev) => {
+            const next = { ...prev, [key]: confirmed };
+            mapRef.current = next;
+            writeLocalMirrorNonDestructive(userId, next);
+            return next;
+          });
+        } else {
+          const { error: delErr } = await supabase
+            .from('backtests')
+            .delete()
+            .eq('user_id', userId)
+            .eq('date', dateIso)
+            .eq('symbol', symbol);
+
+          if (delErr) {
+            const msg = formatSupabaseError(delErr);
+            setLastError(msg);
+            setHonestStatus('error');
+            return { ok: false, errorText: msg };
+          }
+
+          delete serverUpdatedAtRef.current[key];
+          setBacktestsMap((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            mapRef.current = next;
+            writeLocalMirrorNonDestructive(userId, next);
+            return next;
+          });
+        }
+
+        if (allPaths.length > 0) {
+          void removeChartFilesFromStorage(allPaths);
+        }
+
+        setLastSavedAt(new Date().toISOString());
+        setLastError(null);
+        setHonestStatus('saved');
+        return { ok: true };
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Network error deleting day.';
+        setLastError(msg);
+        setHonestStatus('error');
+        return { ok: false, errorText: msg };
+      } finally {
+        setDeletingDayKeys((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
     },
-    [userId, queueAndDeleteNow]
+    [userId, fetchSingleServerRecord]
   );
 
   /**
@@ -1619,11 +1895,23 @@ export function useBacktests(
     [userId, fetchSingleServerRecord]
   );
 
+  const retryLoadBacktests = useCallback(
+    () => loadFromCloud({ silent: false }),
+    [loadFromCloud]
+  );
+
+  const syncFromServerSilent = useCallback(
+    () => loadFromCloud({ silent: true }),
+    [loadFromCloud]
+  );
+
   const clearBacktestsOnLogout = useCallback(() => {
     // SAFETY: Never clear IndexedDB or localStorage on logout/auto-lock!
     setBacktestsMap({});
     mapRef.current = {};
     serverUpdatedAtRef.current = {};
+    hasLoadedOnceRef.current = false;
+    setHasLoadedBacktestsOnce(false);
     setNeedsTableSetup(false);
     setLoadError(null);
     setLastError(null);
@@ -1643,6 +1931,7 @@ export function useBacktests(
   return {
     backtestsMap,
     isLoadingBacktests,
+    hasLoadedBacktestsOnce,
     backtestSyncStatus,
     honestStatus,
     needsTableSetup,
@@ -1650,8 +1939,11 @@ export function useBacktests(
     lastSavedAt,
     lastError,
     pendingQueueCount,
-    retryLoadBacktests: () => loadFromCloud({ silent: false }),
-    syncFromServerSilent: () => loadFromCloud({ silent: true }),
+    deletingDayKeys,
+    deletingAttemptIds,
+    deletingTradeIds,
+    retryLoadBacktests,
+    syncFromServerSilent,
     flushPendingQueue,
     setHasUnsavedDraftNotes,
     createAttempt,

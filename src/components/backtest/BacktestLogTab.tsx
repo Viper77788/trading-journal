@@ -96,7 +96,8 @@ interface BacktestLogTabProps {
     symbol: string,
     attemptId: string,
     tradeId: string
-  ) => void;
+  ) => Promise<{ ok: boolean; errorText?: string }>;
+  deletingTradeIds?: Set<string>;
   onMoveTrade: (params: {
     sourceDate: string;
     sourceSymbol: string;
@@ -246,7 +247,223 @@ const MiniAttemptEquityChart: React.FC<{ trades: BacktestTrade[] }> = React.memo
 
 MiniAttemptEquityChart.displayName = 'MiniAttemptEquityChart';
 
-export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
+// ============================================================================
+// MEMOIZED TRADE ROW FOR LOG TAB (prevents unrelated status/sync re-renders)
+// ============================================================================
+interface BacktestTradeRowProps {
+  trade: BacktestTrade;
+  selectedDate: string;
+  selectedSymbol: string;
+  activeAttempt: BacktestAttempt | null;
+  isNewAnim: boolean;
+  isDeleting: boolean;
+  onEdit: (trade: BacktestTrade) => void;
+  onRequestDelete: (trade: BacktestTrade) => void;
+  onOpenViewer: (
+    dateIso: string,
+    symbol: string,
+    attempt: BacktestAttempt,
+    tradeId: string,
+    slot: TradeChartSlot
+  ) => void;
+}
+
+const BacktestTradeRow: React.FC<BacktestTradeRowProps> = React.memo(
+  ({
+    trade,
+    selectedDate,
+    selectedSymbol,
+    activeAttempt,
+    isNewAnim,
+    isDeleting,
+    onEdit,
+    onRequestDelete,
+    onOpenViewer,
+  }) => {
+    const tradeR = calculateBacktestTradeR(trade);
+    const isWin = tradeR > 0;
+    const isLoss = tradeR < 0;
+    const cleanTags = (trade.tags || []).filter((m) => Boolean(m) && m !== 'None');
+    const tradeCharts = (trade.charts || []).slice().sort((a, b) => {
+      return SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
+    });
+    const showSlotPill = tradeCharts.length >= 2;
+    const sessionLabel = formatBacktestSessionLabel(trade.session);
+    const isThreeCharts = tradeCharts.length >= 3;
+
+    return (
+      <article
+        data-testid={`bt-trade-row-${trade.n}`}
+        data-deleting={isDeleting ? 'true' : 'false'}
+        className={`p-3 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] flex flex-col gap-2.5 transition-opacity duration-150 ${
+          isThreeCharts
+            ? '2xl:flex-row 2xl:items-center 2xl:justify-between'
+            : 'sm:flex-row sm:items-center sm:justify-between'
+        } ${isNewAnim ? 'backtest-trade-enter' : ''} ${
+          isDeleting ? 'opacity-45 pointer-events-none select-none' : ''
+        }`}
+      >
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="font-heading text-[17px] font-bold text-[#5C3D2E] tabular-nums">
+                #{trade.n}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-md border border-[#8B5E3C] text-[13px] font-extrabold uppercase ${
+                  trade.direction === 'long'
+                    ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                    : 'bg-[#F5B8B0] text-[#9B2C20]'
+                }`}
+              >
+                {trade.direction}
+              </span>
+              <span className="font-heading text-[16px] font-bold text-[#5C3D2E]">
+                {selectedSymbol}
+              </span>
+              <span
+                data-testid={`bt-trade-session-${trade.n}`}
+                className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E]"
+              >
+                {sessionLabel}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                data-testid={`bt-trade-result-${trade.n}`}
+                className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold tabular-nums text-right ${
+                  isWin
+                    ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                    : isLoss
+                      ? 'bg-[#F5B8B0] text-[#9B2C20]'
+                      : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                }`}
+              >
+                {formatBacktestResultPair(trade.usdResult, tradeR)}
+              </span>
+
+              <button
+                type="button"
+                data-testid={`bt-edit-trade-${trade.n}`}
+                disabled={isDeleting}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onEdit(trade);
+                }}
+                aria-label={`Edit trade #${trade.n}`}
+                title="Edit trade"
+                className="no-scale-active bt-action-icon-btn w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl bg-[#F2D29B] hover:bg-[#EBC47F] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer transition-colors duration-150"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                data-testid={`bt-delete-trade-${trade.n}`}
+                disabled={isDeleting}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onRequestDelete(trade);
+                }}
+                aria-label={`Delete trade #${trade.n}`}
+                title="Delete trade"
+                className="no-scale-active bt-action-icon-btn w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-xl bg-[#F8D0CC] hover:bg-[#F5B8B0] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer transition-colors duration-150"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
+                trade.followedPlan
+                  ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
+                  : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
+              }`}
+            >
+              {trade.followedPlan ? 'Followed plan' : 'Off plan'}
+            </span>
+
+            {cleanTags.map((tag) => {
+              const minor = isMinorMistake(tag);
+              return (
+                <span
+                  key={tag}
+                  className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
+                    minor
+                      ? 'bg-[#F7E2A0] text-[#5C3D2E]'
+                      : 'bg-[#F8D0CC] text-[#9B2C20]'
+                  }`}
+                >
+                  {tag}
+                </span>
+              );
+            })}
+
+            {trade.reviewNote && trade.reviewNote.trim().length > 0 && (
+              <span
+                title={trade.reviewNote}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E]"
+              >
+                <MessageSquareCheck className="w-3.5 h-3.5 text-[#2F6B3A]" />
+                <span>Reviewed</span>
+              </span>
+            )}
+          </div>
+
+          {trade.note && (
+            <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
+              {trade.note}
+            </p>
+          )}
+        </div>
+
+        {tradeCharts.length > 0 && activeAttempt && (
+          <div
+            className={
+              isThreeCharts
+                ? 'grid grid-cols-3 gap-1.5 w-full max-w-[492px] 2xl:w-[492px] shrink-0'
+                : 'flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap'
+            }
+          >
+            {tradeCharts.map((ch) => (
+              <div
+                key={ch.slot}
+                className={
+                  isThreeCharts
+                    ? 'w-full min-w-0'
+                    : 'w-[136px] xl:w-[158px] shrink-0'
+                }
+              >
+                <ChartThumb
+                  chart={ch}
+                  showSlotPill={showSlotPill}
+                  testId={`bt-row-${trade.n}-thumb-${ch.slot}`}
+                  onClick={() =>
+                    onOpenViewer(
+                      selectedDate,
+                      selectedSymbol,
+                      activeAttempt,
+                      trade.id,
+                      ch.slot
+                    )
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </article>
+    );
+  }
+);
+
+BacktestTradeRow.displayName = 'BacktestTradeRow';
+
+export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   userId,
   selectedDate,
   onSelectDate,
@@ -263,6 +480,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
+  deletingTradeIds,
   onMoveTrade,
   onOpenViewer,
   onDraftNotesDirtyChange,
@@ -643,8 +861,18 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
   const handleDeleteFromModal = useCallback(
     (trade: BacktestTrade) => {
       if (!activeAttempt) return;
-      onDeleteTrade(selectedDate, selectedSymbol, activeAttempt.id, trade.id);
-      onNotify?.('Practice trade deleted', 'info');
+      void onDeleteTrade(selectedDate, selectedSymbol, activeAttempt.id, trade.id).then(
+        (res) => {
+          if (res.ok) {
+            onNotify?.('Practice trade deleted', 'info');
+          } else {
+            onNotify?.(
+              res.errorText || 'Could not delete trade on server. Trade kept safe.',
+              'error'
+            );
+          }
+        }
+      );
     },
     [activeAttempt, onDeleteTrade, selectedDate, selectedSymbol, onNotify]
   );
@@ -937,7 +1165,10 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 panel-scroll p-3 space-y-2.5">
+          <div
+            style={{ overflowAnchor: 'none' }}
+            className="flex-1 min-h-0 panel-scroll p-3 space-y-2.5"
+          >
             {displayedTrades.length === 0 ? (
               <div
                 data-testid="backtest-log-empty-state"
@@ -962,179 +1193,20 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
                 </button>
               </div>
             ) : (
-              displayedTrades.map((trade) => {
-                const tradeR = calculateBacktestTradeR(trade);
-                const isWin = tradeR > 0;
-                const isLoss = tradeR < 0;
-                const cleanTags = (trade.tags || []).filter(
-                  (m) => Boolean(m) && m !== 'None'
-                );
-                const tradeCharts = (trade.charts || []).slice().sort((a, b) => {
-                  return SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
-                });
-                const showSlotPill = tradeCharts.length >= 2;
-                const isNewAnim = trade.id === lastAddedTradeId;
-                const sessionLabel = formatBacktestSessionLabel(trade.session);
-
-                const isThreeCharts = tradeCharts.length >= 3;
-
-                return (
-                  <article
-                    key={trade.id}
-                    data-testid={`bt-trade-row-${trade.n}`}
-                    className={`p-3 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] flex flex-col gap-2.5 ${
-                      isThreeCharts
-                        ? '2xl:flex-row 2xl:items-center 2xl:justify-between'
-                        : 'sm:flex-row sm:items-center sm:justify-between'
-                    } ${isNewAnim ? 'backtest-trade-enter' : ''}`}
-                  >
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span className="font-heading text-[17px] font-bold text-[#5C3D2E] tabular-nums">
-                            #{trade.n}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md border border-[#8B5E3C] text-[13px] font-extrabold uppercase ${
-                              trade.direction === 'long'
-                                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                                : 'bg-[#F5B8B0] text-[#9B2C20]'
-                            }`}
-                          >
-                            {trade.direction}
-                          </span>
-                          <span className="font-heading text-[16px] font-bold text-[#5C3D2E]">
-                            {selectedSymbol}
-                          </span>
-                          <span
-                            data-testid={`bt-trade-session-${trade.n}`}
-                            className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E]"
-                          >
-                            {sessionLabel}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            data-testid={`bt-trade-result-${trade.n}`}
-                            className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold tabular-nums text-right ${
-                              isWin
-                                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                                : isLoss
-                                  ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                                  : 'bg-[#FFFDF7] text-[#5C3D2E]'
-                            }`}
-                          >
-                            {formatBacktestResultPair(trade.usdResult, tradeR)}
-                          </span>
-
-                          <button
-                            type="button"
-                            data-testid={`bt-edit-trade-${trade.n}`}
-                            onClick={() => openEditModal(trade)}
-                            aria-label={`Edit trade #${trade.n}`}
-                            title="Edit trade"
-                            className="trade-icon-btn rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`bt-delete-trade-${trade.n}`}
-                            onClick={() => setPendingDeleteTrade(trade)}
-                            aria-label={`Delete trade #${trade.n}`}
-                            title="Delete trade"
-                            className="trade-icon-btn rounded-lg bg-[#F8D0CC] border border-[#8B5E3C] text-[#9B2C20] flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
-                            trade.followedPlan
-                              ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
-                              : 'bg-[#F5B8B0]/85 text-[#9B2C20]'
-                          }`}
-                        >
-                          {trade.followedPlan ? 'Followed plan' : 'Off plan'}
-                        </span>
-
-                        {cleanTags.map((tag) => {
-                          const minor = isMinorMistake(tag);
-                          return (
-                            <span
-                              key={tag}
-                              className={`px-2.5 py-0.5 rounded-full border border-[#8B5E3C] text-[14px] font-extrabold ${
-                                minor
-                                  ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                                  : 'bg-[#F8D0CC] text-[#9B2C20]'
-                              }`}
-                            >
-                              {tag}
-                            </span>
-                          );
-                        })}
-
-                        {trade.reviewNote &&
-                          trade.reviewNote.trim().length > 0 && (
-                            <span
-                              title={trade.reviewNote}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8E0A9] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E]"
-                            >
-                              <MessageSquareCheck className="w-3.5 h-3.5 text-[#2F6B3A]" />
-                              <span>Reviewed</span>
-                            </span>
-                          )}
-                      </div>
-
-                      {trade.note && (
-                        <p className="text-[16px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
-                          {trade.note}
-                        </p>
-                      )}
-                    </div>
-
-                    {tradeCharts.length > 0 && activeAttempt && (
-                      <div
-                        className={
-                          isThreeCharts
-                            ? 'grid grid-cols-3 gap-1.5 w-full max-w-[492px] 2xl:w-[492px] shrink-0'
-                            : 'flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap'
-                        }
-                      >
-                        {tradeCharts.map((ch) => (
-                          <div
-                            key={ch.slot}
-                            className={
-                              isThreeCharts
-                                ? 'w-full min-w-0'
-                                : 'w-[136px] xl:w-[158px] shrink-0'
-                            }
-                          >
-                            <ChartThumb
-                              chart={ch}
-                              showSlotPill={showSlotPill}
-                              testId={`bt-row-${trade.n}-thumb-${ch.slot}`}
-                              onClick={() =>
-                                onOpenViewer(
-                                  selectedDate,
-                                  selectedSymbol,
-                                  activeAttempt,
-                                  trade.id,
-                                  ch.slot
-                                )
-                              }
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                );
-              })
+              displayedTrades.map((trade) => (
+                <BacktestTradeRow
+                  key={trade.id}
+                  trade={trade}
+                  selectedDate={selectedDate}
+                  selectedSymbol={selectedSymbol}
+                  activeAttempt={activeAttempt}
+                  isNewAnim={trade.id === lastAddedTradeId}
+                  isDeleting={Boolean(deletingTradeIds?.has(trade.id))}
+                  onEdit={openEditModal}
+                  onRequestDelete={setPendingDeleteTrade}
+                  onOpenViewer={onOpenViewer}
+                />
+              ))
             )}
           </div>
         </section>
@@ -1436,18 +1508,30 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = ({
         confirmLabel="Delete trade"
         onCancel={() => setPendingDeleteTrade(null)}
         onConfirm={() => {
-          if (pendingDeleteTrade && activeAttempt) {
-            onDeleteTrade(
+          const target = pendingDeleteTrade;
+          setPendingDeleteTrade(null);
+          if (target && activeAttempt) {
+            void onDeleteTrade(
               selectedDate,
               selectedSymbol,
               activeAttempt.id,
-              pendingDeleteTrade.id
-            );
-            onNotify?.('Practice trade deleted', 'info');
+              target.id
+            ).then((res) => {
+              if (res.ok) {
+                onNotify?.('Practice trade deleted', 'info');
+              } else {
+                onNotify?.(
+                  res.errorText ||
+                    'Could not delete trade on server. Trade kept safe.',
+                  'error'
+                );
+              }
+            });
           }
-          setPendingDeleteTrade(null);
         }}
       />
     </div>
   );
-};
+});
+
+BacktestLogTab.displayName = 'BacktestLogTab';

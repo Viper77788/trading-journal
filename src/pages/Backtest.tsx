@@ -81,11 +81,15 @@ export interface BacktestPageProps {
   effectiveLayout?: EffectiveLayout;
   backtestsMap: Record<string, BacktestRecord>;
   isLoadingBacktests: boolean;
+  hasLoadedBacktestsOnce: boolean;
   backtestSyncStatus: SyncStatus;
   honestStatus: HonestBacktestStatus;
   lastSavedAt: string | null;
   lastError: string | null;
   pendingQueueCount: number;
+  deletingDayKeys: Set<string>;
+  deletingAttemptIds: Set<string>;
+  deletingTradeIds: Set<string>;
   needsTableSetup: boolean;
   loadError: string | null;
   onRetryLoad: () => void;
@@ -129,9 +133,16 @@ export interface BacktestPageProps {
     symbol: string,
     attemptId: string,
     tradeId: string
-  ) => void;
-  onDeleteAttempt: (dateIso: string, symbol: string, attemptId: string) => void;
-  onDeleteBacktestDay: (dateIso: string, symbol: string) => void;
+  ) => Promise<{ ok: boolean; errorText?: string }>;
+  onDeleteAttempt: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string
+  ) => Promise<{ ok: boolean; errorText?: string }>;
+  onDeleteBacktestDay: (
+    dateIso: string,
+    symbol: string
+  ) => Promise<{ ok: boolean; errorText?: string }>;
   onMoveTrade: (params: {
     sourceDate: string;
     sourceSymbol: string;
@@ -175,11 +186,15 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   userId,
   backtestsMap,
   isLoadingBacktests,
+  hasLoadedBacktestsOnce,
   backtestSyncStatus,
   honestStatus,
   lastSavedAt,
   lastError,
   pendingQueueCount,
+  deletingDayKeys,
+  deletingAttemptIds,
+  deletingTradeIds,
   needsTableSetup,
   loadError,
   onRetryLoad,
@@ -204,6 +219,10 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<BacktestSubTabId>(
     () => rememberedBacktestSubTab
+  );
+  // Hoisted Set of expanded day keys in parent so expanded rows survive reloads, syncs, tab switches, sorting & filtering
+  const [expandedDayKeys, setExpandedDayKeys] = useState<Set<string>>(
+    () => new Set()
   );
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
   const [isBackupMenuOpen, setIsBackupMenuOpen] = useState<boolean>(false);
@@ -294,6 +313,93 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
     rememberedBacktestSubTab = next;
     setSubTab(next);
   }, []);
+
+  const handleToggleExpandDayKey = useCallback((key: string) => {
+    setExpandedDayKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const handleOpenDayInLog = useCallback(
+    (dateIso: string, symbol: string, attemptId?: string | null) => {
+      userPickedDateRef.current = true;
+      setSelectedDate(dateIso);
+      setSelectedSymbol(normalizeBacktestSymbol(symbol));
+      setSelectedAttemptId(attemptId || null);
+      handleSelectSubTab('log');
+    },
+    [handleSelectSubTab]
+  );
+
+  const handleSelectLogDate = useCallback(
+    (d: string) => {
+      userPickedDateRef.current = true;
+      setSelectedDate(d);
+      setSelectedAttemptId(null);
+      onUpdateSettings({
+        backtestSettings: {
+          ...btSettings,
+          lastDate: d,
+        },
+      });
+    },
+    [btSettings, onUpdateSettings]
+  );
+
+  const handleSelectLogSymbol = useCallback((s: string) => {
+    userPickedDateRef.current = true;
+    setSelectedSymbol(s);
+    setSelectedAttemptId(null);
+  }, []);
+
+  const handleAddAnotherAttemptFromCompare = useCallback(
+    (dateIso: string, symbol: string) => {
+      userPickedDateRef.current = true;
+      const sym = normalizeBacktestSymbol(symbol);
+      const created = onCreateAttempt(dateIso, sym);
+      setSelectedDate(dateIso);
+      setSelectedSymbol(sym);
+      setSelectedAttemptId(created.id);
+      handleSelectSubTab('log');
+      onNotify?.(
+        `Started Attempt ${created.number} for ${dateIso} (${sym})`,
+        'info'
+      );
+    },
+    [onCreateAttempt, handleSelectSubTab, onNotify]
+  );
+
+  const handleOpenViewerItemsFromCompare = useCallback(
+    (params: {
+      dateIso: string;
+      symbol: string;
+      attemptId: string;
+      items: DayChartViewerItem[];
+      initialTradeId: string;
+      initialSlot: TradeChartSlot;
+      isReadOnlyJournal: boolean;
+    }) => {
+      if (params.items.length === 0) return;
+      setViewerState({
+        isOpen: true,
+        dateIso: params.dateIso,
+        symbol: params.symbol,
+        attemptId: params.attemptId,
+        items: params.items,
+        initialTradeId: params.initialTradeId,
+        initialSlot: params.initialSlot,
+        isReadOnlyJournal: params.isReadOnlyJournal,
+      });
+    },
+    []
+  );
+
+  const handleGoToLog = useCallback(() => {
+    handleSelectSubTab('log');
+  }, [handleSelectSubTab]);
 
   const handleUpdateBacktestSettings = useCallback(
     (patch: Partial<BacktestSettings>) => {
@@ -708,39 +814,46 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB BODY */}
+      {/* SUB-TAB BODY — show skeleton ONLY on very first load, NEVER on silent/manual refresh */}
       <div className="backtest-subtab-body flex-1 min-h-0 overflow-hidden">
-        {isLoadingBacktests ? (
-          <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-3">
-            <div className="lg:col-span-8 paper-sheet p-4 space-y-3 animate-pulse">
-              <div className="h-10 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
-              <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
-              <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+        {isLoadingBacktests && !hasLoadedBacktestsOnce ? (
+          subTab === 'days' ? (
+            <div className="paper-sheet h-full flex flex-col overflow-hidden">
+              <div className="h-[48px] shrink-0 bg-[#E2DCEB] border-b-2 border-[#8B5E3C]" />
+              <div className="h-[56px] shrink-0 bg-[#FFFBF2] border-b border-[#8B5E3C]/65" />
+              <div className="p-3 space-y-2 animate-pulse">
+                <div className="h-[34px] rounded-lg bg-[#FFFBF2] border border-[#8B5E3C]/25" />
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-[64px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/35"
+                  />
+                ))}
+              </div>
             </div>
-            <div className="lg:col-span-4 paper-sheet p-4 space-y-3 animate-pulse">
-              <div className="h-10 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
-              <div className="h-24 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
-              <div className="h-28 rounded-xl bg-[#E2DCEB]/45 border border-[#8B5E3C]/35" />
+          ) : (
+            <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <div className="lg:col-span-8 paper-sheet p-4 space-y-3 animate-pulse">
+                <div className="h-10 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
+                <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+                <div className="h-28 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+              </div>
+              <div className="lg:col-span-4 paper-sheet p-4 space-y-3 animate-pulse">
+                <div className="h-10 rounded-xl bg-[#E2DCEB]/70 border border-[#8B5E3C]/35" />
+                <div className="h-24 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/35" />
+                <div className="h-28 rounded-xl bg-[#E2DCEB]/45 border border-[#8B5E3C]/35" />
+              </div>
             </div>
-          </div>
+          )
         ) : (
           <>
             {subTab === 'log' && (
               <BacktestLogTab
                 userId={userId}
                 selectedDate={selectedDate}
-                onSelectDate={(d) => {
-                  userPickedDateRef.current = true;
-                  setSelectedDate(d);
-                  setSelectedAttemptId(null);
-                  handleUpdateBacktestSettings({ lastDate: d });
-                }}
+                onSelectDate={handleSelectLogDate}
                 selectedSymbol={selectedSymbol}
-                onSelectSymbol={(s) => {
-                  userPickedDateRef.current = true;
-                  setSelectedSymbol(s);
-                  setSelectedAttemptId(null);
-                }}
+                onSelectSymbol={handleSelectLogSymbol}
                 selectedAttemptId={selectedAttemptId}
                 onSelectAttemptId={setSelectedAttemptId}
                 record={activeRecord}
@@ -753,6 +866,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onAddTrade={onAddTrade}
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
+                deletingTradeIds={deletingTradeIds}
                 onMoveTrade={onMoveTrade}
                 onOpenViewer={handleOpenAttemptViewer}
                 onDraftNotesDirtyChange={onDraftNotesDirtyChange}
@@ -766,13 +880,11 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
               <BacktestDaysTab
                 backtestsMap={backtestsMap}
                 daysMap={daysMap}
-                onOpenDayInLog={(dateIso, symbol, attemptId) => {
-                  userPickedDateRef.current = true;
-                  setSelectedDate(dateIso);
-                  setSelectedSymbol(normalizeBacktestSymbol(symbol));
-                  setSelectedAttemptId(attemptId || null);
-                  handleSelectSubTab('log');
-                }}
+                expandedKeys={expandedDayKeys}
+                onToggleExpandKey={handleToggleExpandDayKey}
+                deletingDayKeys={deletingDayKeys}
+                deletingAttemptIds={deletingAttemptIds}
+                onOpenDayInLog={handleOpenDayInLog}
                 onDeleteDay={onDeleteBacktestDay}
                 onDeleteAttempt={onDeleteAttempt}
                 onNotify={onNotify}
@@ -786,32 +898,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 settings={settings}
                 initialDate={selectedDate}
                 initialSymbol={selectedSymbol}
-                onAddAnotherAttempt={(dateIso, symbol) => {
-                  userPickedDateRef.current = true;
-                  const sym = normalizeBacktestSymbol(symbol);
-                  const created = onCreateAttempt(dateIso, sym);
-                  setSelectedDate(dateIso);
-                  setSelectedSymbol(sym);
-                  setSelectedAttemptId(created.id);
-                  handleSelectSubTab('log');
-                  onNotify?.(
-                    `Started Attempt ${created.number} for ${dateIso} (${sym})`,
-                    'info'
-                  );
-                }}
-                onOpenViewerItems={(params) => {
-                  if (params.items.length === 0) return;
-                  setViewerState({
-                    isOpen: true,
-                    dateIso: params.dateIso,
-                    symbol: params.symbol,
-                    attemptId: params.attemptId,
-                    items: params.items,
-                    initialTradeId: params.initialTradeId,
-                    initialSlot: params.initialSlot,
-                    isReadOnlyJournal: params.isReadOnlyJournal,
-                  });
-                }}
+                onAddAnotherAttempt={handleAddAnotherAttemptFromCompare}
+                onOpenViewerItems={handleOpenViewerItemsFromCompare}
               />
             )}
 
@@ -833,7 +921,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
               >
                 <LazyBacktestStatsTab
                   backtestsMap={backtestsMap}
-                  onGoToLog={() => handleSelectSubTab('log')}
+                  onGoToLog={handleGoToLog}
                 />
               </Suspense>
             )}
