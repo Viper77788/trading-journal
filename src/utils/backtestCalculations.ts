@@ -5,6 +5,7 @@ import {
   classifyTradeManagement,
   formatBacktestSessionLabel,
   getTradeManagementTags,
+  isAttemptTrulyEmpty,
   isKnownBacktestSession,
   isNoManagementTag,
   isNoTradeAttempt,
@@ -417,6 +418,7 @@ export interface ComparisonSideData {
   noTrade: boolean;
   noTradeReason?: string;
   noTradeNote?: string;
+  isEmptyAttempt: boolean;
   attemptNumber?: number;
   tradesCount: number;
   managedTradesCount: number;
@@ -480,6 +482,7 @@ export function buildAttemptComparisonSide(
     noTrade: markedNoTrade,
     noTradeReason: markedNoTrade ? attempt.noTradeReason : undefined,
     noTradeNote: markedNoTrade ? attempt.noTradeNote : undefined,
+    isEmptyAttempt: isAttemptTrulyEmpty(attempt),
     attemptNumber: attempt.number,
     tradesCount: totals.tradesCount,
     managedTradesCount,
@@ -572,6 +575,7 @@ export function buildJournalComparisonSide(
     dayKnown: false,
     learnedSince: '',
     noTrade: false,
+    isEmptyAttempt: false,
     tradesCount: trades.length,
     managedTradesCount: 0,
     wins,

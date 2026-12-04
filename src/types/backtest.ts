@@ -178,3 +178,23 @@ export function createEmptyAttempt(
     notes: '',
   };
 }
+
+/**
+ * True ONLY when an attempt has 0 trades AND no no-trade mark, no notes,
+ * no learnedSince, and no custom label. Attempts with any of those fields
+ * are never treated as empty.
+ */
+export function isAttemptTrulyEmpty(
+  attempt: BacktestAttempt | null | undefined
+): boolean {
+  if (!attempt) return false;
+  if ((attempt.trades?.length || 0) > 0) return false;
+  if (attempt.noTrade) return false;
+  if ((attempt.notes || '').trim().length > 0) return false;
+  if ((attempt.learnedSince || '').trim().length > 0) return false;
+  const trimmedLabel = (attempt.label || '').trim();
+  if (trimmedLabel.length > 0 && trimmedLabel !== `Attempt ${attempt.number}`) {
+    return false;
+  }
+  return true;
+}

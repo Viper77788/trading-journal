@@ -30,6 +30,7 @@ import {
   formatBacktestSessionLabel,
   getAllManagementTags,
   getTradeManagementTags,
+  isAttemptTrulyEmpty,
   isNoManagementTag,
   isNoTradeAttempt,
   normalizeBacktestSymbol,
@@ -1247,13 +1248,13 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
               <span>New attempt</span>
             </button>
 
-            {activeAttempt && trades.length === 0 && onDeleteAttempt && (
+            {activeAttempt && isAttemptTrulyEmpty(activeAttempt) && onDeleteAttempt && (
               <button
                 type="button"
                 data-testid="bt-delete-empty-attempt-btn"
                 disabled={Boolean(deletingAttemptIds?.has(activeAttempt.id))}
                 onClick={() => setPendingDeleteAttempt(activeAttempt)}
-                title={`Delete empty Attempt ${activeAttempt.number} (no trades logged)`}
+                title={`Delete Attempt ${activeAttempt.number} (requires confirmation)`}
                 className="no-scale-active touch-btn h-[38px] px-3 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] text-[14px] font-extrabold text-[#7f1d1d] inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 transition-colors"
               >
                 <Trash2 className="w-4 h-4 shrink-0" />
@@ -1513,7 +1514,9 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
                         </div>
                       )}
 
-                      {activeAttempt && onDeleteAttempt && (
+                      {activeAttempt &&
+                        isAttemptTrulyEmpty(activeAttempt) &&
+                        onDeleteAttempt && (
                         <button
                           type="button"
                           data-testid="bt-empty-delete-attempt-btn"
@@ -1878,17 +1881,17 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
           }
         }}
       />
-      {/* Delete Empty Attempt Confirmation Dialog */}
+      {/* Delete Attempt Confirmation Dialog (only on explicit Delete click) */}
       <BacktestConfirmDialog
         isOpen={Boolean(pendingDeleteAttempt)}
         title={
           pendingDeleteAttempt
-            ? `Delete empty Attempt ${pendingDeleteAttempt.number}?`
-            : 'Delete empty attempt?'
+            ? `Delete Attempt ${pendingDeleteAttempt.number}?`
+            : 'Delete attempt?'
         }
         message={
           pendingDeleteAttempt
-            ? `Delete Attempt ${pendingDeleteAttempt.number} ("${pendingDeleteAttempt.label}") on ${selectedDate} (${selectedSymbol})? It has no trades logged.`
+            ? `Delete Attempt ${pendingDeleteAttempt.number} ("${pendingDeleteAttempt.label}") on ${selectedDate} (${selectedSymbol})?`
             : ''
         }
         confirmLabel="Delete attempt"
@@ -1904,7 +1907,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
             ).then((res) => {
               if (res.ok) {
                 onSelectAttemptId(null);
-                onNotify?.(`Deleted empty Attempt ${target.number}`, 'info');
+                onNotify?.(`Deleted Attempt ${target.number}`, 'info');
               } else {
                 onNotify?.(
                   res.errorText ||

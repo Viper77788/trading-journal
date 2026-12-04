@@ -648,7 +648,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                       </span>
                     )}
                     {sideA.kind === 'attempt' &&
-                      sideA.tradesCount === 0 &&
+                      sideA.isEmptyAttempt &&
                       onDeleteAttempt && (
                         <button
                           type="button"
@@ -657,7 +657,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                             deletingAttemptIds?.has(sideA.optionId)
                           )}
                           onClick={() => setPendingDeleteSide(sideA)}
-                          title="Delete empty attempt (no trades logged)"
+                          title="Delete attempt (requires confirmation)"
                           className="no-scale-active h-[28px] px-2 rounded-lg bg-[#fee2e2] hover:bg-[#fecaca] border border-[#dc2626] text-[12px] font-extrabold text-[#7f1d1d] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5 shrink-0" />
@@ -814,7 +814,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                       </span>
                     )}
                     {sideB.kind === 'attempt' &&
-                      sideB.tradesCount === 0 &&
+                      sideB.isEmptyAttempt &&
                       onDeleteAttempt && (
                         <button
                           type="button"
@@ -823,7 +823,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                             deletingAttemptIds?.has(sideB.optionId)
                           )}
                           onClick={() => setPendingDeleteSide(sideB)}
-                          title="Delete empty attempt (no trades logged)"
+                          title="Delete attempt (requires confirmation)"
                           className="no-scale-active h-[28px] px-2 rounded-lg bg-[#fee2e2] hover:bg-[#fecaca] border border-[#dc2626] text-[12px] font-extrabold text-[#7f1d1d] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5 shrink-0" />
@@ -1010,10 +1010,10 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
       )}
       <BacktestConfirmDialog
         isOpen={Boolean(pendingDeleteSide)}
-        title="Delete empty attempt?"
+        title="Delete attempt?"
         message={
           pendingDeleteSide
-            ? `Delete ${pendingDeleteSide.title} on ${selectedDate} (${selectedSymbol})? It has no trades logged.`
+            ? `Delete ${pendingDeleteSide.title} on ${selectedDate} (${selectedSymbol})?`
             : ''
         }
         confirmLabel="Delete attempt"
@@ -1028,7 +1028,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
               target.optionId
             ).then((res) => {
               if (res.ok) {
-                onNotify?.(`Deleted empty ${target.title}`, 'info');
+                onNotify?.(`Deleted ${target.title}`, 'info');
               } else {
                 onNotify?.(
                   res.errorText ||
