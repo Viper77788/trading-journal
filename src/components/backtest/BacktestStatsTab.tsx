@@ -569,8 +569,12 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Avg Win R
                 </span>
-                <div className="font-heading text-[20px] font-bold text-[#2F6B3A] tabular-nums text-right">
-                  +{stats.avgWinR.toFixed(2)}R
+                <div
+                  className={`font-heading text-[20px] font-bold tabular-nums text-right ${
+                    stats.wins > 0 ? 'text-[#2F6B3A]' : 'text-[#8B5E3C]'
+                  }`}
+                >
+                  {stats.wins > 0 ? `+${stats.avgWinR.toFixed(2)}R` : '-'}
                 </div>
               </div>
 
@@ -578,8 +582,14 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Avg Loss R
                 </span>
-                <div className="font-heading text-[20px] font-bold text-[#9B2C20] tabular-nums text-right">
-                  -{stats.avgLossR.toFixed(2)}R
+                <div
+                  className={`font-heading text-[20px] font-bold tabular-nums text-right ${
+                    stats.losses > 0 ? 'text-[#9B2C20]' : 'text-[#8B5E3C]'
+                  }`}
+                >
+                  {stats.losses > 0
+                    ? `-${Math.abs(stats.avgLossR).toFixed(2)}R`
+                    : '-'}
                 </div>
               </div>
 
@@ -1047,8 +1057,17 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                           <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
                             Avg Win
                           </div>
-                          <div className="font-heading text-[18px] font-bold text-[#2F6B3A]">
-                            +{group.avgWinR.toFixed(2)}R
+                          <div
+                            data-testid={`bt-rm-${group.key}-avgwin`}
+                            className={`font-heading text-[18px] font-bold ${
+                              group.wins > 0
+                                ? 'text-[#2F6B3A]'
+                                : 'text-[#8B5E3C]'
+                            }`}
+                          >
+                            {group.wins > 0
+                              ? `+${group.avgWinR.toFixed(2)}R`
+                              : '-'}
                           </div>
                         </div>
 
@@ -1056,8 +1075,17 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                           <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
                             Avg Loss
                           </div>
-                          <div className="font-heading text-[18px] font-bold text-[#9B2C20]">
-                            -{group.avgLossR.toFixed(2)}R
+                          <div
+                            data-testid={`bt-rm-${group.key}-avgloss`}
+                            className={`font-heading text-[18px] font-bold ${
+                              group.losses > 0
+                                ? 'text-[#9B2C20]'
+                                : 'text-[#8B5E3C]'
+                            }`}
+                          >
+                            {group.losses > 0
+                              ? `-${Math.abs(group.avgLossR).toFixed(2)}R`
+                              : '-'}
                           </div>
                         </div>
 
@@ -1065,10 +1093,17 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                           <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
                             Worst Loss
                           </div>
-                          <div className="font-heading text-[18px] font-bold text-[#9B2C20]">
-                            {group.worstLossR < 0
+                          <div
+                            data-testid={`bt-rm-${group.key}-worstloss`}
+                            className={`font-heading text-[18px] font-bold ${
+                              group.losses > 0
+                                ? 'text-[#9B2C20]'
+                                : 'text-[#8B5E3C]'
+                            }`}
+                          >
+                            {group.losses > 0 && group.worstLossR < 0
                               ? formatBacktestSignedR(group.worstLossR)
-                              : '0.00R'}
+                              : '-'}
                           </div>
                         </div>
                       </div>
@@ -1184,6 +1219,13 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                       })()}
                     </div>
                   )}
+
+                  <p
+                    data-testid="bt-rm-tag-overlap-note"
+                    className="text-[13px] font-bold text-[#7c748a] m-0 pt-1"
+                  >
+                    A trade with several tags counts once in each tag.
+                  </p>
                 </div>
 
                 {/* WHAT IF BOX */}
@@ -1206,66 +1248,97 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                       data-testid="bt-rm-whatif-managed"
                       className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C]"
                     >
-                      <div className="text-[14.5px] font-extrabold text-[#5C3D2E]">
-                        Managing saved{' '}
-                        <span
-                          className={
-                            riskStats.whatIf.managedSavedR > 0
-                              ? 'text-[#2F6B3A]'
-                              : riskStats.whatIf.managedSavedR < 0
-                                ? 'text-[#9B2C20]'
-                                : 'text-[#5C3D2E]'
-                          }
-                        >
-                          {riskStats.whatIf.managedCount > 0
-                            ? formatBacktestSignedR(
-                                riskStats.whatIf.managedSavedR
-                              )
-                            : '0.00R'}
-                        </span>
-                      </div>
-                      <div className="text-[13px] font-bold text-[#8B5E3C] mt-0.5">
-                        {riskStats.whatIf.managedCount > 0
-                          ? `Based on ${riskStats.whatIf.managedCount} managed ${
-                              riskStats.whatIf.managedCount === 1
-                                ? 'trade'
-                                : 'trades'
-                            } (actual − what-if)`
-                          : 'No managed trades with a What-if value yet'}
-                      </div>
+                      {riskStats.whatIf.managedCount === 0 ? (
+                        <div className="text-[14px] font-bold text-[#8B5E3C]">
+                          No managed trades with a What-if value yet
+                        </div>
+                      ) : (
+                        <div className="text-[14.5px] font-extrabold text-[#5C3D2E]">
+                          {riskStats.whatIf.managedSavedR < 0 ? (
+                            <>
+                              Managing gave up{' '}
+                              <span className="text-[#9B2C20]">
+                                -
+                                {Math.abs(
+                                  riskStats.whatIf.managedSavedR
+                                ).toFixed(2)}
+                                R
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              Managing saved you{' '}
+                              <span
+                                className={
+                                  riskStats.whatIf.managedSavedR > 0
+                                    ? 'text-[#2F6B3A]'
+                                    : 'text-[#5C3D2E]'
+                                }
+                              >
+                                {Math.abs(
+                                  riskStats.whatIf.managedSavedR
+                                ).toFixed(2)}
+                                R
+                              </span>
+                            </>
+                          )}{' '}
+                          <span className="text-[13.5px] font-bold text-[#8B5E3C]">
+                            (based on {riskStats.whatIf.managedCount}{' '}
+                            {riskStats.whatIf.managedCount === 1
+                              ? 'trade'
+                              : 'trades'}
+                            )
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div
                       data-testid="bt-rm-whatif-unmanaged"
                       className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C]"
                     >
-                      <div className="text-[14.5px] font-extrabold text-[#5C3D2E]">
-                        Not managing cost me{' '}
-                        <span
-                          className={
-                            riskStats.whatIf.unmanagedCostR > 0
-                              ? 'text-[#9B2C20]'
-                              : riskStats.whatIf.unmanagedCostR < 0
-                                ? 'text-[#2F6B3A]'
-                                : 'text-[#5C3D2E]'
-                          }
-                        >
-                          {riskStats.whatIf.unmanagedCount > 0
-                            ? formatBacktestSignedR(
-                                riskStats.whatIf.unmanagedCostR
-                              )
-                            : '0.00R'}
-                        </span>
-                      </div>
-                      <div className="text-[13px] font-bold text-[#8B5E3C] mt-0.5">
-                        {riskStats.whatIf.unmanagedCount > 0
-                          ? `Based on ${riskStats.whatIf.unmanagedCount} unmanaged ${
-                              riskStats.whatIf.unmanagedCount === 1
-                                ? 'trade'
-                                : 'trades'
-                            } (what-if − actual)`
-                          : 'No unmanaged trades with a What-if value yet'}
-                      </div>
+                      {riskStats.whatIf.unmanagedCount === 0 ? (
+                        <div className="text-[14px] font-bold text-[#8B5E3C]">
+                          No unmanaged trades with a What-if value yet
+                        </div>
+                      ) : (
+                        <div className="text-[14.5px] font-extrabold text-[#5C3D2E]">
+                          {riskStats.whatIf.unmanagedCostR < 0 ? (
+                            <>
+                              Not managing saved you{' '}
+                              <span className="text-[#2F6B3A]">
+                                {Math.abs(
+                                  riskStats.whatIf.unmanagedCostR
+                                ).toFixed(2)}
+                                R
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              Not managing cost you{' '}
+                              <span
+                                className={
+                                  riskStats.whatIf.unmanagedCostR > 0
+                                    ? 'text-[#9B2C20]'
+                                    : 'text-[#5C3D2E]'
+                                }
+                              >
+                                {Math.abs(
+                                  riskStats.whatIf.unmanagedCostR
+                                ).toFixed(2)}
+                                R
+                              </span>
+                            </>
+                          )}{' '}
+                          <span className="text-[13.5px] font-bold text-[#8B5E3C]">
+                            (based on {riskStats.whatIf.unmanagedCount}{' '}
+                            {riskStats.whatIf.unmanagedCount === 1
+                              ? 'trade'
+                              : 'trades'}
+                            )
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

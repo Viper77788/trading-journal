@@ -38,7 +38,8 @@ function parseIsoDateLocal(dateIso: string): Date {
 // ONE SHARED R CALCULATION FUNCTION FOR ALL BACKTEST TRADES, ATTEMPTS & STATS
 // ============================================================================
 export function round2(val: number): number {
-  return Math.round((Number(val) || 0) * 100) / 100;
+  const n = Math.round((Number(val) || 0) * 100) / 100;
+  return Object.is(n, -0) || Math.abs(n) < 0.005 ? 0 : n;
 }
 
 // ONE SHARED CONSTANT & FUNCTION FOR BREAK-EVEN CLASSIFICATION (+/- 0.05R)
@@ -384,6 +385,51 @@ export function buildBacktestDaySummaries(
     if (a.date !== b.date) return b.date.localeCompare(a.date);
     return a.symbol.localeCompare(b.symbol);
   });
+}
+
+export interface BacktestDayCountsScope {
+  startDate?: string;
+  endDate?: string;
+  pair?: string; // 'ALL' or symbol
+}
+
+export interface BacktestDayCountsResult {
+  replayedTradingDaysCount: number;
+  noTradeDaysCount: number;
+}
+
+/**
+ * Shared day counter used by BOTH DAYS and STATS so replayed trading days
+ * and no-trade days always match across all filters.
+ */
+export function countBacktestDaySummaries(
+  summaries: BacktestDaySummary[]
+): BacktestDayCountsResult {
+  let replayedTradingDaysCount = 0;
+  let noTradeDaysCount = 0;
+  for (const item of summaries) {
+    if (item.isNoTradeDay) {
+      noTradeDaysCount += 1;
+    } else {
+      replayedTradingDaysCount += 1;
+    }
+  }
+  return { replayedTradingDaysCount, noTradeDaysCount };
+}
+
+export function countBacktestDaysInScope(
+  backtestsMap: Record<string, BacktestRecord>,
+  scope: BacktestDayCountsScope = {}
+): BacktestDayCountsResult {
+  const { startDate = '', endDate = '', pair = 'ALL' } = scope;
+  const all = buildBacktestDaySummaries(backtestsMap, {});
+  const scoped = all.filter((item) => {
+    if (startDate && item.date < startDate) return false;
+    if (endDate && item.date > endDate) return false;
+    if (pair && pair !== 'ALL' && item.symbol !== pair) return false;
+    return true;
+  });
+  return countBacktestDaySummaries(scoped);
 }
 
 // ============================================================================
@@ -993,8 +1039,6 @@ export function computeBacktestStats(
 
   const pairSet = new Set<string>();
   let excludedDayKnownAttempts = 0;
-  const noTradeDayKeys = new Set<string>();
-  const tradingDayKeys = new Set<string>();
 
   interface FlattenedTrade {
     date: string;
@@ -1039,13 +1083,9 @@ export function computeBacktestStats(
 
       const trades = attempt.trades || [];
       if (trades.length === 0) {
-        if (isNoTradeAttempt(attempt)) {
-          noTradeDayKeys.add(`${record.date}::${record.symbol}`);
-        }
         continue;
       }
 
-      tradingDayKeys.add(`${record.date}::${record.symbol}`);
       const dayKey = `${record.date}::${record.symbol}::att${attempt.number}`;
       const attemptR = calculateBacktestTradesTotalR(trades);
       dayBucketMap.set(dayKey, {
@@ -1256,11 +1296,13 @@ export function computeBacktestStats(
     }
   }
 
-  // A day with a trading attempt counts as a trading day, not a no-trade day
-  let noTradeDaysCount = 0;
-  for (const k of noTradeDayKeys) {
-    if (!tradingDayKeys.has(k)) noTradeDaysCount += 1;
-  }
+  // Shared day counter used by both DAYS and STATS (respects date range and pair filter)
+  const { replayedTradingDaysCount, noTradeDaysCount } =
+    countBacktestDaysInScope(backtestsMap, {
+      startDate: startBound,
+      endDate: endBound,
+      pair: filters.pair,
+    });
 
   return {
     tradesCount,
@@ -1287,7 +1329,7 @@ export function computeBacktestStats(
     availablePairs: Array.from(pairSet).sort(),
     excludedDayKnownAttempts,
     noTradeDaysCount,
-    replayedTradingDaysCount: tradingDayKeys.size,
+    replayedTradingDaysCount,
     conclusionSentence,
   };
 }

@@ -29,6 +29,7 @@ import {
   BACKTEST_BREAKEVEN_THRESHOLD_R,
   BacktestDaySummary,
   buildBacktestDaySummaries,
+  countBacktestDaySummaries,
   formatBacktestSignedR,
   formatBacktestWLB,
   round2,
@@ -609,18 +610,14 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
       const inMonth = filteredSummaries.filter((s) =>
         s.date.startsWith(currentCalMonthPrefix)
       );
-      let tradingDaysCount = 0;
-      let noTradeDaysCount = 0;
+      const { replayedTradingDaysCount, noTradeDaysCount } =
+        countBacktestDaySummaries(inMonth);
       let winDays = 0;
       let lossDays = 0;
       let totalBestR = 0;
       let totalTrades = 0;
       for (const item of inMonth) {
-        if (item.isNoTradeDay) {
-          noTradeDaysCount += 1;
-          continue;
-        }
-        tradingDaysCount += 1;
+        if (item.isNoTradeDay) continue;
         if (item.bestAttemptR > 0) winDays += 1;
         else if (item.bestAttemptR < 0) lossDays += 1;
         totalBestR = round2(totalBestR + item.bestAttemptR);
@@ -630,7 +627,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
       }
       return {
         items: inMonth,
-        daysCount: tradingDaysCount,
+        daysCount: replayedTradingDaysCount,
         noTradeDaysCount,
         winDays,
         lossDays,
