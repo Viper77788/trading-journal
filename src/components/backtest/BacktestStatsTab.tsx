@@ -12,8 +12,8 @@ import {
   ReferenceLine,
   Cell,
 } from 'recharts';
-import { Play, Info } from 'lucide-react';
-import { BacktestRecord } from '../../types/backtest';
+import { Play, Info, SkipForward } from 'lucide-react';
+import { BacktestRecord, isNoTradeAttempt } from '../../types/backtest';
 import {
   BacktestDateRangePreset,
   BacktestGroupStat,
@@ -168,7 +168,9 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
   const hasAnyBacktestData = useMemo(
     () =>
       Object.values(backtestsMap || {}).some((r) =>
-        (r.data?.attempts || []).some((a) => (a.trades?.length || 0) > 0)
+        (r.data?.attempts || []).some(
+          (a) => (a.trades?.length || 0) > 0 || isNoTradeAttempt(a)
+        )
       ),
     [backtestsMap]
   );
@@ -252,6 +254,17 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
               </option>
             ))}
           </select>
+
+          <span
+            data-testid="bt-stats-filter-no-trade-line"
+            title="No-trade days count as 0R and do not change win rate or R averages."
+            className="h-[34px] px-2.5 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <SkipForward className="w-3.5 h-3.5 text-[#5C3D2E] shrink-0" />
+            <span>
+              No-trade days: {stats.noTradeDaysCount} (0R)
+            </span>
+          </span>
         </div>
 
         {/* Toggle: Include "day already known" attempts (OFF by default) */}
@@ -433,7 +446,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
               </div>
             </div>
 
-            <div className="backtest-stats-cards-row">
+            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
               <div className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Profit Factor
@@ -501,6 +514,19 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                   }`}
                 >
                   {formatBacktestSignedWholeDollar(stats.totalUsd)}
+                </div>
+              </div>
+
+              <div
+                data-testid="bt-kpi-no-trade-days"
+                title="Skipped market days marked as No trade (0R; not counted as wins or losses)"
+                className="p-2.5 rounded-xl bg-[#ece9f2]/85 border-2 border-[#7c748a] flex flex-col justify-between"
+              >
+                <span className="text-[13px] font-extrabold uppercase text-[#5C3D2E]">
+                  No-trade Days
+                </span>
+                <div className="font-heading text-[20px] font-bold text-[#5C3D2E] tabular-nums text-right">
+                  {stats.noTradeDaysCount}
                 </div>
               </div>
             </div>

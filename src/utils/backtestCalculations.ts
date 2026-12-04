@@ -4,6 +4,7 @@ import {
   BacktestTrade,
   formatBacktestSessionLabel,
   isKnownBacktestSession,
+  isNoTradeAttempt,
 } from '../types/backtest';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
@@ -260,6 +261,11 @@ export interface BacktestDaySummary {
   updatedAt?: string;
   attemptsCount: number;
   totalTradesAllAttempts: number;
+  hasTrades: boolean;
+  isNoTradeDay: boolean;
+  noTradeReason?: string;
+  noTradeNote?: string;
+  noTradeAttemptId?: string;
   bestAttemptR: number;
   bestAttemptNumber: number;
   latestAttemptR: number;
@@ -280,7 +286,9 @@ export function buildBacktestDaySummaries(
   const summaries: BacktestDaySummary[] = [];
 
   for (const [key, record] of Object.entries(backtestsMap || {})) {
-    const attempts = (record.data?.attempts || []).slice().sort((a, b) => a.number - b.number);
+    const attempts = (record.data?.attempts || [])
+      .slice()
+      .sort((a, b) => a.number - b.number);
     if (attempts.length === 0) continue;
 
     const attemptStats = attempts.map((attempt) => ({
@@ -288,10 +296,31 @@ export function buildBacktestDaySummaries(
       totals: calculateAttemptTotals(attempt),
     }));
 
-    const bestEntry = attemptStats.reduce((best, cur) =>
-      cur.totals.totalR > best.totals.totalR ? cur : best
+    const tradingEntries = attemptStats.filter(
+      (item) => item.totals.tradesCount > 0
     );
-    const latestEntry = attemptStats[attemptStats.length - 1];
+    const noTradeEntries = attemptStats.filter((item) =>
+      isNoTradeAttempt(item.attempt)
+    );
+
+    // An empty attempt that is simply opened (0 trades, noTrade !== true) must NOT count as a replayed day
+    if (tradingEntries.length === 0 && noTradeEntries.length === 0) {
+      continue;
+    }
+
+    const hasTrades = tradingEntries.length > 0;
+    const isNoTradeDay = !hasTrades && noTradeEntries.length > 0;
+    const primaryNoTrade = noTradeEntries[noTradeEntries.length - 1]?.attempt;
+
+    const bestEntry = hasTrades
+      ? tradingEntries.reduce((best, cur) =>
+          cur.totals.totalR > best.totals.totalR ? cur : best
+        )
+      : attemptStats[attemptStats.length - 1];
+    const latestEntry = hasTrades
+      ? tradingEntries[tradingEntries.length - 1]
+      : attemptStats[attemptStats.length - 1];
+
     const totalTradesAllAttempts = attemptStats.reduce(
       (sum, item) => sum + item.totals.tradesCount,
       0
@@ -300,7 +329,9 @@ export function buildBacktestDaySummaries(
     const parsedDate = parseIsoDateLocal(record.date);
     const weekday = WEEKDAY_NAMES[parsedDate.getDay()] || '';
     const journalDay = daysMap[record.date];
-    const hasJournalDay = Boolean(journalDay && (journalDay.trades?.length || 0) > 0);
+    const hasJournalDay = Boolean(
+      journalDay && (journalDay.trades?.length || 0) > 0
+    );
 
     summaries.push({
       key,
@@ -311,9 +342,14 @@ export function buildBacktestDaySummaries(
       updatedAt: record.updated_at,
       attemptsCount: attempts.length,
       totalTradesAllAttempts,
-      bestAttemptR: bestEntry.totals.totalR,
+      hasTrades,
+      isNoTradeDay,
+      noTradeReason: primaryNoTrade?.noTradeReason,
+      noTradeNote: primaryNoTrade?.noTradeNote,
+      noTradeAttemptId: primaryNoTrade?.id,
+      bestAttemptR: hasTrades ? bestEntry.totals.totalR : 0,
       bestAttemptNumber: bestEntry.attempt.number,
-      latestAttemptR: latestEntry.totals.totalR,
+      latestAttemptR: hasTrades ? latestEntry.totals.totalR : 0,
       latestAttemptNumber: latestEntry.attempt.number,
       hasJournalDay,
       attempts: attemptStats,
@@ -353,6 +389,9 @@ export interface ComparisonSideData {
   subtitle: string;
   dayKnown: boolean;
   learnedSince: string;
+  noTrade: boolean;
+  noTradeReason?: string;
+  noTradeNote?: string;
   attemptNumber?: number;
   tradesCount: number;
   wins: number;
@@ -390,6 +429,8 @@ export function buildAttemptComparisonSide(
     isJournal: false,
   }));
 
+  const markedNoTrade = isNoTradeAttempt(attempt);
+
   return {
     optionId: attempt.id,
     kind: 'attempt',
@@ -397,6 +438,9 @@ export function buildAttemptComparisonSide(
     subtitle: `Done on ${attempt.doneOn || dateIso} • ${symbol}`,
     dayKnown: Boolean(attempt.dayKnown || attempt.number >= 2),
     learnedSince: attempt.learnedSince || '',
+    noTrade: markedNoTrade,
+    noTradeReason: markedNoTrade ? attempt.noTradeReason : undefined,
+    noTradeNote: markedNoTrade ? attempt.noTradeNote : undefined,
     attemptNumber: attempt.number,
     tradesCount: totals.tradesCount,
     wins: totals.wins,
@@ -485,6 +529,7 @@ export function buildJournalComparisonSide(
     subtitle: `Live journal (${day.date}) • Read-only`,
     dayKnown: false,
     learnedSince: '',
+    noTrade: false,
     tradesCount: trades.length,
     wins,
     losses,
@@ -535,7 +580,22 @@ export function buildWhatChangedSummary(
       ? ` Note: ${sideA.kind === 'attempt' ? `attempt ${sideA.attemptNumber}` : 'side A'} had the day already known.`
       : '';
 
-  return `${rPhrase}${mPhrase}.${honestyNote}`;
+  // Special sentence when comparing a No-Trade attempt against a real journal day with trades
+  const noTradeSide = sideA.noTrade ? sideA : sideB.noTrade ? sideB : null;
+  const journalSide =
+    sideA.kind === 'journal'
+      ? sideA
+      : sideB.kind === 'journal'
+        ? sideB
+        : null;
+
+  let skipJournalSentence = '';
+  if (noTradeSide && journalSide && journalSide.tradesCount > 0) {
+    const skipDeltaR = round2(0 - journalSide.totalR);
+    skipJournalSentence = ` Skipping this day would have changed your result by ${formatBacktestSignedR(skipDeltaR)}.`;
+  }
+
+  return `${rPhrase}${mPhrase}.${skipJournalSentence}${honestyNote}`;
 }
 
 // ============================================================================
@@ -601,6 +661,8 @@ export interface BacktestStatsResult {
   byMistake: BacktestMistakeStat[];
   availablePairs: string[];
   excludedDayKnownAttempts: number;
+  noTradeDaysCount: number;
+  replayedTradingDaysCount: number;
   conclusionSentence: string | null; // ONLY shown when >= 30 trades
 }
 
@@ -625,6 +687,8 @@ export function computeBacktestStats(
 
   const pairSet = new Set<string>();
   let excludedDayKnownAttempts = 0;
+  const noTradeDayKeys = new Set<string>();
+  const tradingDayKeys = new Set<string>();
 
   interface FlattenedTrade {
     date: string;
@@ -668,8 +732,14 @@ export function computeBacktestStats(
       }
 
       const trades = attempt.trades || [];
-      if (trades.length === 0) continue;
+      if (trades.length === 0) {
+        if (isNoTradeAttempt(attempt)) {
+          noTradeDayKeys.add(`${record.date}::${record.symbol}`);
+        }
+        continue;
+      }
 
+      tradingDayKeys.add(`${record.date}::${record.symbol}`);
       const dayKey = `${record.date}::${record.symbol}::att${attempt.number}`;
       const attemptR = calculateBacktestTradesTotalR(trades);
       dayBucketMap.set(dayKey, {
@@ -879,6 +949,12 @@ export function computeBacktestStats(
     }
   }
 
+  // A day with a trading attempt counts as a trading day, not a no-trade day
+  let noTradeDaysCount = 0;
+  for (const k of noTradeDayKeys) {
+    if (!tradingDayKeys.has(k)) noTradeDaysCount += 1;
+  }
+
   return {
     tradesCount,
     wins,
@@ -903,6 +979,8 @@ export function computeBacktestStats(
     byMistake,
     availablePairs: Array.from(pairSet).sort(),
     excludedDayKnownAttempts,
+    noTradeDaysCount,
+    replayedTradingDaysCount: tradingDayKeys.size,
     conclusionSentence,
   };
 }

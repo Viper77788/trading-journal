@@ -8,9 +8,11 @@ import {
   BookOpen,
   AlertTriangle,
   Trash2,
+  SkipForward,
 } from 'lucide-react';
 import {
   BacktestRecord,
+  isNoTradeAttempt,
   makeBacktestKey,
   normalizeBacktestSymbol,
 } from '../../types/backtest';
@@ -115,11 +117,14 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
   onOpenViewerItems,
   onNotify,
 }) => {
-  // All market dates that have at least 1 backtest record
+  // All market dates that have at least 1 meaningful backtest attempt (trades or marked no-trade)
   const backtestedDates = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const rec of Object.values(backtestsMap || {})) {
-      if ((rec.data?.attempts?.length || 0) === 0) continue;
+      const hasMeaningful = (rec.data?.attempts || []).some(
+        (a) => (a.trades?.length || 0) > 0 || isNoTradeAttempt(a)
+      );
+      if (!hasMeaningful) continue;
       const list = map.get(rec.date) || [];
       if (!list.includes(rec.symbol)) list.push(rec.symbol);
       map.set(rec.date, list);
@@ -255,6 +260,27 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
   ) => {
     const row = side.rows[rowIdx];
     if (!row) {
+      if (side.noTrade && rowIdx === 0) {
+        return (
+          <div
+            key={`notrade-${side.optionId}`}
+            data-testid={`${testPrefix}-no-trade-card`}
+            className="min-h-[104px] p-3.5 rounded-xl border-2 border-[#7c748a] bg-[#ece9f2]/85 flex flex-col items-center justify-center text-center gap-1"
+          >
+            <span className="inline-flex items-center gap-1.5 font-heading text-[16px] font-bold text-[#5C3D2E]">
+              <SkipForward className="w-4 h-4" />
+              <span>No trade (0R)</span>
+            </span>
+            {(side.noTradeReason || side.noTradeNote) && (
+              <span className="text-[14px] font-bold text-[#5C3D2E]">
+                {[side.noTradeReason, side.noTradeNote]
+                  .filter(Boolean)
+                  .join(' — ')}
+              </span>
+            )}
+          </div>
+        );
+      }
       return (
         <div
           key={`empty-${side.optionId}-${rowIdx}`}
@@ -578,6 +604,15 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                         <span>Read-only</span>
                       </span>
                     )}
+                    {sideA.noTrade && (
+                      <span
+                        data-testid="bt-compare-a-no-trade-chip"
+                        className="px-2 py-0.5 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
+                      >
+                        <SkipForward className="w-3 h-3" />
+                        <span>No trade (0R)</span>
+                      </span>
+                    )}
                     {sideA.dayKnown && (
                       <span className="px-2 py-0.5 rounded-full bg-[#F7E2A0] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E]">
                         Day known
@@ -721,6 +756,15 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                       <span className="px-2 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1">
                         <BookOpen className="w-3 h-3" />
                         <span>Read-only</span>
+                      </span>
+                    )}
+                    {sideB.noTrade && (
+                      <span
+                        data-testid="bt-compare-b-no-trade-chip"
+                        className="px-2 py-0.5 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1"
+                      >
+                        <SkipForward className="w-3 h-3" />
+                        <span>No trade (0R)</span>
                       </span>
                     )}
                     {sideB.dayKnown && (

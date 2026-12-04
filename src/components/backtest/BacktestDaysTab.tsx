@@ -15,8 +15,10 @@ import {
   X,
   Camera,
   ExternalLink,
+  SkipForward,
+  RotateCcw,
 } from 'lucide-react';
-import { BacktestRecord } from '../../types/backtest';
+import { BacktestRecord, isNoTradeAttempt } from '../../types/backtest';
 import { DayRecord } from '../../types/day';
 import {
   BacktestDaySummary,
@@ -26,6 +28,7 @@ import {
 } from '../../utils/backtestCalculations';
 import { formatReadableDate, getTodayDateISO } from '../../utils/formatters';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
+import { NoTradePopover } from './NoTradePopover';
 
 export interface BacktestDaysTabProps {
   backtestsMap: Record<string, BacktestRecord>;
@@ -40,6 +43,17 @@ export interface BacktestDaysTabProps {
     dateIso: string,
     symbol: string,
     attemptId?: string | null
+  ) => void;
+  onMarkNoTrade?: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string | null,
+    payload: { reason?: string; note?: string }
+  ) => { ok: boolean; attemptId: string };
+  onUnmarkNoTrade?: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string
   ) => void;
   onDeleteDay: (
     dateIso: string,
@@ -242,31 +256,52 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
           </div>
 
           <div className="lg:col-span-2 text-left lg:text-right tabular-nums">
-            <span
-              className={`inline-block px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold ${
-                item.bestAttemptR > 0
-                  ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                  : item.bestAttemptR < 0
-                    ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                    : 'bg-[#FFFDF7] text-[#5C3D2E]'
-              }`}
-            >
-              {formatBacktestSignedR(item.bestAttemptR)}
-            </span>
+            {item.isNoTradeDay ? (
+              <span
+                data-testid={`bt-days-row-notrade-${item.date}`}
+                title={
+                  [item.noTradeReason, item.noTradeNote]
+                    .filter(Boolean)
+                    .join(' — ') || 'No trade (0R)'
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border border-[#7c748a] bg-[#ece9f2] text-[#5C3D2E] text-[14.5px] font-extrabold"
+              >
+                <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                <span>No trade</span>
+              </span>
+            ) : (
+              <span
+                className={`inline-block px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold ${
+                  item.bestAttemptR > 0
+                    ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                    : item.bestAttemptR < 0
+                      ? 'bg-[#F5B8B0] text-[#9B2C20]'
+                      : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                }`}
+              >
+                {formatBacktestSignedR(item.bestAttemptR)}
+              </span>
+            )}
           </div>
 
           <div className="lg:col-span-2 text-left lg:text-right tabular-nums">
-            <span
-              className={`inline-block px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold ${
-                item.latestAttemptR > 0
-                  ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
-                  : item.latestAttemptR < 0
-                    ? 'bg-[#F5B8B0]/80 text-[#9B2C20]'
-                    : 'bg-[#FFFDF7] text-[#5C3D2E]'
-              }`}
-            >
-              {formatBacktestSignedR(item.latestAttemptR)}
-            </span>
+            {item.isNoTradeDay ? (
+              <span className="inline-block px-2.5 py-0.5 rounded-lg border border-[#7c748a]/75 bg-[#ece9f2]/75 text-[#5C3D2E] text-[14px] font-extrabold">
+                0.00R
+              </span>
+            ) : (
+              <span
+                className={`inline-block px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold ${
+                  item.latestAttemptR > 0
+                    ? 'bg-[#BFE3C0]/80 text-[#2F6B3A]'
+                    : item.latestAttemptR < 0
+                      ? 'bg-[#F5B8B0]/80 text-[#9B2C20]'
+                      : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                }`}
+              >
+                {formatBacktestSignedR(item.latestAttemptR)}
+              </span>
+            )}
           </div>
 
           {/* 44x44px hit targets (>=48px on tablet via .bt-action-icon-btn) with 10px gap, zero scale-on-active */}
@@ -319,6 +354,7 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
             {item.attempts.map(({ attempt, totals }) => {
               const isDeletingAtt = deletingAttemptIds.has(attempt.id);
               const isFadingAtt = Boolean(fadingOutAttemptIds?.has(attempt.id));
+              const attNoTrade = isNoTradeAttempt(attempt);
               return (
                 <div
                   key={attempt.id}
@@ -340,24 +376,39 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
                         Day already known
                       </span>
                     )}
-                    <span className="text-[14px] font-bold text-[#8B5E3C] tabular-nums">
-                      {totals.tradesCount} trades •{' '}
-                      {totals.winRate.toFixed(0)}% WR • Done {attempt.doneOn}
-                    </span>
+                    {attNoTrade ? (
+                      <span className="text-[14px] font-bold text-[#5C3D2E]">
+                        {[attempt.noTradeReason, attempt.noTradeNote]
+                          .filter(Boolean)
+                          .join(' — ') || 'Marked as No trade (0R)'}
+                      </span>
+                    ) : (
+                      <span className="text-[14px] font-bold text-[#8B5E3C] tabular-nums">
+                        {totals.tradesCount} trades •{' '}
+                        {totals.winRate.toFixed(0)}% WR • Done {attempt.doneOn}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span
-                      className={`px-2 py-0.5 rounded-lg border border-[#8B5E3C] text-[14.5px] font-extrabold tabular-nums ${
-                        totals.totalR > 0
-                          ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                          : totals.totalR < 0
-                            ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                            : 'bg-[#FFFDF7] text-[#5C3D2E]'
-                      }`}
-                    >
-                      {formatBacktestSignedR(totals.totalR)}
-                    </span>
+                    {attNoTrade ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#7c748a] bg-[#ece9f2] text-[#5C3D2E] text-[14px] font-extrabold">
+                        <SkipForward className="w-3.5 h-3.5" />
+                        <span>No trade</span>
+                      </span>
+                    ) : (
+                      <span
+                        className={`px-2 py-0.5 rounded-lg border border-[#8B5E3C] text-[14.5px] font-extrabold tabular-nums ${
+                          totals.totalR > 0
+                            ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                            : totals.totalR < 0
+                              ? 'bg-[#F5B8B0] text-[#9B2C20]'
+                              : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                        }`}
+                      >
+                        {formatBacktestSignedR(totals.totalR)}
+                      </span>
+                    )}
 
                     <button
                       type="button"
@@ -418,6 +469,8 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
     fadingOutDayKeys,
     fadingOutAttemptIds,
     onOpenDayInLog,
+    onMarkNoTrade,
+    onUnmarkNoTrade,
     onDeleteDay,
     onDeleteAttempt,
     onNotify,
@@ -481,6 +534,8 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
     const [selectedCalDate, setSelectedCalDate] = useState<string>(
       () => allSummaries[0]?.date || todayIso
     );
+    const [isDaysNoTradePopoverOpen, setIsDaysNoTradePopoverOpen] =
+      useState<boolean>(false);
 
     const summariesByDate = useMemo(() => {
       const map = new Map<string, BacktestDaySummary[]>();
@@ -520,11 +575,18 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
       const inMonth = filteredSummaries.filter((s) =>
         s.date.startsWith(currentCalMonthPrefix)
       );
+      let tradingDaysCount = 0;
+      let noTradeDaysCount = 0;
       let winDays = 0;
       let lossDays = 0;
       let totalBestR = 0;
       let totalTrades = 0;
       for (const item of inMonth) {
+        if (item.isNoTradeDay) {
+          noTradeDaysCount += 1;
+          continue;
+        }
+        tradingDaysCount += 1;
         if (item.bestAttemptR > 0) winDays += 1;
         else if (item.bestAttemptR < 0) lossDays += 1;
         totalBestR = round2(totalBestR + item.bestAttemptR);
@@ -534,7 +596,8 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
       }
       return {
         items: inMonth,
-        daysCount: inMonth.length,
+        daysCount: tradingDaysCount,
+        noTradeDaysCount,
         winDays,
         lossDays,
         totalBestR,
@@ -871,10 +934,18 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                   {calendarGrid.days.map((cell) => {
                     const items = summariesByDate.get(cell.dateIso) || [];
                     const hasBacktest = items.length > 0;
-                    const bestR = hasBacktest
-                      ? Math.max(...items.map((x) => x.bestAttemptR))
+                    const tradingItems = items.filter((x) => !x.isNoTradeDay);
+                    const hasTrades = tradingItems.length > 0;
+                    const isNoTradeDay = hasBacktest && !hasTrades;
+                    const bestR = hasTrades
+                      ? Math.max(...tradingItems.map((x) => x.bestAttemptR))
                       : 0;
                     const primary = items[0];
+                    const noTradeTooltip = isNoTradeDay
+                      ? [primary?.noTradeReason, primary?.noTradeNote]
+                          .filter(Boolean)
+                          .join(' — ') || 'No trade (0R)'
+                      : '';
                     const chartsCount = items.reduce(
                       (sum, it) =>
                         sum +
@@ -894,45 +965,53 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                     );
                     const isSelected = cell.dateIso === selectedCalDate;
                     const isToday = cell.dateIso === todayIso;
-                    const isWinDay = hasBacktest && bestR > 0;
-                    const isLossDay = hasBacktest && bestR < 0;
-                    const isBreakevenDay = hasBacktest && bestR === 0;
+                    const isWinDay = hasTrades && bestR > 0;
+                    const isLossDay = hasTrades && bestR < 0;
+                    const isBreakevenDay = hasTrades && bestR === 0;
 
-                    const cellSurfaceClass = isWinDay
-                      ? `bg-[#dcfce7] hover:bg-[#bbf7d0] border-2 border-[#16a34a] hover:border-[#15803d] ${
+                    const cellSurfaceClass = isNoTradeDay
+                      ? `bg-[#ece9f2] hover:bg-[#e1dce9] border-2 border-[#7c748a] ${
                           isSelected
                             ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
                             : isToday
-                              ? 'ring-2 ring-[#15803d]/60'
+                              ? 'ring-2 ring-[#7c748a]/70'
                               : ''
                         }`
-                      : isLossDay
-                        ? `bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] hover:border-[#b91c1c] ${
+                      : isWinDay
+                        ? `bg-[#dcfce7] hover:bg-[#bbf7d0] border-2 border-[#16a34a] hover:border-[#15803d] ${
                             isSelected
                               ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
                               : isToday
-                                ? 'ring-2 ring-[#b91c1c]/60'
+                                ? 'ring-2 ring-[#15803d]/60'
                                 : ''
                           }`
-                        : isBreakevenDay
-                          ? `bg-[#f1ece1] hover:bg-[#e8e0cf] border-2 border-[#8B5E3C] ${
+                        : isLossDay
+                          ? `bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] hover:border-[#b91c1c] ${
                               isSelected
                                 ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
                                 : isToday
-                                  ? 'ring-2 ring-[#8B5E3C]/60'
+                                  ? 'ring-2 ring-[#b91c1c]/60'
                                   : ''
                             }`
-                          : isSelected
-                            ? 'bg-[#E2DCEB]/75 border-2 border-[#5C3D2E] ring-1 ring-[#5C3D2E]'
-                            : isToday
-                              ? 'bg-[#E2DCEB]/45 border-2 border-[#8B5E3C]'
-                              : 'bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C]/25';
+                          : isBreakevenDay
+                            ? `bg-[#f1ece1] hover:bg-[#e8e0cf] border-2 border-[#8B5E3C] ${
+                                isSelected
+                                  ? 'ring-2 ring-[#5C3D2E] ring-offset-1'
+                                  : isToday
+                                    ? 'ring-2 ring-[#8B5E3C]/60'
+                                    : ''
+                              }`
+                            : isSelected
+                              ? 'bg-[#E2DCEB]/75 border-2 border-[#5C3D2E] ring-1 ring-[#5C3D2E]'
+                              : isToday
+                                ? 'bg-[#E2DCEB]/45 border-2 border-[#8B5E3C]'
+                                : 'bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C]/25';
 
                     const dayNumClass = isWinDay
                       ? 'font-extrabold text-[#14532d]'
                       : isLossDay
                         ? 'font-extrabold text-[#7f1d1d]'
-                        : isBreakevenDay || isToday || isSelected
+                        : isNoTradeDay || isBreakevenDay || isToday || isSelected
                           ? 'font-extrabold text-[#5C3D2E]'
                           : 'font-bold text-[#8B5E3C]/80';
 
@@ -942,15 +1021,20 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                         type="button"
                         data-testid={`bt-cal-cell-${cell.dateIso}`}
                         data-outcome={
-                          isWinDay
-                            ? 'win'
-                            : isLossDay
-                              ? 'loss'
-                              : isBreakevenDay
-                                ? 'breakeven'
-                                : 'empty'
+                          isNoTradeDay
+                            ? 'no-trade'
+                            : isWinDay
+                              ? 'win'
+                              : isLossDay
+                                ? 'loss'
+                                : isBreakevenDay
+                                  ? 'breakeven'
+                                  : 'empty'
                         }
-                        onClick={() => setSelectedCalDate(cell.dateIso)}
+                        onClick={() => {
+                          setSelectedCalDate(cell.dateIso);
+                          setIsDaysNoTradePopoverOpen(false);
+                        }}
                         onDoubleClick={() =>
                           onOpenDayInLog(
                             cell.dateIso,
@@ -960,9 +1044,11 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                           )
                         }
                         title={
-                          hasBacktest
-                            ? `${cell.dateIso}: ${formatBacktestSignedR(bestR)} (${primary.symbol}) — click to inspect, double-click to open`
-                            : `Select ${cell.dateIso} (double-click to start replaying)`
+                          isNoTradeDay
+                            ? `${cell.dateIso}: No trade — ${noTradeTooltip}`
+                            : hasTrades
+                              ? `${cell.dateIso}: ${formatBacktestSignedR(bestR)} (${primary.symbol}) — click to inspect, double-click to open`
+                              : `Select ${cell.dateIso} (double-click to start replaying)`
                         }
                         className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
                       >
@@ -995,15 +1081,20 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                         {/* Middle: Crisp Outcome Circle (identical rhythm to History) */}
                         <div
                           className={`w-5 h-5 sm:w-[22px] sm:h-[22px] rounded-full border-[1.5px] flex items-center justify-center shrink-0 ${
-                            isWinDay
-                              ? 'bg-[#bbf7d0] border-[#15803d] text-[#14532d]'
-                              : isLossDay
-                                ? 'bg-[#fecaca] border-[#b91c1c] text-[#7f1d1d]'
-                                : isBreakevenDay
-                                  ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
-                                  : 'bg-[#FFFDF7]/90 border-[#8B5E3C]/35'
+                            isNoTradeDay
+                              ? 'bg-[#ddd7e8] border-[#6b6278] text-[#5C3D2E]'
+                              : isWinDay
+                                ? 'bg-[#bbf7d0] border-[#15803d] text-[#14532d]'
+                                : isLossDay
+                                  ? 'bg-[#fecaca] border-[#b91c1c] text-[#7f1d1d]'
+                                  : isBreakevenDay
+                                    ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
+                                    : 'bg-[#FFFDF7]/90 border-[#8B5E3C]/35'
                           }`}
                         >
+                          {isNoTradeDay && (
+                            <SkipForward className="w-3 h-3 stroke-[2.6]" />
+                          )}
                           {isWinDay && <Check className="w-3 h-3 stroke-[3]" />}
                           {isBreakevenDay && (
                             <span className="text-[13px] font-extrabold leading-none">
@@ -1013,8 +1104,15 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                           {isLossDay && <X className="w-3 h-3 stroke-[3]" />}
                         </div>
 
-                        {/* Bottom: Bold Centered Tabular R Label */}
-                        {hasBacktest ? (
+                        {/* Bottom: Bold Centered Tabular R Label or "No trade" */}
+                        {isNoTradeDay ? (
+                          <span
+                            data-testid={`bt-cal-r-${cell.dateIso}`}
+                            className="text-[11.5px] sm:text-[12.5px] font-extrabold tracking-tight text-[#5C3D2E] leading-none max-w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                          >
+                            No trade
+                          </span>
+                        ) : hasTrades ? (
                           <span
                             data-testid={`bt-cal-r-${cell.dateIso}`}
                             className={`text-[12.5px] sm:text-[13.5px] font-extrabold tracking-tight tabular-nums leading-none max-w-full overflow-hidden text-ellipsis whitespace-nowrap ${
@@ -1049,6 +1147,13 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                   <strong>{formatReadableDate(selectedCalDate)}:</strong>{' '}
                   {selectedDayItems.length === 0 ? (
                     <span className="text-[#8B5E3C]">No replay logged</span>
+                  ) : selectedDayItems.every((x) => x.isNoTradeDay) ? (
+                    <span className="text-[#5C3D2E] font-extrabold">
+                      No trade (0R)
+                      {selectedDayItems[0]?.noTradeReason
+                        ? ` · ${selectedDayItems[0].noTradeReason}`
+                        : ''}
+                    </span>
                   ) : (
                     (() => {
                       const bestR = Math.max(
@@ -1109,7 +1214,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
               </div>
 
               {/* Clean Legend Underneath */}
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13.5px] font-bold text-[#5C3D2E] shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] font-bold text-[#5C3D2E] shrink-0">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-full bg-[#bbf7d0] border-2 border-[#15803d] inline-block" />
                   <span>Profit (+R)</span>
@@ -1119,34 +1224,54 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                   <span>Loss (-R)</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#ddd7e8] border-2 border-[#6b6278] inline-block" />
+                  <span>No trade</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-full bg-[#FFFDF7] border-2 border-[#8B5E3C]/50 inline-block" />
                   <span>No replay</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#5C3D2E] inline-block" />
-                  <span>Journal day</span>
+                  <span>Journal</span>
                 </span>
               </div>
             </div>
 
             {/* RIGHT (~58%): Month Summary Cards + Selected Day Attempts + Month Quick List */}
             <div className="lg:col-span-7 flex flex-col min-h-0 gap-3">
-              {/* 4 Pastel Month Stat Tiles */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-                <div className="p-2.5 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] flex flex-col justify-between">
-                  <span className="text-[12.5px] font-extrabold uppercase text-[#5C3D2E]">
+              {/* 5 Pastel Month Stat Tiles (Replayed trading days + No-trade days + W/L + Net R + Trades) */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
+                <div
+                  data-testid="bt-month-replayed-days"
+                  className="p-2.5 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] flex flex-col justify-between"
+                >
+                  <span className="text-[12px] font-extrabold uppercase text-[#5C3D2E]">
                     Replayed Days
                   </span>
-                  <div className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
+                  <div className="font-heading text-[21px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
                     {monthStats.daysCount}
                   </div>
                 </div>
 
+                <div
+                  data-testid="bt-month-no-trade-days"
+                  title="Days marked as No trade (0R; not counted as wins or losses)"
+                  className="p-2.5 rounded-xl bg-[#ece9f2] border-2 border-[#7c748a] flex flex-col justify-between"
+                >
+                  <span className="text-[12px] font-extrabold uppercase text-[#5C3D2E]">
+                    No-trade Days
+                  </span>
+                  <div className="font-heading text-[21px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
+                    {monthStats.noTradeDaysCount}
+                  </div>
+                </div>
+
                 <div className="p-2.5 rounded-xl bg-[#dcfce7] border-2 border-[#16a34a] flex flex-col justify-between">
-                  <span className="text-[12.5px] font-extrabold uppercase text-[#166534]">
+                  <span className="text-[12px] font-extrabold uppercase text-[#166534]">
                     Win / Loss Days
                   </span>
-                  <div className="font-heading text-[21px] font-bold tabular-nums leading-tight">
+                  <div className="font-heading text-[20px] font-bold tabular-nums leading-tight">
                     <span className="text-[#14532d]">{monthStats.winDays}W</span>
                     <span className="text-[#8B5E3C]"> / </span>
                     <span className="text-[#7f1d1d]">{monthStats.lossDays}L</span>
@@ -1154,6 +1279,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                 </div>
 
                 <div
+                  data-testid="bt-month-net-r"
                   className={`p-2.5 rounded-xl border-2 flex flex-col justify-between ${
                     monthStats.totalBestR > 0
                       ? 'bg-[#dcfce7] border-[#16a34a]'
@@ -1162,11 +1288,11 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                         : 'bg-[#FFFBF2] border-[#8B5E3C]'
                   }`}
                 >
-                  <span className="text-[12.5px] font-extrabold uppercase text-[#5C3D2E]">
+                  <span className="text-[12px] font-extrabold uppercase text-[#5C3D2E]">
                     Month Net R
                   </span>
                   <div
-                    className={`font-heading text-[22px] font-bold tabular-nums leading-tight ${
+                    className={`font-heading text-[21px] font-bold tabular-nums leading-tight ${
                       monthStats.totalBestR > 0
                         ? 'text-[#14532d]'
                         : monthStats.totalBestR < 0
@@ -1179,18 +1305,18 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                 </div>
 
                 <div className="p-2.5 rounded-xl bg-[#DCEEF2]/80 border-2 border-[#8B5E3C] flex flex-col justify-between">
-                  <span className="text-[12.5px] font-extrabold uppercase text-[#5C3D2E]">
+                  <span className="text-[12px] font-extrabold uppercase text-[#5C3D2E]">
                     Practice Trades
                   </span>
-                  <div className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
+                  <div className="font-heading text-[21px] font-bold text-[#5C3D2E] tabular-nums leading-tight">
                     {monthStats.totalTrades}
                   </div>
                 </div>
               </div>
 
-              {/* Selected Day Inspector Card */}
-              <div className="rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden shrink-0">
-                <div className="px-3.5 py-2 bg-[#E2DCEB]/85 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+              {/* Selected Day Inspector Card (overflow-visible so NoTradePopover floats cleanly) */}
+              <div className="rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-visible shrink-0 relative">
+                <div className="px-3.5 py-2 rounded-t-[10px] bg-[#E2DCEB]/85 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
                       {formatReadableDate(selectedCalDate)}
@@ -1202,37 +1328,82 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenDayInLog(
-                        selectedCalDate,
-                        selectedDayItems[0]?.symbol ||
-                          (pairFilter !== 'ALL' ? pairFilter : 'XAUUSD'),
-                        null
-                      )
-                    }
-                    className="no-scale-active h-[34px] px-3 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>
-                      {selectedDayItems.length > 0
-                        ? 'Open in LOG'
-                        : 'Replay in LOG'}
-                    </span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {selectedDayItems.length === 0 && onMarkNoTrade && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          data-testid="bt-days-mark-no-trade-btn"
+                          aria-expanded={isDaysNoTradePopoverOpen}
+                          onClick={() =>
+                            setIsDaysNoTradePopoverOpen((prev) => !prev)
+                          }
+                          className="no-scale-active h-[34px] px-3 rounded-lg bg-[#ece9f2] hover:bg-[#e1dce9] border border-[#7c748a] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                          <span>Mark no-trade day</span>
+                        </button>
+
+                        <NoTradePopover
+                          isOpen={isDaysNoTradePopoverOpen}
+                          dateLabel={`${formatReadableDate(selectedCalDate)} (${pairFilter !== 'ALL' ? pairFilter : 'XAUUSD'})`}
+                          align="right"
+                          onClose={() => setIsDaysNoTradePopoverOpen(false)}
+                          onSave={({ reason, note }) => {
+                            const targetSym =
+                              pairFilter !== 'ALL' ? pairFilter : 'XAUUSD';
+                            const res = onMarkNoTrade(
+                              selectedCalDate,
+                              targetSym,
+                              null,
+                              { reason, note }
+                            );
+                            if (res.ok) {
+                              onNotify?.(
+                                `Marked ${selectedCalDate} as no-trade day (0R)`,
+                                'info'
+                              );
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenDayInLog(
+                          selectedCalDate,
+                          selectedDayItems[0]?.symbol ||
+                            (pairFilter !== 'ALL' ? pairFilter : 'XAUUSD'),
+                          null
+                        )
+                      }
+                      className="no-scale-active h-[34px] px-3 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedDayItems.length > 0
+                          ? 'Open in LOG'
+                          : 'Replay in LOG'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="p-3 space-y-2 max-h-[210px] overflow-y-auto panel-scroll">
+                <div className="p-3 rounded-b-[10px] space-y-2 max-h-[210px] overflow-y-auto panel-scroll">
                   {selectedDayItems.length === 0 ? (
                     <div className="py-3 text-center text-[15px] font-bold text-[#8B5E3C]">
                       No practice replay logged for {selectedCalDate}. Click{' '}
-                      <strong>Replay in LOG</strong> to log this market day.
+                      <strong>Replay in LOG</strong> or{' '}
+                      <strong>Mark no-trade day</strong>.
                     </div>
                   ) : (
                     selectedDayItems.flatMap((item) =>
                       item.attempts.map(({ attempt, totals }) => {
                         const isDeletingAtt = deletingAttemptIds.has(attempt.id);
+                        const attNoTrade = isNoTradeAttempt(attempt);
                         return (
                           <div
                             key={`${item.key}-${attempt.id}`}
@@ -1247,25 +1418,63 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                               <span className="font-heading text-[15px] font-bold text-[#5C3D2E]">
                                 Attempt {attempt.number}: {attempt.label}
                               </span>
-                              <span className="text-[13.5px] font-bold text-[#8B5E3C] tabular-nums">
-                                {totals.tradesCount}{' '}
-                                {totals.tradesCount === 1 ? 'trade' : 'trades'} •{' '}
-                                {totals.winRate.toFixed(0)}% WR
-                              </span>
+                              {attNoTrade ? (
+                                <span className="text-[13.5px] font-bold text-[#5C3D2E]">
+                                  {[attempt.noTradeReason, attempt.noTradeNote]
+                                    .filter(Boolean)
+                                    .join(' — ') || 'Skipped (0R)'}
+                                </span>
+                              ) : (
+                                <span className="text-[13.5px] font-bold text-[#8B5E3C] tabular-nums">
+                                  {totals.tradesCount}{' '}
+                                  {totals.tradesCount === 1 ? 'trade' : 'trades'} •{' '}
+                                  {totals.winRate.toFixed(0)}% WR
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              <span
-                                className={`px-2 py-0.5 rounded-lg border text-[14px] font-extrabold tabular-nums ${
-                                  totals.totalR > 0
-                                    ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
-                                    : totals.totalR < 0
-                                      ? 'bg-[#fee2e2] border-[#dc2626] text-[#7f1d1d]'
-                                      : 'bg-[#FFFBF2] border-[#8B5E3C] text-[#5C3D2E]'
-                                }`}
-                              >
-                                {formatBacktestSignedR(totals.totalR)}
-                              </span>
+                              {attNoTrade ? (
+                                <>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#7c748a] bg-[#ece9f2] text-[#5C3D2E] text-[13.5px] font-extrabold">
+                                    <SkipForward className="w-3.5 h-3.5" />
+                                    <span>No trade</span>
+                                  </span>
+                                  {onUnmarkNoTrade && (
+                                    <button
+                                      type="button"
+                                      data-testid="bt-days-undo-no-trade-btn"
+                                      onClick={() => {
+                                        onUnmarkNoTrade(
+                                          item.date,
+                                          item.symbol,
+                                          attempt.id
+                                        );
+                                        onNotify?.(
+                                          'No-trade mark removed',
+                                          'info'
+                                        );
+                                      }}
+                                      className="no-scale-active h-[34px] px-2.5 rounded-lg bg-[#FFFBF2] hover:bg-[#ece9f2] border border-[#7c748a] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                      <span>Undo</span>
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg border text-[14px] font-extrabold tabular-nums ${
+                                    totals.totalR > 0
+                                      ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
+                                      : totals.totalR < 0
+                                        ? 'bg-[#fee2e2] border-[#dc2626] text-[#7f1d1d]'
+                                        : 'bg-[#FFFBF2] border-[#8B5E3C] text-[#5C3D2E]'
+                                  }`}
+                                >
+                                  {formatBacktestSignedR(totals.totalR)}
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1369,17 +1578,24 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-lg border text-[14.5px] font-extrabold tabular-nums ${
-                                isWin
-                                  ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
-                                  : isLoss
-                                    ? 'bg-[#fee2e2] border-[#dc2626] text-[#7f1d1d]'
-                                    : 'bg-[#FFFDF7] border-[#8B5E3C] text-[#5C3D2E]'
-                              }`}
-                            >
-                              {formatBacktestSignedR(item.bestAttemptR)}
-                            </span>
+                            {item.isNoTradeDay ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border border-[#7c748a] bg-[#ece9f2] text-[#5C3D2E] text-[14px] font-extrabold">
+                                <SkipForward className="w-3.5 h-3.5" />
+                                <span>No trade</span>
+                              </span>
+                            ) : (
+                              <span
+                                className={`px-2.5 py-0.5 rounded-lg border text-[14.5px] font-extrabold tabular-nums ${
+                                  isWin
+                                    ? 'bg-[#dcfce7] border-[#16a34a] text-[#14532d]'
+                                    : isLoss
+                                      ? 'bg-[#fee2e2] border-[#dc2626] text-[#7f1d1d]'
+                                      : 'bg-[#FFFDF7] border-[#8B5E3C] text-[#5C3D2E]'
+                                }`}
+                              >
+                                {formatBacktestSignedR(item.bestAttemptR)}
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => {

@@ -112,12 +112,27 @@ export interface BacktestPageProps {
     attemptId: string,
     patch: Partial<Pick<BacktestAttempt, 'label' | 'learnedSince' | 'notes'>>
   ) => void;
+  onMarkAttemptNoTrade: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string | null,
+    payload: { reason?: string; note?: string }
+  ) => { ok: boolean; attemptId: string };
+  onUnmarkAttemptNoTrade: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string
+  ) => void;
   onAddTrade: (
     dateIso: string,
     symbol: string,
     attemptId: string | null,
     payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string }
-  ) => { attemptId: string; trade: BacktestTrade };
+  ) => {
+    attemptId: string;
+    trade: BacktestTrade;
+    clearedNoTrade?: { reason?: string; note?: string };
+  };
   onUpdateTrade: (
     dateIso: string,
     symbol: string,
@@ -205,6 +220,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   onUpdateSettings,
   onCreateAttempt,
   onUpdateAttemptMeta,
+  onMarkAttemptNoTrade,
+  onUnmarkAttemptNoTrade,
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
@@ -846,6 +863,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 onUpdateBacktestSettings={handleUpdateBacktestSettings}
                 onCreateAttempt={onCreateAttempt}
                 onUpdateAttemptMeta={onUpdateAttemptMeta}
+                onMarkAttemptNoTrade={onMarkAttemptNoTrade}
+                onUnmarkAttemptNoTrade={onUnmarkAttemptNoTrade}
                 onAddTrade={onAddTrade}
                 onUpdateTrade={onUpdateTrade}
                 onDeleteTrade={onDeleteTrade}
@@ -871,6 +890,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 fadingOutDayKeys={fadingOutDayKeys}
                 fadingOutAttemptIds={fadingOutAttemptIds}
                 onOpenDayInLog={handleOpenDayInLog}
+                onMarkNoTrade={onMarkAttemptNoTrade}
+                onUnmarkNoTrade={onUnmarkAttemptNoTrade}
                 onDeleteDay={onDeleteBacktestDay}
                 onDeleteAttempt={onDeleteAttempt}
                 onNotify={onNotify}

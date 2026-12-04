@@ -9,6 +9,14 @@ export type BacktestSession = 'London' | 'NY' | 'Asia';
 
 export const BACKTEST_SESSIONS: BacktestSession[] = ['London', 'NY', 'Asia'];
 
+export const NO_TRADE_REASONS: string[] = [
+  'No setup',
+  'Outside my window',
+  'Choppy / range',
+  'Waiting for confirmation',
+  'Too risky',
+];
+
 export function isKnownBacktestSession(
   s?: string | null
 ): s is BacktestSession {
@@ -38,6 +46,8 @@ export interface BacktestTrade {
   maxR?: number;
   charts: TradeChartAttachment[];
   reviewNote?: string;
+  management?: string[];
+  whatIfR?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -51,7 +61,16 @@ export interface BacktestAttempt {
   dayKnown: boolean; // true automatically for attempt 2+
   trades: BacktestTrade[];
   notes: string;
+  noTrade?: boolean;
+  noTradeReason?: string;
+  noTradeNote?: string;
   updatedAt?: string;
+}
+
+export function isNoTradeAttempt(
+  attempt: Pick<BacktestAttempt, 'noTrade' | 'trades'> | null | undefined
+): boolean {
+  return Boolean(attempt?.noTrade && (attempt.trades?.length || 0) === 0);
 }
 
 export interface BacktestDayData {

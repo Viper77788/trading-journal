@@ -192,6 +192,8 @@ export default function App() {
     setHasUnsavedDraftNotes: setBacktestDraftNotesDirty,
     createAttempt,
     updateAttemptMeta,
+    markAttemptNoTrade,
+    unmarkAttemptNoTrade,
     addBacktestTrade,
     updateBacktestTrade,
     deleteBacktestTrade,
@@ -492,6 +494,8 @@ export default function App() {
                     onUpdateSettings={updateAccountSettings}
                     onCreateAttempt={createAttempt}
                     onUpdateAttemptMeta={updateAttemptMeta}
+                    onMarkAttemptNoTrade={markAttemptNoTrade}
+                    onUnmarkAttemptNoTrade={unmarkAttemptNoTrade}
                     onAddTrade={addBacktestTrade}
                     onUpdateTrade={updateBacktestTrade}
                     onDeleteTrade={deleteBacktestTrade}

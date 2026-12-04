@@ -95,7 +95,7 @@ function recordFingerprint(rec: BacktestRecord | undefined): string {
   const attSig = (rec.data?.attempts || [])
     .map(
       (a) =>
-        `${a.id}:${a.number}:${a.label}:${a.updatedAt || ''}:${a.notes.length}:${a.learnedSince.length}:${(a.trades || []).map((t) => `${t.id}:${t.n}:${t.rResult}:${t.updatedAt || ''}:${(t.charts || []).length}`).join(',')}`
+        `${a.id}:${a.number}:${a.label}:${a.updatedAt || ''}:${a.notes.length}:${a.learnedSince.length}:${a.noTrade ? '1' : '0'}:${a.noTradeReason || ''}:${a.noTradeNote || ''}:${(a.trades || []).map((t) => `${t.id}:${t.n}:${t.rResult}:${t.updatedAt || ''}:${(t.charts || []).length}:${(t.management || []).join(';')}:${t.whatIfR ?? ''}`).join(',')}`
     )
     .join('|');
   return `${rec.id || ''}|${rec.date}|${rec.symbol}|${rec.updated_at || ''}|${attSig}`;
@@ -930,13 +930,127 @@ export function useBacktests(
     [queueAndSaveNow]
   );
 
+  const markAttemptNoTrade = useCallback(
+    (
+      dateIso: string,
+      rawSymbol: string,
+      attemptId: string | null,
+      payload: { reason?: string; note?: string }
+    ): { ok: boolean; attemptId: string } => {
+      const symbol = normalizeBacktestSymbol(rawSymbol);
+      const key = makeBacktestKey(dateIso, symbol);
+      const existing = mapRef.current[key];
+      let attempts = existing?.data?.attempts ? [...existing.data.attempts] : [];
+      const nowIso = new Date().toISOString();
+
+      let targetAttemptId = attemptId || '';
+      if (targetAttemptId && attempts.some((a) => a.id === targetAttemptId)) {
+        const target = attempts.find((a) => a.id === targetAttemptId)!;
+        // Only offer/apply the no-trade mark when the attempt has 0 trades
+        if ((target.trades?.length || 0) > 0) {
+          return { ok: false, attemptId: targetAttemptId };
+        }
+      } else {
+        const emptyExisting = attempts.find(
+          (a) => (a.trades?.length || 0) === 0
+        );
+        if (emptyExisting) {
+          targetAttemptId = emptyExisting.id;
+        } else {
+          const nextNum =
+            attempts.reduce((m, a) => Math.max(m, a.number), 0) + 1;
+          const fresh: BacktestAttempt = {
+            ...createEmptyAttempt(
+              nextNum,
+              getTodayDateISO(),
+              `Attempt ${nextNum}`
+            ),
+            updatedAt: nowIso,
+          };
+          attempts = [...attempts, fresh];
+          targetAttemptId = fresh.id;
+        }
+      }
+
+      const nextAttempts = attempts.map((att) => {
+        if (att.id !== targetAttemptId) return att;
+        return {
+          ...att,
+          noTrade: true,
+          noTradeReason: payload.reason?.trim() || undefined,
+          noTradeNote: payload.note?.trim() || undefined,
+          updatedAt: nowIso,
+        };
+      });
+
+      const nextRecord: BacktestRecord = {
+        ...(existing || {
+          date: dateIso,
+          symbol,
+          user_id: userId || undefined,
+          created_at: nowIso,
+        }),
+        data: { attempts: nextAttempts },
+        updated_at: nowIso,
+      };
+
+      setBacktestsMap((prev) => {
+        const next = { ...prev, [key]: nextRecord };
+        mapRef.current = next;
+        return next;
+      });
+      void queueAndSaveNow(key, nextRecord);
+      return { ok: true, attemptId: targetAttemptId };
+    },
+    [userId, queueAndSaveNow]
+  );
+
+  const unmarkAttemptNoTrade = useCallback(
+    (dateIso: string, rawSymbol: string, attemptId: string) => {
+      const symbol = normalizeBacktestSymbol(rawSymbol);
+      const key = makeBacktestKey(dateIso, symbol);
+      const existing = mapRef.current[key];
+      if (!existing) return;
+
+      const nowIso = new Date().toISOString();
+      const nextAttempts = (existing.data?.attempts || []).map((att) => {
+        if (att.id !== attemptId) return att;
+        return {
+          ...att,
+          noTrade: false,
+          noTradeReason: undefined,
+          noTradeNote: undefined,
+          updatedAt: nowIso,
+        };
+      });
+
+      const nextRecord: BacktestRecord = {
+        ...existing,
+        data: { attempts: nextAttempts },
+        updated_at: nowIso,
+      };
+
+      setBacktestsMap((prev) => {
+        const next = { ...prev, [key]: nextRecord };
+        mapRef.current = next;
+        return next;
+      });
+      void queueAndSaveNow(key, nextRecord);
+    },
+    [queueAndSaveNow]
+  );
+
   const addBacktestTrade = useCallback(
     (
       dateIso: string,
       rawSymbol: string,
       attemptId: string | null,
       tradeInput: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string }
-    ): { attemptId: string; trade: BacktestTrade } => {
+    ): {
+      attemptId: string;
+      trade: BacktestTrade;
+      clearedNoTrade?: { reason?: string; note?: string };
+    } => {
       const symbol = normalizeBacktestSymbol(rawSymbol);
       const key = makeBacktestKey(dateIso, symbol);
       const existing = mapRef.current[key];
@@ -971,8 +1085,15 @@ export function useBacktests(
       }
 
       let createdTrade: BacktestTrade | null = null;
+      let clearedNoTrade: { reason?: string; note?: string } | undefined;
       const nextAttempts = attempts.map((att) => {
         if (att.id !== targetAttemptId) return att;
+        if (att.noTrade) {
+          clearedNoTrade = {
+            reason: att.noTradeReason,
+            note: att.noTradeNote,
+          };
+        }
         const nextN = (att.trades?.length || 0) + 1;
         const newTrade: BacktestTrade = {
           ...tradeInput,
@@ -986,6 +1107,9 @@ export function useBacktests(
         createdTrade = newTrade;
         return {
           ...att,
+          noTrade: undefined,
+          noTradeReason: undefined,
+          noTradeNote: undefined,
           updatedAt: nowIso,
           trades: [...(att.trades || []), newTrade],
         };
@@ -1012,6 +1136,7 @@ export function useBacktests(
       return {
         attemptId: targetAttemptId,
         trade: createdTrade!,
+        clearedNoTrade,
       };
     },
     [userId, queueAndSaveNow]
@@ -1980,6 +2105,8 @@ export function useBacktests(
     setHasUnsavedDraftNotes,
     createAttempt,
     updateAttemptMeta,
+    markAttemptNoTrade,
+    unmarkAttemptNoTrade,
     addBacktestTrade,
     updateBacktestTrade,
     deleteBacktestTrade,

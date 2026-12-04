@@ -211,12 +211,20 @@ export function mergeBacktestRecords(
         return localAttNewer ? lText : sText;
       };
 
+      const winnerAtt = localAttNewer ? lAtt : sAtt;
+      const loserAtt = localAttNewer ? sAtt : lAtt;
+      const effectiveNoTrade =
+        numberedTrades.length === 0 && Boolean(winnerAtt.noTrade);
+
       mergedAttempts.push({
-        ...(localAttNewer ? sAtt : lAtt),
-        ...(localAttNewer ? lAtt : sAtt),
+        ...loserAtt,
+        ...winnerAtt,
         id: attId,
         notes: pickText(sAtt.notes || '', lAtt.notes || ''),
         learnedSince: pickText(sAtt.learnedSince || '', lAtt.learnedSince || ''),
+        noTrade: effectiveNoTrade ? true : undefined,
+        noTradeReason: effectiveNoTrade ? winnerAtt.noTradeReason : undefined,
+        noTradeNote: effectiveNoTrade ? winnerAtt.noTradeNote : undefined,
         trades: numberedTrades,
         updatedAt: new Date(
           Math.max(sAttTs, lAttTs, Date.now())

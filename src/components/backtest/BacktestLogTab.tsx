@@ -14,6 +14,8 @@ import {
   Trash2,
   ArrowUpDown,
   MessageSquareCheck,
+  SkipForward,
+  RotateCcw,
 } from 'lucide-react';
 import { Overlay, OverlayHeader } from '../Overlay';
 import {
@@ -24,6 +26,7 @@ import {
   BacktestTrade,
   COMMON_BACKTEST_PAIRS,
   formatBacktestSessionLabel,
+  isNoTradeAttempt,
   normalizeBacktestSymbol,
 } from '../../types/backtest';
 import {
@@ -45,6 +48,7 @@ import { prefetchBacktestSignedUrls } from '../../utils/chartStorage';
 import { ChartThumb } from '../ChartThumbnail';
 import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
+import { NoTradePopover } from './NoTradePopover';
 
 const LazyBacktestQuickAddModal = React.lazy(
   () => import('./BacktestQuickAddModal')
@@ -75,12 +79,27 @@ interface BacktestLogTabProps {
     attemptId: string,
     patch: Partial<Pick<BacktestAttempt, 'label' | 'learnedSince' | 'notes'>>
   ) => void;
+  onMarkAttemptNoTrade?: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string | null,
+    payload: { reason?: string; note?: string }
+  ) => { ok: boolean; attemptId: string };
+  onUnmarkAttemptNoTrade?: (
+    dateIso: string,
+    symbol: string,
+    attemptId: string
+  ) => void;
   onAddTrade: (
     dateIso: string,
     symbol: string,
     attemptId: string | null,
     payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string }
-  ) => { attemptId: string; trade: BacktestTrade };
+  ) => {
+    attemptId: string;
+    trade: BacktestTrade;
+    clearedNoTrade?: { reason?: string; note?: string };
+  };
   onUpdateTrade: (
     dateIso: string,
     symbol: string,
@@ -485,6 +504,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   onUpdateBacktestSettings,
   onCreateAttempt,
   onUpdateAttemptMeta,
+  onMarkAttemptNoTrade,
+  onUnmarkAttemptNoTrade,
   onAddTrade,
   onUpdateTrade,
   onDeleteTrade,
@@ -563,6 +584,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
     useState<BacktestTrade | null>(null);
   const [pendingDeleteAttempt, setPendingDeleteAttempt] =
     useState<BacktestAttempt | null>(null);
+  const [isNoTradePopoverOpen, setIsNoTradePopoverOpen] =
+    useState<boolean>(false);
 
   // Right-card Notes box (Attempt 1 -> attempt.notes; Attempt 2+ -> attempt.learnedSince), debounced 600ms
   const currentAttemptNumber = activeAttempt?.number ?? 1;
@@ -774,11 +797,32 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
         payload
       );
 
+      if (res.clearedNoTrade && onMarkAttemptNoTrade) {
+        const prevMeta = res.clearedNoTrade;
+        const addedTradeId = res.trade.id;
+        const addedAttemptId = res.attemptId;
+        onNotify?.('No-trade mark removed', 'info', 'Undo', () => {
+          void onDeleteTrade(
+            targetDate,
+            selectedSymbol,
+            addedAttemptId,
+            addedTradeId
+          ).then((delRes) => {
+            if (delRes.ok) {
+              onMarkAttemptNoTrade(targetDate, selectedSymbol, addedAttemptId, {
+                reason: prevMeta.reason,
+                note: prevMeta.note,
+              });
+            }
+          });
+        });
+      }
+
       if (targetDate === selectedDate) {
         onSelectAttemptId(res.attemptId);
         setLastAddedTradeId(res.trade.id);
         window.setTimeout(() => setLastAddedTradeId(null), 500);
-      } else {
+      } else if (!res.clearedNoTrade) {
         const shortLabel = formatShortMonthDay(targetDate);
         onNotify?.(
           `Saved #${res.trade.n} to ${shortLabel}`,
@@ -806,6 +850,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
       selectedSymbol,
       onNotify,
       onAddTrade,
+      onDeleteTrade,
+      onMarkAttemptNoTrade,
       onSelectAttemptId,
       onSelectDate,
     ]
@@ -1134,6 +1180,43 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
                 Day already known
               </span>
             )}
+
+            {isNoTradeAttempt(activeAttempt) && activeAttempt && (
+              <span
+                data-testid="bt-log-no-trade-chip"
+                title={
+                  [activeAttempt.noTradeReason, activeAttempt.noTradeNote]
+                    .filter(Boolean)
+                    .join(' — ') || 'Marked as no-trade day (0R)'
+                }
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[13.5px] font-extrabold text-[#5C3D2E] whitespace-nowrap shrink-0"
+              >
+                <SkipForward className="w-3.5 h-3.5 text-[#5C3D2E] shrink-0" />
+                <span>
+                  No trade
+                  {activeAttempt.noTradeReason
+                    ? ` · ${activeAttempt.noTradeReason}`
+                    : ''}
+                </span>
+                {onUnmarkAttemptNoTrade && (
+                  <button
+                    type="button"
+                    data-testid="bt-log-no-trade-undo-btn"
+                    onClick={() => {
+                      onUnmarkAttemptNoTrade(
+                        selectedDate,
+                        selectedSymbol,
+                        activeAttempt.id
+                      );
+                      onNotify?.('No-trade mark removed', 'info');
+                    }}
+                    className="no-scale-active px-2 py-0.5 rounded-full bg-[#FFFDF7] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] cursor-pointer transition-colors"
+                  >
+                    Undo
+                  </button>
+                )}
+              </span>
+            )}
           </div>
         </div>
 
@@ -1190,40 +1273,127 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
                 data-testid="backtest-log-empty-state"
                 className="h-full min-h-[260px] flex flex-col items-center justify-center text-center p-6 rounded-xl bg-[#FFFBF2] border-2 border-dashed border-[#8B5E3C]/65 gap-3"
               >
-                <div className="font-heading text-[21px] font-bold text-[#8B5E3C] uppercase">
-                  No trades in this attempt yet
-                </div>
-                <p className="text-[16px] font-bold text-[#5C3D2E] m-0 max-w-[420px]">
-                  Replay {formatReadableDate(selectedDate)} ({selectedSymbol}) in
-                  MT5 and press <strong>N</strong> or click below to log your
-                  first practice trade.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    data-testid="bt-empty-quick-add-btn"
-                    onClick={openAddModal}
-                    className="touch-btn h-[48px] px-6 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <Plus className="w-5 h-5 stroke-[2.5]" />
-                    <span>Quick add your first trade</span>
-                  </button>
-
-                  {activeAttempt && onDeleteAttempt && (
-                    <button
-                      type="button"
-                      data-testid="bt-empty-delete-attempt-btn"
-                      disabled={Boolean(
-                        deletingAttemptIds?.has(activeAttempt.id)
+                {isNoTradeAttempt(activeAttempt) && activeAttempt ? (
+                  <>
+                    <div className="w-12 h-12 rounded-full bg-[#ece9f2] border-2 border-[#7c748a] flex items-center justify-center text-[#5C3D2E]">
+                      <SkipForward className="w-6 h-6" />
+                    </div>
+                    <div className="font-heading text-[21px] font-bold text-[#5C3D2E] uppercase">
+                      Marked as No-Trade Day (0R)
+                    </div>
+                    <p className="text-[16px] font-bold text-[#5C3D2E] m-0 max-w-[440px]">
+                      {activeAttempt.noTradeReason && (
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[14px] font-extrabold mr-1.5">
+                          {activeAttempt.noTradeReason}
+                        </span>
                       )}
-                      onClick={() => setPendingDeleteAttempt(activeAttempt)}
-                      className="no-scale-active touch-btn h-[48px] px-4 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] font-heading text-[15.5px] font-bold uppercase text-[#7f1d1d] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4 shrink-0" />
-                      <span>Delete Attempt {activeAttempt.number}</span>
-                    </button>
-                  )}
-                </div>
+                      {activeAttempt.noTradeNote ||
+                        'Skipped this market day — counts as 0R and does not change win/loss totals.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      {onUnmarkAttemptNoTrade && (
+                        <button
+                          type="button"
+                          data-testid="bt-empty-no-trade-undo-btn"
+                          onClick={() => {
+                            onUnmarkAttemptNoTrade(
+                              selectedDate,
+                              selectedSymbol,
+                              activeAttempt.id
+                            );
+                            onNotify?.('No-trade mark removed', 'info');
+                          }}
+                          className="no-scale-active touch-btn h-[48px] px-5 rounded-xl bg-[#FFFDF7] hover:bg-[#ece9f2] border-2 border-[#7c748a] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Undo no-trade</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid="bt-empty-quick-add-btn"
+                        onClick={openAddModal}
+                        className="touch-btn h-[48px] px-5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Plus className="w-5 h-5 stroke-[2.5]" />
+                        <span>Log a trade instead</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-heading text-[21px] font-bold text-[#8B5E3C] uppercase">
+                      No trades in this attempt yet
+                    </div>
+                    <p className="text-[16px] font-bold text-[#5C3D2E] m-0 max-w-[420px]">
+                      Replay {formatReadableDate(selectedDate)} ({selectedSymbol}) in
+                      MT5 and press <strong>N</strong> or click below to log your
+                      first practice trade.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        data-testid="bt-empty-quick-add-btn"
+                        onClick={openAddModal}
+                        className="touch-btn h-[48px] px-6 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] font-heading text-[17px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Plus className="w-5 h-5 stroke-[2.5]" />
+                        <span>Quick add your first trade</span>
+                      </button>
+
+                      {onMarkAttemptNoTrade && (
+                        <div className="relative">
+                          <button
+                            type="button"
+                            data-testid="bt-log-no-trade-btn"
+                            aria-expanded={isNoTradePopoverOpen}
+                            onClick={() =>
+                              setIsNoTradePopoverOpen((prev) => !prev)
+                            }
+                            className="no-scale-active touch-btn h-[48px] px-5 rounded-xl bg-[#ece9f2] hover:bg-[#e1dce9] border-2 border-[#7c748a] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                          >
+                            <SkipForward className="w-4 h-4 shrink-0" />
+                            <span>No trade found</span>
+                          </button>
+
+                          <NoTradePopover
+                            isOpen={isNoTradePopoverOpen}
+                            dateLabel={`${formatReadableDate(selectedDate)} (${selectedSymbol})`}
+                            align="center"
+                            onClose={() => setIsNoTradePopoverOpen(false)}
+                            onSave={({ reason, note }) => {
+                              const res = onMarkAttemptNoTrade(
+                                selectedDate,
+                                selectedSymbol,
+                                activeAttempt?.id || null,
+                                { reason, note }
+                              );
+                              if (res.ok) {
+                                onSelectAttemptId(res.attemptId);
+                                onNotify?.('Marked as no-trade day (0R)', 'info');
+                              }
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      {activeAttempt && onDeleteAttempt && (
+                        <button
+                          type="button"
+                          data-testid="bt-empty-delete-attempt-btn"
+                          disabled={Boolean(
+                            deletingAttemptIds?.has(activeAttempt.id)
+                          )}
+                          onClick={() => setPendingDeleteAttempt(activeAttempt)}
+                          className="no-scale-active touch-btn h-[48px] px-4 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] font-heading text-[15.5px] font-bold uppercase text-[#7f1d1d] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4 shrink-0" />
+                          <span>Delete Attempt {activeAttempt.number}</span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               displayedTrades.map((trade) => (
