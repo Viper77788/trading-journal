@@ -17,6 +17,61 @@ export const NO_TRADE_REASONS: string[] = [
   'Too risky',
 ];
 
+export const NO_MANAGEMENT_TAG = 'No management';
+export const NO_MANAGEMENT_DISPLAY_LABEL = 'No management (left it alone)';
+
+export const DEFAULT_MANAGEMENT_TAGS: string[] = [
+  'Partial booking',
+  'Moved to break-even',
+  'Trailed stop',
+  'Held to target',
+];
+
+export function isNoManagementTag(tag?: string | null): boolean {
+  const clean = (tag || '').trim().toLowerCase();
+  return (
+    clean === 'no management' ||
+    clean === 'no management (left it alone)'
+  );
+}
+
+export function getTradeManagementTags(
+  trade: Pick<BacktestTrade, 'management'> | null | undefined
+): string[] {
+  if (!Array.isArray(trade?.management)) return [];
+  const out: string[] = [];
+  for (const raw of trade.management) {
+    const clean = (raw || '').trim();
+    if (!clean) continue;
+    const normalized = isNoManagementTag(clean) ? NO_MANAGEMENT_TAG : clean;
+    if (!out.includes(normalized)) out.push(normalized);
+  }
+  return out;
+}
+
+export type TradeManagementCategory = 'managed' | 'unmanaged' | 'unrecorded';
+
+export function classifyTradeManagement(
+  trade: Pick<BacktestTrade, 'management'> | null | undefined
+): TradeManagementCategory {
+  const tags = getTradeManagementTags(trade);
+  if (tags.length === 0) return 'unrecorded';
+  if (tags.some((t) => !isNoManagementTag(t))) return 'managed';
+  return 'unmanaged';
+}
+
+export function getAllManagementTags(customTags?: string[]): string[] {
+  const seen = new Set<string>(DEFAULT_MANAGEMENT_TAGS);
+  const combined = [...DEFAULT_MANAGEMENT_TAGS];
+  for (const raw of customTags || []) {
+    const clean = (raw || '').trim();
+    if (!clean || isNoManagementTag(clean) || seen.has(clean)) continue;
+    seen.add(clean);
+    combined.push(clean);
+  }
+  return combined;
+}
+
 export function isKnownBacktestSession(
   s?: string | null
 ): s is BacktestSession {

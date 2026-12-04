@@ -17,6 +17,7 @@ export interface BacktestSettings {
   lastSetup?: string;
   lastRiskPct?: number;
   lastBackupAt?: string; // ISO timestamp of last backtest JSON/ZIP backup
+  managementTags?: string[]; // custom user-added risk-management tags
 }
 
 export const DEFAULT_BACKTEST_SETTINGS: BacktestSettings = {

@@ -20,7 +20,12 @@ import {
   BacktestRecord,
   BacktestSession,
   BacktestTrade,
+  NO_MANAGEMENT_DISPLAY_LABEL,
+  NO_MANAGEMENT_TAG,
+  getAllManagementTags,
+  getTradeManagementTags,
   isKnownBacktestSession,
+  isNoManagementTag,
   makeBacktestKey,
   normalizeBacktestSymbol,
 } from '../../types/backtest';
@@ -87,6 +92,7 @@ export interface BacktestQuickAddModalProps {
   backtestSettings: BacktestSettings;
   onClose: () => void;
   onRememberSession: (session: BacktestSession) => void;
+  onAddManagementTag?: (tag: string) => void;
   onSaveTrade: (
     payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string },
     mode: 'close' | 'addNext',
@@ -114,6 +120,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   backtestSettings,
   onClose,
   onRememberSession,
+  onAddManagementTag,
   onSaveTrade,
   onMoveTrade,
   onDeleteTrade,
@@ -147,6 +154,11 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   const [followedPlan, setFollowedPlan] = useState<boolean>(true);
   const [mistakesExpanded, setMistakesExpanded] = useState<boolean>(false);
   const [selectedTags, setSelectedTags] = useState<MistakeTag[]>([]);
+  const [selectedManagement, setSelectedManagement] = useState<string[]>([]);
+  const [showWhatIf, setShowWhatIf] = useState<boolean>(false);
+  const [whatIfInput, setWhatIfInput] = useState<string>('');
+  const [isAddingCustomTag, setIsAddingCustomTag] = useState<boolean>(false);
+  const [customTagDraft, setCustomTagDraft] = useState<string>('');
   const [note, setNote] = useState<string>('');
   const [charts, setCharts] = useState<TradeChartAttachment[]>([]);
 
@@ -199,6 +211,10 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       const existingTags = (editingTrade.tags || []).filter(
         (m) => Boolean(m) && m !== 'None'
       );
+      const existingMgmt = getTradeManagementTags(editingTrade);
+      const hasExistingWhatIf =
+        typeof editingTrade.whatIfR === 'number' &&
+        Number.isFinite(editingTrade.whatIfR);
       setDraftTradeId(editingTrade.id);
       setDirection(editingTrade.direction || 'long');
       setSession(
@@ -211,6 +227,11 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       setFollowedPlan(Boolean(editingTrade.followedPlan));
       setSelectedTags(existingTags);
       setMistakesExpanded(!editingTrade.followedPlan || existingTags.length > 0);
+      setSelectedManagement(existingMgmt);
+      setShowWhatIf(hasExistingWhatIf);
+      setWhatIfInput(hasExistingWhatIf ? String(editingTrade.whatIfR) : '');
+      setIsAddingCustomTag(false);
+      setCustomTagDraft('');
       setNote(editingTrade.note || '');
       setCharts(editingTrade.charts || []);
     } else {
@@ -224,6 +245,11 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       setFollowedPlan(true);
       setSelectedTags([]);
       setMistakesExpanded(false);
+      setSelectedManagement([]);
+      setShowWhatIf(false);
+      setWhatIfInput('');
+      setIsAddingCustomTag(false);
+      setCustomTagDraft('');
       setNote('');
       setCharts(initialChartAttachment ? [initialChartAttachment] : []);
     }
@@ -384,6 +410,12 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       const curCharts = charts
         .map((c) => `${c.slot}:${c.imagePath || c.tvLink || ''}`)
         .join(',');
+      const origMgmt = getTradeManagementTags(editingTrade).join(',');
+      const origWhatIf =
+        typeof editingTrade.whatIfR === 'number' &&
+        Number.isFinite(editingTrade.whatIfR)
+          ? String(editingTrade.whatIfR)
+          : '';
       return (
         modalDate !== dateIso ||
         (Boolean(attemptId) &&
@@ -393,6 +425,8 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
         direction !== editingTrade.direction ||
         followedPlan !== Boolean(editingTrade.followedPlan) ||
         selectedTags.join(',') !== origTags ||
+        selectedManagement.join(',') !== origMgmt ||
+        whatIfInput.trim() !== origWhatIf ||
         note.trim() !== (editingTrade.note || '').trim() ||
         curCharts !== origCharts ||
         (isKnownBacktestSession(editingTrade.session) &&
@@ -403,6 +437,8 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       resultInput.trim().length > 0 ||
       note.trim().length > 0 ||
       selectedTags.length > 0 ||
+      selectedManagement.length > 0 ||
+      whatIfInput.trim().length > 0 ||
       charts.length > 0
     );
   }, [
@@ -417,6 +453,8 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     session,
     followedPlan,
     selectedTags,
+    selectedManagement,
+    whatIfInput,
     note,
     charts,
   ]);
@@ -638,6 +676,47 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     );
   };
 
+  const managementTagOptions = useMemo(
+    () => getAllManagementTags(btSettings.managementTags),
+    [btSettings.managementTags]
+  );
+
+  const hasManagedSelection = useMemo(
+    () => selectedManagement.some((t) => !isNoManagementTag(t)),
+    [selectedManagement]
+  );
+
+  const handleToggleManagementTag = (tag: string) => {
+    if (isNoManagementTag(tag)) {
+      setSelectedManagement((prev) =>
+        prev.some((t) => isNoManagementTag(t)) ? [] : [NO_MANAGEMENT_TAG]
+      );
+      return;
+    }
+    setSelectedManagement((prev) => {
+      const withoutNone = prev.filter((t) => !isNoManagementTag(t));
+      return withoutNone.includes(tag)
+        ? withoutNone.filter((t) => t !== tag)
+        : [...withoutNone, tag];
+    });
+  };
+
+  const handleAddCustomManagementTag = () => {
+    const clean = customTagDraft.trim();
+    if (!clean || isNoManagementTag(clean)) {
+      setIsAddingCustomTag(false);
+      setCustomTagDraft('');
+      return;
+    }
+    onAddManagementTag?.(clean);
+    setSelectedManagement((prev) => {
+      const withoutNone = prev.filter((t) => !isNoManagementTag(t));
+      return withoutNone.includes(clean) ? withoutNone : [...withoutNone, clean];
+    });
+    setCustomTagDraft('');
+    setIsAddingCustomTag(false);
+  };
+
   const executeSave = (mode: 'close' | 'addNext') => {
     if (isUploadingChart) return;
     if (!parsedResult.valid) {
@@ -653,6 +732,12 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     setResultError(null);
     onRememberSession(session);
 
+    const parsedWhatIfNum = Number(whatIfInput.trim().replace(',', '.'));
+    const validWhatIfR =
+      whatIfInput.trim().length > 0 && Number.isFinite(parsedWhatIfNum)
+        ? round2(parsedWhatIfNum)
+        : undefined;
+
     // Preserve any older stored fields (setup, entryTime, exitTime, plannedR, maxR, reviewNote)
     const payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & {
       id?: string;
@@ -667,6 +752,9 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       usdResult: parsedResult.usdVal,
       followedPlan,
       tags: selectedTags,
+      management:
+        selectedManagement.length > 0 ? selectedManagement : undefined,
+      whatIfR: validWhatIfR,
       note: note.trim(),
       entryTime: editingTrade?.entryTime,
       exitTime: editingTrade?.exitTime,
@@ -727,6 +815,11 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
       setFollowedPlan(true);
       setMistakesExpanded(false);
       setSelectedTags([]);
+      setSelectedManagement([]);
+      setShowWhatIf(false);
+      setWhatIfInput('');
+      setIsAddingCustomTag(false);
+      setCustomTagDraft('');
       setNote('');
       setCharts([]);
       setChartError(null);
@@ -1162,6 +1255,137 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
                   No
                 </button>
               </div>
+            </div>
+
+            {/* c2) MANAGEMENT (optional) — compact soft-blue (#DCEEF2) toggle chips + inline "+ Add tag" + "+ What if?" */}
+            <div
+              data-testid="bt-modal-management-section"
+              className="space-y-1.5 shrink-0"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-extrabold uppercase text-[#8B5E3C]">
+                  Management (optional)
+                </span>
+                <button
+                  type="button"
+                  data-testid="bt-modal-whatif-toggle"
+                  onClick={() => setShowWhatIf((v) => !v)}
+                  className="text-[13.5px] font-extrabold text-[#5C3D2E] underline underline-offset-2 cursor-pointer"
+                >
+                  {showWhatIf ? 'Hide What if' : '+ What if?'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {managementTagOptions.map((tag) => {
+                  const active = selectedManagement.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      data-testid={`bt-mgmt-chip-${tag.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                      aria-pressed={active}
+                      onClick={() => handleToggleManagementTag(tag)}
+                      className={`no-scale-active min-h-[34px] px-2.5 py-0.5 rounded-full border text-[13.5px] font-extrabold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#DCEEF2] border-2 border-[#5C3D2E] text-[#5C3D2E]'
+                          : 'bg-[#FFFDF7] hover:bg-[#DCEEF2]/45 border-[#8B5E3C]/65 text-[#5C3D2E]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  data-testid="bt-mgmt-chip-no-management"
+                  aria-pressed={selectedManagement.some((t) =>
+                    isNoManagementTag(t)
+                  )}
+                  onClick={() => handleToggleManagementTag(NO_MANAGEMENT_TAG)}
+                  className={`no-scale-active min-h-[34px] px-2.5 py-0.5 rounded-full border text-[13.5px] font-extrabold cursor-pointer transition-colors ${
+                    selectedManagement.some((t) => isNoManagementTag(t))
+                      ? 'bg-[#DCEEF2] border-2 border-[#5C3D2E] text-[#5C3D2E]'
+                      : 'bg-[#FFFDF7] hover:bg-[#DCEEF2]/45 border-[#8B5E3C]/65 text-[#5C3D2E]'
+                  }`}
+                >
+                  {NO_MANAGEMENT_DISPLAY_LABEL}
+                </button>
+
+                {!isAddingCustomTag ? (
+                  <button
+                    type="button"
+                    data-testid="bt-mgmt-add-tag-btn"
+                    onClick={() => setIsAddingCustomTag(true)}
+                    className="no-scale-active min-h-[34px] px-2.5 py-0.5 rounded-full border border-dashed border-[#8B5E3C] bg-[#FFFBF2] hover:bg-[#DCEEF2]/40 text-[13px] font-extrabold text-[#8B5E3C] cursor-pointer transition-colors"
+                  >
+                    + Add tag
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-1">
+                    <input
+                      type="text"
+                      data-testid="bt-mgmt-custom-input"
+                      autoFocus
+                      value={customTagDraft}
+                      onChange={(e) => setCustomTagDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleAddCustomManagementTag();
+                        } else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setIsAddingCustomTag(false);
+                          setCustomTagDraft('');
+                        }
+                      }}
+                      placeholder="Custom tag..."
+                      className="h-[34px] w-[140px] px-2.5 rounded-full bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[13.5px] font-bold text-[#5C3D2E] outline-none"
+                    />
+                    <button
+                      type="button"
+                      data-testid="bt-mgmt-custom-save-btn"
+                      onClick={handleAddCustomManagementTag}
+                      className="no-scale-active h-[34px] px-2.5 rounded-full bg-[#DCEEF2] border border-[#5C3D2E] text-[13px] font-extrabold text-[#5C3D2E] cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {showWhatIf && (
+                <div
+                  data-testid="bt-modal-whatif-row"
+                  className="px-3 py-2 rounded-xl bg-[#DCEEF2]/45 border border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2"
+                >
+                  <label
+                    htmlFor="bt-whatif-r-input"
+                    className="text-[13.5px] font-bold text-[#5C3D2E]"
+                  >
+                    {hasManagedSelection
+                      ? 'If I had not managed it, the result would be'
+                      : 'If I had managed it (BE or partial), the result would be'}
+                  </label>
+                  <div className="inline-flex items-center gap-1 shrink-0">
+                    <input
+                      id="bt-whatif-r-input"
+                      type="text"
+                      inputMode="decimal"
+                      data-testid="bt-whatif-r-input"
+                      value={whatIfInput}
+                      onChange={(e) => setWhatIfInput(e.target.value)}
+                      placeholder="e.g. -1 or 2"
+                      className="w-[100px] h-[34px] px-2.5 rounded-lg bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] tabular-nums outline-none"
+                    />
+                    <span className="font-heading text-[15px] font-bold text-[#5C3D2E]">
+                      R
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* d) MISTAKES (optional — collapsed to "+ Add mistake" when Followed=Yes, open automatically when Followed=No) */}

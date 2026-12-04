@@ -290,6 +290,12 @@ export function mergeAccountSettingsForWrite(
         ...DEFAULT_BACKTEST_SETTINGS,
         ...(base.backtestSettings || {}),
         ...dirtyPatch.backtestSettings,
+        managementTags: Array.from(
+          new Set([
+            ...(base.backtestSettings?.managementTags || []),
+            ...(dirtyPatch.backtestSettings.managementTags || []),
+          ])
+        ),
       }
     : base.backtestSettings;
 

@@ -18,12 +18,19 @@ import {
   SkipForward,
   RotateCcw,
 } from 'lucide-react';
-import { BacktestRecord, isNoTradeAttempt } from '../../types/backtest';
+import {
+  BacktestRecord,
+  getTradeManagementTags,
+  isNoManagementTag,
+  isNoTradeAttempt,
+} from '../../types/backtest';
 import { DayRecord } from '../../types/day';
 import {
+  BACKTEST_BREAKEVEN_THRESHOLD_R,
   BacktestDaySummary,
   buildBacktestDaySummaries,
   formatBacktestSignedR,
+  formatBacktestWLB,
   round2,
 } from '../../utils/backtestCalculations';
 import { formatReadableDate, getTodayDateISO } from '../../utils/formatters';
@@ -383,11 +390,38 @@ const BacktestDayRow: React.FC<BacktestDayRowProps> = React.memo(
                           .join(' — ') || 'Marked as No trade (0R)'}
                       </span>
                     ) : (
-                      <span className="text-[14px] font-bold text-[#8B5E3C] tabular-nums">
+                      <span
+                        title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                        className="text-[14px] font-bold text-[#8B5E3C] tabular-nums"
+                      >
                         {totals.tradesCount} trades •{' '}
-                        {totals.winRate.toFixed(0)}% WR • Done {attempt.doneOn}
+                        {formatBacktestWLB(
+                          totals.wins,
+                          totals.losses,
+                          totals.breakeven
+                        )}{' '}
+                        • {totals.winRate.toFixed(0)}% WR • Done {attempt.doneOn}
                       </span>
                     )}
+                    {!attNoTrade &&
+                      (() => {
+                        const mgmtSet = new Set<string>();
+                        for (const tr of attempt.trades || []) {
+                          for (const t of getTradeManagementTags(tr)) {
+                            if (!isNoManagementTag(t)) mgmtSet.add(t);
+                          }
+                        }
+                        const tags = Array.from(mgmtSet);
+                        if (tags.length === 0) return null;
+                        return tags.map((t) => (
+                          <span
+                            key={t}
+                            className="px-2 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[12.5px] font-extrabold text-[#5C3D2E] whitespace-nowrap"
+                          >
+                            {t}
+                          </span>
+                        ));
+                      })()}
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
@@ -1425,12 +1459,39 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                                     .join(' — ') || 'Skipped (0R)'}
                                 </span>
                               ) : (
-                                <span className="text-[13.5px] font-bold text-[#8B5E3C] tabular-nums">
+                                <span
+                                  title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                                  className="text-[13.5px] font-bold text-[#8B5E3C] tabular-nums"
+                                >
                                   {totals.tradesCount}{' '}
                                   {totals.tradesCount === 1 ? 'trade' : 'trades'} •{' '}
-                                  {totals.winRate.toFixed(0)}% WR
+                                  {formatBacktestWLB(
+                                    totals.wins,
+                                    totals.losses,
+                                    totals.breakeven
+                                  )}{' '}
+                                  • {totals.winRate.toFixed(0)}% WR
                                 </span>
                               )}
+                              {!attNoTrade &&
+                                (() => {
+                                  const mgmtSet = new Set<string>();
+                                  for (const tr of attempt.trades || []) {
+                                    for (const t of getTradeManagementTags(tr)) {
+                                      if (!isNoManagementTag(t)) mgmtSet.add(t);
+                                    }
+                                  }
+                                  const tags = Array.from(mgmtSet);
+                                  if (tags.length === 0) return null;
+                                  return tags.map((t) => (
+                                    <span
+                                      key={t}
+                                      className="px-2 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] whitespace-nowrap"
+                                    >
+                                      {t}
+                                    </span>
+                                  ));
+                                })()}
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">

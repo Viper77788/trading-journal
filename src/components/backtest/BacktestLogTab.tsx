@@ -25,7 +25,12 @@ import {
   BacktestSession,
   BacktestTrade,
   COMMON_BACKTEST_PAIRS,
+  NO_MANAGEMENT_DISPLAY_LABEL,
+  classifyTradeManagement,
   formatBacktestSessionLabel,
+  getAllManagementTags,
+  getTradeManagementTags,
+  isNoManagementTag,
   isNoTradeAttempt,
   normalizeBacktestSymbol,
 } from '../../types/backtest';
@@ -37,8 +42,10 @@ import {
 import { TradeChartAttachment, TradeChartSlot } from '../../types/trade';
 import { isMinorMistake } from '../../utils/calculations';
 import {
+  BACKTEST_BREAKEVEN_THRESHOLD_R,
   calculateAttemptTotals,
   calculateBacktestTradeR,
+  classifyBacktestTradeOutcome,
   formatBacktestResultPair,
   formatBacktestSignedR,
   round2,
@@ -304,9 +311,14 @@ const BacktestTradeRow: React.FC<BacktestTradeRowProps> = React.memo(
     onOpenViewer,
   }) => {
     const tradeR = calculateBacktestTradeR(trade);
-    const isWin = tradeR > 0;
-    const isLoss = tradeR < 0;
+    const outcome = classifyBacktestTradeOutcome(tradeR);
+    const isWin = outcome === 'win';
+    const isLoss = outcome === 'loss';
+    const isBE = outcome === 'breakeven';
     const cleanTags = (trade.tags || []).filter((m) => Boolean(m) && m !== 'None');
+    const mgmtTags = getTradeManagementTags(trade);
+    const hasWhatIf =
+      typeof trade.whatIfR === 'number' && Number.isFinite(trade.whatIfR);
     const tradeCharts = (trade.charts || []).slice().sort((a, b) => {
       return SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot);
     });
@@ -354,20 +366,51 @@ const BacktestTradeRow: React.FC<BacktestTradeRowProps> = React.memo(
               >
                 {sessionLabel}
               </span>
+              {mgmtTags.map((mTag) => {
+                const isNoMgmt = isNoManagementTag(mTag);
+                return (
+                  <span
+                    key={mTag}
+                    data-testid={`bt-trade-mgmt-chip-${trade.n}`}
+                    className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[13.5px] font-extrabold whitespace-nowrap ${
+                      isNoMgmt
+                        ? 'bg-[#ece9f2] text-[#5C3D2E]'
+                        : 'bg-[#DCEEF2] text-[#5C3D2E]'
+                    }`}
+                  >
+                    {isNoMgmt ? NO_MANAGEMENT_DISPLAY_LABEL : mTag}
+                  </span>
+                );
+              })}
+              {hasWhatIf && (
+                <span
+                  data-testid={`bt-trade-whatif-chip-${trade.n}`}
+                  title={`What-if result: ${formatBacktestSignedR(trade.whatIfR!)}`}
+                  className="px-2 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C]/80 text-[13px] font-extrabold text-[#5C3D2E] tabular-nums whitespace-nowrap"
+                >
+                  What if: {formatBacktestSignedR(trade.whatIfR!)}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <span
                 data-testid={`bt-trade-result-${trade.n}`}
+                title={
+                  isBE
+                    ? `Break-even (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R)`
+                    : undefined
+                }
                 className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[16px] font-extrabold tabular-nums text-right ${
                   isWin
                     ? 'bg-[#BFE3C0] text-[#2F6B3A]'
                     : isLoss
                       ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                      : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                      : 'bg-[#F7E2A0]/70 text-[#5C3D2E]'
                 }`}
               >
                 {formatBacktestResultPair(trade.usdResult, tradeR)}
+                {isBE ? ' (BE)' : ''}
               </span>
 
               <button
@@ -574,8 +617,9 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   const [isCustomPair, setIsCustomPair] = useState<boolean>(false);
   const [customPairInput, setCustomPairInput] = useState<string>('');
 
-  // Sort toggle, slide-in animation, New Attempt modal, Delete Confirm
+  // Sort toggle, management filter, slide-in animation, New Attempt modal, Delete Confirm
   const [sortOrder, setSortOrder] = useState<'order' | 'newest'>('order');
+  const [managementFilter, setManagementFilter] = useState<string>('ALL');
   const [lastAddedTradeId, setLastAddedTradeId] = useState<string | null>(null);
   const [isNewAttemptOpen, setIsNewAttemptOpen] = useState<boolean>(false);
   const [newAttemptLabel, setNewAttemptLabel] = useState<string>('');
@@ -753,6 +797,22 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
       });
     },
     [onUpdateBacktestSettings, selectedSymbol]
+  );
+
+  const handleAddManagementTag = useCallback(
+    (newTag: string) => {
+      const trimmed = newTag.trim();
+      if (!trimmed) return;
+      const existing = btSettings.managementTags || [];
+      const exists = existing.some(
+        (t) => t.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exists) return;
+      onUpdateBacktestSettings({
+        managementTags: [...existing, trimmed],
+      });
+    },
+    [btSettings.managementTags, onUpdateBacktestSettings]
   );
 
   const formatShortMonthDay = (iso: string): string => {
@@ -961,12 +1021,42 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
   }, [selectedSymbol]);
 
   const trades = activeAttempt?.trades || [];
-  const displayedTrades = useMemo(() => {
-    if (sortOrder === 'newest') {
-      return trades.slice().reverse();
+
+  const availableManagementFilterTags = useMemo(() => {
+    const base = getAllManagementTags(btSettings.managementTags);
+    const seen = new Set(base.map((t) => t.toLowerCase()));
+    const extra: string[] = [];
+    for (const tr of trades) {
+      for (const tag of getTradeManagementTags(tr)) {
+        if (isNoManagementTag(tag)) continue;
+        if (!seen.has(tag.toLowerCase())) {
+          seen.add(tag.toLowerCase());
+          extra.push(tag);
+        }
+      }
     }
-    return trades;
-  }, [trades, sortOrder]);
+    return [...base, ...extra];
+  }, [btSettings.managementTags, trades]);
+
+  const displayedTrades = useMemo(() => {
+    const filtered = trades.filter((t) => {
+      if (managementFilter === 'ALL') return true;
+      if (managementFilter === 'MANAGED') {
+        return classifyTradeManagement(t) === 'managed';
+      }
+      if (managementFilter === 'UNMANAGED') {
+        return classifyTradeManagement(t) === 'unmanaged';
+      }
+      const tags = getTradeManagementTags(t);
+      return tags.some(
+        (tag) => tag.toLowerCase() === managementFilter.toLowerCase()
+      );
+    });
+    if (sortOrder === 'newest') {
+      return filtered.slice().reverse();
+    }
+    return filtered;
+  }, [trades, sortOrder, managementFilter]);
 
   const totals = useMemo(
     () => calculateAttemptTotals(activeAttempt),
@@ -1245,30 +1335,76 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
         >
           <div className="h-[44px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
             <h2 className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] m-0 whitespace-nowrap">
-              PRACTICE TRADES ({trades.length})
+              PRACTICE TRADES (
+              {managementFilter === 'ALL'
+                ? trades.length
+                : `${displayedTrades.length}/${trades.length}`}
+              )
             </h2>
 
-            <button
-              type="button"
-              data-testid="bt-sort-toggle"
-              onClick={() =>
-                setSortOrder((prev) => (prev === 'order' ? 'newest' : 'order'))
-              }
-              title="Toggle trade sort order"
-              className="h-[32px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#8B5E3C]" />
-              <span>
-                {sortOrder === 'order' ? 'Trade order' : 'Newest first'}
-              </span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <select
+                aria-label="Filter practice trades by risk management"
+                data-testid="bt-log-mgmt-filter"
+                value={managementFilter}
+                onChange={(e) => setManagementFilter(e.target.value)}
+                className="h-[32px] max-w-[180px] px-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] outline-none cursor-pointer"
+              >
+                <option value="ALL">All management</option>
+                <option value="MANAGED">Managed</option>
+                <option value="UNMANAGED">Not managed</option>
+                {availableManagementFilterTags.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                data-testid="bt-sort-toggle"
+                onClick={() =>
+                  setSortOrder((prev) => (prev === 'order' ? 'newest' : 'order'))
+                }
+                title="Toggle trade sort order"
+                className="h-[32px] px-2.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#8B5E3C]" />
+                <span>
+                  {sortOrder === 'order' ? 'Trade order' : 'Newest first'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div
             style={{ overflowAnchor: 'none' }}
             className="flex-1 min-h-0 panel-scroll p-3 space-y-2.5"
           >
-            {displayedTrades.length === 0 ? (
+            {trades.length > 0 && displayedTrades.length === 0 ? (
+              <div
+                data-testid="bt-log-mgmt-filter-empty"
+                className="p-6 rounded-xl bg-[#FFFBF2] border-2 border-dashed border-[#8B5E3C]/60 text-center space-y-2.5"
+              >
+                <div className="font-heading text-[18px] font-bold text-[#5C3D2E]">
+                  No trades match &ldquo;
+                  {managementFilter === 'MANAGED'
+                    ? 'Managed'
+                    : managementFilter === 'UNMANAGED'
+                      ? 'Not managed'
+                      : managementFilter}
+                  &rdquo;
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManagementFilter('ALL')}
+                  className="no-scale-active h-[38px] px-4 rounded-xl bg-[#E2DCEB] hover:bg-[#d5cce4] border border-[#8B5E3C] text-[14.5px] font-extrabold text-[#5C3D2E] cursor-pointer"
+                >
+                  Show all {trades.length}{' '}
+                  {trades.length === 1 ? 'trade' : 'trades'}
+                </button>
+              </div>
+            ) : displayedTrades.length === 0 ? (
               <div
                 data-testid="backtest-log-empty-state"
                 className="h-full min-h-[260px] flex flex-col items-center justify-center text-center p-6 rounded-xl bg-[#FFFBF2] border-2 border-dashed border-[#8B5E3C]/65 gap-3"
@@ -1457,16 +1593,25 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
 
               <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-col justify-between">
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
-                  W / L
+                  W / L / BE
                 </span>
-                <div className="font-heading text-[21px] font-bold tabular-nums text-right">
+                <div
+                  data-testid="bt-total-wlb"
+                  title={`Break-even trades are within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R`}
+                  className="font-heading text-[19px] font-bold tabular-nums text-right leading-tight"
+                >
                   <span className="text-[#2F6B3A]">{totals.wins}W</span>
                   <span className="text-[#8B5E3C]"> / </span>
                   <span className="text-[#9B2C20]">{totals.losses}L</span>
+                  <span className="text-[#8B5E3C]"> / </span>
+                  <span className="text-[#5C3D2E]">{totals.breakeven}BE</span>
                 </div>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-col justify-between">
+              <div
+                title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-col justify-between"
+              >
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Win rate
                 </span>
@@ -1603,6 +1748,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
               setEditingTrade(null);
             }}
             onRememberSession={handleRememberSession}
+            onAddManagementTag={handleAddManagementTag}
             onSaveTrade={handleSaveFromModal}
             onMoveTrade={handleMoveFromModal}
             onDeleteTrade={handleDeleteFromModal}

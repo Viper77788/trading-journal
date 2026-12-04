@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import {
   BacktestRecord,
+  NO_MANAGEMENT_DISPLAY_LABEL,
+  isNoManagementTag,
   isNoTradeAttempt,
   makeBacktestKey,
   normalizeBacktestSymbol,
@@ -21,10 +23,12 @@ import { AccountSettings } from '../../types/settings';
 import { TradeChartSlot } from '../../types/trade';
 import { isMinorMistake } from '../../utils/calculations';
 import {
+  BACKTEST_BREAKEVEN_THRESHOLD_R,
   ComparisonSideData,
   buildAttemptComparisonSide,
   buildJournalComparisonSide,
   buildWhatChangedSummary,
+  classifyBacktestTradeOutcome,
   formatBacktestResultPair,
   formatBacktestSignedR,
   formatBacktestSignedWholeDollar,
@@ -291,9 +295,12 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
       );
     }
 
-    const isWin = row.rResult > 0;
-    const isLoss = row.rResult < 0;
+    const outcome = classifyBacktestTradeOutcome(row.rResult);
+    const isWin = outcome === 'win';
+    const isLoss = outcome === 'loss';
+    const isBE = outcome === 'breakeven';
     const showSlotPill = row.charts.length >= 2;
+    const mgmtTags = row.management || [];
 
     return (
       <article
@@ -327,18 +334,40 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
               >
                 {row.sessionLabel || '-'}
               </span>
+              {mgmtTags.map((mTag) => {
+                const isNoMgmt = isNoManagementTag(mTag);
+                return (
+                  <span
+                    key={mTag}
+                    data-testid={`${testPrefix}-mgmt-${rowIdx + 1}`}
+                    className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12.5px] font-extrabold whitespace-nowrap ${
+                      isNoMgmt
+                        ? 'bg-[#ece9f2] text-[#5C3D2E]'
+                        : 'bg-[#DCEEF2] text-[#5C3D2E]'
+                    }`}
+                  >
+                    {isNoMgmt ? NO_MANAGEMENT_DISPLAY_LABEL : mTag}
+                  </span>
+                );
+              })}
             </div>
 
             <span
+              title={
+                isBE
+                  ? `Break-even (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R)`
+                  : undefined
+              }
               className={`px-2 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold tabular-nums text-right shrink-0 ${
                 isWin
                   ? 'bg-[#BFE3C0] text-[#2F6B3A]'
                   : isLoss
                     ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                    : 'bg-[#FFFDF7] text-[#5C3D2E]'
+                    : 'bg-[#F7E2A0]/70 text-[#5C3D2E]'
               }`}
             >
               {formatBacktestResultPair(row.usdResult, row.rResult)}
+              {isBE ? ' (BE)' : ''}
             </span>
           </div>
 
@@ -639,8 +668,10 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 </div>
 
                 <div
-                  className={`p-2.5 grid gap-2 text-center tabular-nums ${
-                    showDisciplineMetric ? 'grid-cols-7' : 'grid-cols-6'
+                  className={`p-2.5 grid gap-1.5 text-center tabular-nums ${
+                    showDisciplineMetric
+                      ? 'grid-cols-4 sm:grid-cols-8'
+                      : 'grid-cols-4 sm:grid-cols-7'
                   }`}
                 >
                   <div>
@@ -651,7 +682,9 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                       {sideA.tradesCount}
                     </div>
                   </div>
-                  <div>
+                  <div
+                    title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                  >
                     <div className="text-[12px] font-extrabold text-[#8B5E3C]">
                       Win %
                     </div>
@@ -705,6 +738,14 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                     </div>
                     <div className="font-heading text-[17px] font-bold text-[#5C3D2E]">
                       {sideA.followedPlanPct ?? 0}%
+                    </div>
+                  </div>
+                  <div data-testid="bt-compare-a-managed">
+                    <div className="text-[12px] font-extrabold text-[#8B5E3C]">
+                      Managed
+                    </div>
+                    <div className="font-heading text-[17px] font-bold text-[#5C3D2E]">
+                      {sideA.kind === 'attempt' ? sideA.managedTradesCount : '—'}
                     </div>
                   </div>
                   {showDisciplineMetric && (
@@ -793,8 +834,10 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 </div>
 
                 <div
-                  className={`p-2.5 grid gap-2 text-center tabular-nums ${
-                    showDisciplineMetric ? 'grid-cols-7' : 'grid-cols-6'
+                  className={`p-2.5 grid gap-1.5 text-center tabular-nums ${
+                    showDisciplineMetric
+                      ? 'grid-cols-4 sm:grid-cols-8'
+                      : 'grid-cols-4 sm:grid-cols-7'
                   }`}
                 >
                   <div>
@@ -805,7 +848,9 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                       {sideB.tradesCount}
                     </div>
                   </div>
-                  <div>
+                  <div
+                    title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                  >
                     <div className="text-[12px] font-extrabold text-[#8B5E3C]">
                       Win %
                     </div>
@@ -859,6 +904,14 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                     </div>
                     <div className="font-heading text-[17px] font-bold text-[#5C3D2E]">
                       {sideB.followedPlanPct ?? 0}%
+                    </div>
+                  </div>
+                  <div data-testid="bt-compare-b-managed">
+                    <div className="text-[12px] font-extrabold text-[#8B5E3C]">
+                      Managed
+                    </div>
+                    <div className="font-heading text-[17px] font-bold text-[#5C3D2E]">
+                      {sideB.kind === 'attempt' ? sideB.managedTradesCount : '—'}
                     </div>
                   </div>
                   {showDisciplineMetric && (

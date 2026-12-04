@@ -2,8 +2,11 @@ import {
   BacktestAttempt,
   BacktestRecord,
   BacktestTrade,
+  classifyTradeManagement,
   formatBacktestSessionLabel,
+  getTradeManagementTags,
   isKnownBacktestSession,
+  isNoManagementTag,
   isNoTradeAttempt,
 } from '../types/backtest';
 import { DayRecord } from '../types/day';
@@ -35,6 +38,25 @@ function parseIsoDateLocal(dateIso: string): Date {
 // ============================================================================
 export function round2(val: number): number {
   return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+// ONE SHARED CONSTANT & FUNCTION FOR BREAK-EVEN CLASSIFICATION (+/- 0.05R)
+export const BACKTEST_BREAKEVEN_THRESHOLD_R = 0.05;
+
+export type BacktestTradeOutcome = 'win' | 'loss' | 'breakeven';
+
+export function classifyBacktestTradeOutcome(rVal: number): BacktestTradeOutcome {
+  const r = round2(rVal);
+  if (Math.abs(r) <= BACKTEST_BREAKEVEN_THRESHOLD_R) return 'breakeven';
+  return r > 0 ? 'win' : 'loss';
+}
+
+export function formatBacktestWLB(
+  wins: number,
+  losses: number,
+  breakeven: number
+): string {
+  return `${wins}W / ${losses}L / ${breakeven}BE`;
 }
 
 export function calculateBacktestTradeR(
@@ -116,10 +138,11 @@ export function calculateAttemptTotals(
     const r = calculateBacktestTradeR(t);
     const usd = Number(t.usdResult) || 0;
     totalUsd += usd;
-    if (r > 0) {
+    const outcome = classifyBacktestTradeOutcome(r);
+    if (outcome === 'win') {
       wins += 1;
       winRSum += r;
-    } else if (r < 0) {
+    } else if (outcome === 'loss') {
       losses += 1;
       lossRSum += Math.abs(r);
     } else {
@@ -376,6 +399,8 @@ export interface ComparisonTradeRow {
   usdResult: number;
   followedPlan: boolean | null;
   tags: MistakeTag[];
+  management: string[];
+  whatIfR?: number;
   note: string;
   charts: TradeChartAttachment[];
   viewerTrade: TradeEntry;
@@ -394,8 +419,10 @@ export interface ComparisonSideData {
   noTradeNote?: string;
   attemptNumber?: number;
   tradesCount: number;
+  managedTradesCount: number;
   wins: number;
   losses: number;
+  breakeven: number;
   winRate: number;
   totalR: number;
   totalUsd: number;
@@ -412,22 +439,34 @@ export function buildAttemptComparisonSide(
   attempt: BacktestAttempt
 ): ComparisonSideData {
   const totals = calculateAttemptTotals(attempt);
-  const rows: ComparisonTradeRow[] = (attempt.trades || []).map((t, idx) => ({
-    id: t.id,
-    orderNumber: t.n || idx + 1,
-    direction: t.direction,
-    pair: symbol,
-    sessionLabel: formatBacktestSessionLabel(t.session),
-    setupOrSession: t.setup || formatBacktestSessionLabel(t.session),
-    rResult: calculateBacktestTradeR(t),
-    usdResult: Number(t.usdResult) || 0,
-    followedPlan: t.followedPlan,
-    tags: (t.tags || []).filter((m) => Boolean(m) && m !== 'None'),
-    note: t.note || '',
-    charts: t.charts || [],
-    viewerTrade: convertBacktestTradeToViewerTradeEntry(t, symbol, idx),
-    isJournal: false,
-  }));
+  let managedTradesCount = 0;
+  const rows: ComparisonTradeRow[] = (attempt.trades || []).map((t, idx) => {
+    const mgmt = getTradeManagementTags(t);
+    if (classifyTradeManagement(t) === 'managed') {
+      managedTradesCount += 1;
+    }
+    return {
+      id: t.id,
+      orderNumber: t.n || idx + 1,
+      direction: t.direction,
+      pair: symbol,
+      sessionLabel: formatBacktestSessionLabel(t.session),
+      setupOrSession: t.setup || formatBacktestSessionLabel(t.session),
+      rResult: calculateBacktestTradeR(t),
+      usdResult: Number(t.usdResult) || 0,
+      followedPlan: t.followedPlan,
+      tags: (t.tags || []).filter((m) => Boolean(m) && m !== 'None'),
+      management: mgmt,
+      whatIfR:
+        typeof t.whatIfR === 'number' && Number.isFinite(t.whatIfR)
+          ? round2(t.whatIfR)
+          : undefined,
+      note: t.note || '',
+      charts: t.charts || [],
+      viewerTrade: convertBacktestTradeToViewerTradeEntry(t, symbol, idx),
+      isJournal: false,
+    };
+  });
 
   const markedNoTrade = isNoTradeAttempt(attempt);
 
@@ -443,8 +482,10 @@ export function buildAttemptComparisonSide(
     noTradeNote: markedNoTrade ? attempt.noTradeNote : undefined,
     attemptNumber: attempt.number,
     tradesCount: totals.tradesCount,
+    managedTradesCount,
     wins: totals.wins,
     losses: totals.losses,
+    breakeven: totals.breakeven,
     winRate: totals.winRate,
     totalR: totals.totalR,
     totalUsd: totals.totalUsd,
@@ -485,6 +526,7 @@ export function buildJournalComparisonSide(
       usdResult: Number(trade.outcome) || 0,
       followedPlan: followed,
       tags,
+      management: [],
       note: trade.notes || '',
       charts: trade.charts || [],
       viewerTrade: trade,
@@ -531,8 +573,10 @@ export function buildJournalComparisonSide(
     learnedSince: '',
     noTrade: false,
     tradesCount: trades.length,
+    managedTradesCount: 0,
     wins,
     losses,
+    breakeven: Math.max(0, trades.length - wins - losses),
     winRate,
     totalR: totals.totalR,
     totalUsd: totals.totalPnl,
@@ -635,6 +679,264 @@ export interface BacktestEquityPoint {
   date: string;
   cumulativeR: number;
   tradeR: number;
+}
+
+export interface BacktestStatsTradeRef {
+  date: string;
+  symbol: string;
+  attempt: BacktestAttempt;
+  trade: BacktestTrade;
+  r: number;
+}
+
+export interface BacktestManagementGroupStats {
+  key: 'managed' | 'unmanaged' | 'unrecorded';
+  label: string;
+  tradesCount: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number;
+  avgR: number;
+  totalR: number;
+  avgWinR: number;
+  avgLossR: number;
+  worstLossR: number;
+  isReliable: boolean; // >= 30 trades
+  trades: BacktestStatsTradeRef[];
+}
+
+export interface BacktestManagementTagBar {
+  tag: string;
+  tradesCount: number;
+  avgR: number;
+  totalR: number;
+  winRate: number;
+  isReliable: boolean;
+  trades: BacktestStatsTradeRef[];
+}
+
+export interface BacktestWhatIfSummary {
+  managedCount: number;
+  managedSavedR: number; // sum(actualR - whatIfR)
+  unmanagedCount: number;
+  unmanagedCostR: number; // sum(whatIfR - actualR)
+}
+
+export interface BacktestRiskManagementStats {
+  managed: BacktestManagementGroupStats;
+  unmanaged: BacktestManagementGroupStats;
+  unrecorded: BacktestManagementGroupStats;
+  byTag: BacktestManagementTagBar[];
+  whatIf: BacktestWhatIfSummary;
+  conclusionSentence: string | null; // ONLY when BOTH managed >= 30 AND unmanaged >= 30
+}
+
+function buildManagementGroupStats(
+  key: 'managed' | 'unmanaged' | 'unrecorded',
+  label: string,
+  refs: BacktestStatsTradeRef[]
+): BacktestManagementGroupStats {
+  let wins = 0;
+  let losses = 0;
+  let breakeven = 0;
+  let winRSum = 0;
+  let lossRSum = 0;
+  let worstLossR = 0;
+  let totalR = 0;
+
+  for (const ref of refs) {
+    const r = ref.r;
+    totalR = round2(totalR + r);
+    const outcome = classifyBacktestTradeOutcome(r);
+    if (outcome === 'win') {
+      wins += 1;
+      winRSum += r;
+    } else if (outcome === 'loss') {
+      losses += 1;
+      lossRSum += Math.abs(r);
+      if (r < worstLossR) worstLossR = r;
+    } else {
+      breakeven += 1;
+    }
+  }
+
+  const tradesCount = refs.length;
+  return {
+    key,
+    label,
+    tradesCount,
+    wins,
+    losses,
+    breakeven,
+    winRate:
+      tradesCount > 0 ? Math.round((wins / tradesCount) * 1000) / 10 : 0,
+    avgR: tradesCount > 0 ? round2(totalR / tradesCount) : 0,
+    totalR: round2(totalR),
+    avgWinR: wins > 0 ? round2(winRSum / wins) : 0,
+    avgLossR: losses > 0 ? round2(lossRSum / losses) : 0,
+    worstLossR: round2(worstLossR),
+    isReliable: tradesCount >= 30,
+    trades: refs,
+  };
+}
+
+export function computeBacktestRiskManagementStats(
+  backtestsMap: Record<string, BacktestRecord>,
+  filters: BacktestStatsFilters,
+  applyFilters = true
+): BacktestRiskManagementStats {
+  const effectiveFilters: BacktestStatsFilters = applyFilters
+    ? filters
+    : {
+        rangePreset: 'all',
+        pair: 'ALL',
+        includeDayKnown: true,
+      };
+
+  const todayIso = getTodayDateISO();
+  let startBound = '';
+  let endBound = '';
+  if (effectiveFilters.rangePreset === '30d') {
+    startBound = shiftDateISO(todayIso, -29);
+    endBound = todayIso;
+  } else if (effectiveFilters.rangePreset === '90d') {
+    startBound = shiftDateISO(todayIso, -89);
+    endBound = todayIso;
+  } else if (effectiveFilters.rangePreset === 'custom') {
+    startBound = effectiveFilters.customStart || '';
+    endBound = effectiveFilters.customEnd || '';
+  }
+
+  const managedRefs: BacktestStatsTradeRef[] = [];
+  const unmanagedRefs: BacktestStatsTradeRef[] = [];
+  const unrecordedRefs: BacktestStatsTradeRef[] = [];
+  const tagMap = new Map<string, BacktestStatsTradeRef[]>();
+
+  let managedWhatIfCount = 0;
+  let managedSavedR = 0;
+  let unmanagedWhatIfCount = 0;
+  let unmanagedCostR = 0;
+
+  const sortedRecords = Object.values(backtestsMap || {}).sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return a.symbol.localeCompare(b.symbol);
+  });
+
+  for (const record of sortedRecords) {
+    if (startBound && record.date < startBound) continue;
+    if (endBound && record.date > endBound) continue;
+    if (effectiveFilters.pair !== 'ALL' && record.symbol !== effectiveFilters.pair)
+      continue;
+
+    const attempts = (record.data?.attempts || [])
+      .slice()
+      .sort((a, b) => a.number - b.number);
+
+    for (const attempt of attempts) {
+      const isKnown = Boolean(attempt.dayKnown || attempt.number >= 2);
+      if (isKnown && !effectiveFilters.includeDayKnown) continue;
+
+      for (const trade of attempt.trades || []) {
+        const r = calculateBacktestTradeR(trade);
+        const ref: BacktestStatsTradeRef = {
+          date: record.date,
+          symbol: record.symbol,
+          attempt,
+          trade,
+          r,
+        };
+        const category = classifyTradeManagement(trade);
+        const hasWhatIf =
+          typeof trade.whatIfR === 'number' && Number.isFinite(trade.whatIfR);
+
+        if (category === 'managed') {
+          managedRefs.push(ref);
+          if (hasWhatIf) {
+            managedWhatIfCount += 1;
+            managedSavedR = round2(managedSavedR + (r - trade.whatIfR!));
+          }
+        } else if (category === 'unmanaged') {
+          unmanagedRefs.push(ref);
+          if (hasWhatIf) {
+            unmanagedWhatIfCount += 1;
+            unmanagedCostR = round2(unmanagedCostR + (trade.whatIfR! - r));
+          }
+        } else {
+          unrecordedRefs.push(ref);
+          if (hasWhatIf) {
+            unmanagedWhatIfCount += 1;
+            unmanagedCostR = round2(unmanagedCostR + (trade.whatIfR! - r));
+          }
+        }
+
+        const tags = getTradeManagementTags(trade);
+        for (const tag of tags) {
+          const list = tagMap.get(tag) || [];
+          list.push(ref);
+          tagMap.set(tag, list);
+        }
+      }
+    }
+  }
+
+  const managed = buildManagementGroupStats('managed', 'Managed', managedRefs);
+  const unmanaged = buildManagementGroupStats(
+    'unmanaged',
+    'Not managed',
+    unmanagedRefs
+  );
+  const unrecorded = buildManagementGroupStats(
+    'unrecorded',
+    'No management recorded',
+    unrecordedRefs
+  );
+
+  const byTag: BacktestManagementTagBar[] = Array.from(tagMap.entries())
+    .map(([tag, refs]) => {
+      let totalR = 0;
+      let wins = 0;
+      for (const ref of refs) {
+        totalR = round2(totalR + ref.r);
+        if (classifyBacktestTradeOutcome(ref.r) === 'win') wins += 1;
+      }
+      const count = refs.length;
+      return {
+        tag,
+        tradesCount: count,
+        avgR: count > 0 ? round2(totalR / count) : 0,
+        totalR: round2(totalR),
+        winRate: count > 0 ? Math.round((wins / count) * 1000) / 10 : 0,
+        isReliable: count >= 30,
+        trades: refs,
+      };
+    })
+    .sort((a, b) => {
+      if (isNoManagementTag(a.tag) && !isNoManagementTag(b.tag)) return 1;
+      if (!isNoManagementTag(a.tag) && isNoManagementTag(b.tag)) return -1;
+      if (b.avgR !== a.avgR) return b.avgR - a.avgR;
+      return b.tradesCount - a.tradesCount;
+    });
+
+  let conclusionSentence: string | null = null;
+  if (managed.tradesCount >= 30 && unmanaged.tradesCount >= 30) {
+    const diffAvg = round2(managed.avgR - unmanaged.avgR);
+    conclusionSentence = `Across ${managed.tradesCount} managed trades and ${unmanaged.tradesCount} unmanaged trades, managed trades averaged ${formatBacktestSignedR(managed.avgR)} vs ${formatBacktestSignedR(unmanaged.avgR)} (${formatBacktestSignedR(diffAvg)}/trade difference).`;
+  }
+
+  return {
+    managed,
+    unmanaged,
+    unrecorded,
+    byTag,
+    whatIf: {
+      managedCount: managedWhatIfCount,
+      managedSavedR: round2(managedSavedR),
+      unmanagedCount: unmanagedWhatIfCount,
+      unmanagedCostR: round2(unmanagedCostR),
+    },
+    conclusionSentence,
+  };
 }
 
 export interface BacktestStatsResult {
@@ -785,10 +1087,11 @@ export function computeBacktestStats(
     const r = ft.r;
     totalUsd += Number(ft.trade.usdResult) || 0;
 
-    if (r > 0) {
+    const outcome = classifyBacktestTradeOutcome(r);
+    if (outcome === 'win') {
       wins += 1;
       grossWinR += r;
-    } else if (r < 0) {
+    } else if (outcome === 'loss') {
       losses += 1;
       grossLossR += Math.abs(r);
     } else {
@@ -818,13 +1121,13 @@ export function computeBacktestStats(
     const pCur = planAgg.get(planKey)!;
     pCur.totalR = round2(pCur.totalR + r);
     pCur.count += 1;
-    if (r > 0) pCur.wins += 1;
+    if (outcome === 'win') pCur.wins += 1;
 
     const setupKey = (ft.trade.setup || '').trim() || 'Unspecified';
     const sCur = setupAgg.get(setupKey) || { totalR: 0, count: 0, wins: 0 };
     sCur.totalR = round2(sCur.totalR + r);
     sCur.count += 1;
-    if (r > 0) sCur.wins += 1;
+    if (outcome === 'win') sCur.wins += 1;
     setupAgg.set(setupKey, sCur);
 
     const sessionKey = isKnownBacktestSession(ft.trade.session)
@@ -833,13 +1136,13 @@ export function computeBacktestStats(
     const sessCur = sessionAgg.get(sessionKey) || { totalR: 0, count: 0, wins: 0 };
     sessCur.totalR = round2(sessCur.totalR + r);
     sessCur.count += 1;
-    if (r > 0) sessCur.wins += 1;
+    if (outcome === 'win') sessCur.wins += 1;
     sessionAgg.set(sessionKey, sessCur);
 
     const wdCur = weekdayAgg.get(ft.weekday) || { totalR: 0, count: 0, wins: 0 };
     wdCur.totalR = round2(wdCur.totalR + r);
     wdCur.count += 1;
-    if (r > 0) wdCur.wins += 1;
+    if (outcome === 'win') wdCur.wins += 1;
     weekdayAgg.set(ft.weekday, wdCur);
 
     const cleanTags = (ft.trade.tags || []).filter((m) => Boolean(m) && m !== 'None');

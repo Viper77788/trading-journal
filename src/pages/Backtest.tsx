@@ -932,6 +932,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 <LazyBacktestStatsTab
                   backtestsMap={backtestsMap}
                   onGoToLog={handleGoToLog}
+                  onOpenViewerItems={handleOpenViewerItemsFromCompare}
                 />
               </Suspense>
             )}

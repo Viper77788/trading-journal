@@ -12,19 +12,53 @@ import {
   ReferenceLine,
   Cell,
 } from 'recharts';
-import { Play, Info, SkipForward } from 'lucide-react';
-import { BacktestRecord, isNoTradeAttempt } from '../../types/backtest';
 import {
+  Play,
+  Info,
+  SkipForward,
+  ShieldCheck,
+  ChevronRight,
+} from 'lucide-react';
+import {
+  BacktestRecord,
+  NO_MANAGEMENT_DISPLAY_LABEL,
+  formatBacktestSessionLabel,
+  getTradeManagementTags,
+  isNoManagementTag,
+  isNoTradeAttempt,
+} from '../../types/backtest';
+import { TradeChartSlot } from '../../types/trade';
+import {
+  BACKTEST_BREAKEVEN_THRESHOLD_R,
   BacktestDateRangePreset,
   BacktestGroupStat,
+  BacktestManagementGroupStats,
+  BacktestStatsTradeRef,
+  buildOrderedAttemptCharts,
+  classifyBacktestTradeOutcome,
+  computeBacktestRiskManagementStats,
   computeBacktestStats,
+  formatBacktestResultPair,
   formatBacktestSignedR,
   formatBacktestSignedWholeDollar,
+  formatBacktestWLB,
 } from '../../utils/backtestCalculations';
+import { Overlay, OverlayHeader } from '../Overlay';
+import { ChartThumb } from '../ChartThumbnail';
+import type { DayChartViewerItem } from '../ChartViewerModal';
 
 interface BacktestStatsTabProps {
   backtestsMap: Record<string, BacktestRecord>;
   onGoToLog: () => void;
+  onOpenViewerItems?: (params: {
+    dateIso: string;
+    symbol: string;
+    attemptId: string;
+    items: DayChartViewerItem[];
+    initialTradeId: string;
+    initialSlot: TradeChartSlot;
+    isReadOnlyJournal: boolean;
+  }) => void;
 }
 
 function getNiceDomain(values: number[]): [number, number] {
@@ -127,6 +161,7 @@ const HorizontalGroupBars: React.FC<HorizontalGroupBarsProps> = ({
 export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
   backtestsMap,
   onGoToLog,
+  onOpenViewerItems,
 }) => {
   const [rangePreset, setRangePreset] =
     useState<BacktestDateRangePreset>('all');
@@ -135,18 +170,47 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
   const [pairFilter, setPairFilter] = useState<string>('ALL');
   // OFF by default per spec!
   const [includeDayKnown, setIncludeDayKnown] = useState<boolean>(false);
+  // Risk management section toggle: apply top filters (default ON) or view all trades
+  const [applyRiskFilters, setApplyRiskFilters] = useState<boolean>(true);
+  const [drilldownModal, setDrilldownModal] = useState<{
+    title: string;
+    subtitle: string;
+    trades: BacktestStatsTradeRef[];
+  } | null>(null);
+
+  const activeFilters = useMemo(
+    () => ({
+      rangePreset,
+      customStart,
+      customEnd,
+      pair: pairFilter,
+      includeDayKnown,
+    }),
+    [rangePreset, customStart, customEnd, pairFilter, includeDayKnown]
+  );
 
   const stats = useMemo(
-    () =>
-      computeBacktestStats(backtestsMap, {
-        rangePreset,
-        customStart,
-        customEnd,
-        pair: pairFilter,
-        includeDayKnown,
-      }),
-    [backtestsMap, rangePreset, customStart, customEnd, pairFilter, includeDayKnown]
+    () => computeBacktestStats(backtestsMap, activeFilters),
+    [backtestsMap, activeFilters]
   );
+
+  const riskStats = useMemo(
+    () =>
+      computeBacktestRiskManagementStats(
+        backtestsMap,
+        activeFilters,
+        applyRiskFilters
+      ),
+    [backtestsMap, activeFilters, applyRiskFilters]
+  );
+
+  const openGroupDrilldown = (group: BacktestManagementGroupStats) => {
+    setDrilldownModal({
+      title: `${group.label} (${group.tradesCount})`,
+      subtitle: `${formatBacktestWLB(group.wins, group.losses, group.breakeven)} · Avg ${formatBacktestSignedR(group.avgR)} · Total ${formatBacktestSignedR(group.totalR)}`,
+      trades: group.trades,
+    });
+  };
 
   const equityDomain = useMemo(
     () => getNiceDomain(stats.equityCurve.map((p) => p.cumulativeR)),
@@ -328,7 +392,10 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
           </button>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+        <div
+          data-testid="bt-stats-scroll-body"
+          className="flex-1 min-h-0 panel-scroll pr-0.5 flex flex-col gap-3"
+        >
           {/* SAMPLE SIZE CHIP (< 30 trades) OR CONCLUSION SENTENCE (>= 30 trades) */}
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
             {stats.tradesCount < 30 ? (
@@ -355,22 +422,38 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
             )}
           </div>
 
-          {/* TWO UNIFORM 6-CARD KPI ROWS */}
+          {/* TWO UNIFORM KPI ROWS */}
           <div className="shrink-0 space-y-2">
             <div className="backtest-stats-cards-row">
               <div className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Trades
                 </span>
-                <div
-                  data-testid="bt-kpi-trades"
-                  className="font-heading text-[22px] font-bold text-[#5C3D2E] tabular-nums text-right"
-                >
-                  {stats.tradesCount}
+                <div className="text-right tabular-nums">
+                  <div
+                    data-testid="bt-kpi-trades"
+                    className="font-heading text-[22px] font-bold text-[#5C3D2E] leading-tight"
+                  >
+                    {stats.tradesCount}
+                  </div>
+                  <div
+                    data-testid="bt-kpi-wlb"
+                    title={`Break-even trades are within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R`}
+                    className="text-[12.5px] font-extrabold leading-tight mt-0.5"
+                  >
+                    <span className="text-[#2F6B3A]">{stats.wins}W</span>
+                    <span className="text-[#8B5E3C]"> / </span>
+                    <span className="text-[#9B2C20]">{stats.losses}L</span>
+                    <span className="text-[#8B5E3C]"> / </span>
+                    <span className="text-[#5C3D2E]">{stats.breakeven}BE</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
+              <div
+                title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between"
+              >
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Win Rate
                 </span>
@@ -532,10 +615,10 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
             </div>
           </div>
 
-          {/* 2x2 FULL-HEIGHT CHARTS GRID */}
-          <div className="backtest-stats-charts-grid flex-1 min-h-0">
+          {/* 2x2 CHARTS GRID */}
+          <div className="backtest-stats-charts-grid shrink-0">
             {/* CHART 1: EQUITY CURVE IN R (straight linear lines) */}
-            <section className="paper-sheet flex flex-col min-h-[240px] lg:min-h-0 overflow-hidden">
+            <section className="paper-sheet flex flex-col h-[268px] overflow-hidden">
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
                   EQUITY CURVE (R)
@@ -610,7 +693,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
             </section>
 
             {/* CHART 2: R WHEN I FOLLOWED MY PLAN VS WHEN I DID NOT */}
-            <section className="paper-sheet flex flex-col min-h-[240px] lg:min-h-0 overflow-hidden">
+            <section className="paper-sheet flex flex-col h-[268px] overflow-hidden">
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
                   R: FOLLOWED PLAN VS DID NOT
@@ -629,7 +712,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
             </section>
 
             {/* CHART 3: R BY SESSION & R BY WEEKDAY (side-by-side in bottom-left quadrant) */}
-            <section className="paper-sheet flex flex-col min-h-[240px] lg:min-h-0 overflow-hidden">
+            <section className="paper-sheet flex flex-col h-[268px] overflow-hidden">
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
                   R BY SESSION &amp; WEEKDAY
@@ -664,7 +747,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
             </section>
 
             {/* CHART 4: MOST COMMON MISTAKES (Major red #F5B8B0, Minor yellow #F7E2A0) */}
-            <section className="paper-sheet flex flex-col min-h-[240px] lg:min-h-0 overflow-hidden">
+            <section className="paper-sheet flex flex-col h-[268px] overflow-hidden">
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
                   MOST COMMON MISTAKES
@@ -743,8 +826,596 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
               </div>
             </section>
           </div>
+
+          {/* RISK MANAGEMENT SECTION */}
+          <section
+            data-testid="bt-stats-risk-management"
+            className="paper-sheet shrink-0 overflow-hidden"
+          >
+            {/* Header with Caution Info & Top-Filter Toggle */}
+            <div className="min-h-[46px] px-3.5 py-2 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <ShieldCheck className="w-4 h-4 text-[#5C3D2E] shrink-0" />
+                <h3 className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] m-0">
+                  RISK MANAGEMENT
+                </h3>
+                <span
+                  data-testid="bt-rm-bias-tooltip"
+                  title="Managed trades are often ones that were already in profit, so compare with care."
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] cursor-help"
+                >
+                  <Info className="w-3.5 h-3.5 shrink-0" />
+                  <span>Compare with care</span>
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {riskStats.unrecorded.tradesCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="bt-rm-unrecorded-btn"
+                    onClick={() => openGroupDrilldown(riskStats.unrecorded)}
+                    className="no-scale-active h-[34px] px-2.5 rounded-xl bg-[#FFFDF7] hover:bg-[#FFFBF2] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <span>
+                      {riskStats.unrecorded.tradesCount} older{' '}
+                      {riskStats.unrecorded.tradesCount === 1
+                        ? 'trade'
+                        : 'trades'}
+                      : No management recorded
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={applyRiskFilters}
+                  data-testid="bt-rm-use-filters-toggle"
+                  onClick={() => setApplyRiskFilters((prev) => !prev)}
+                  title="Apply the top date, pair, and day-known filters to Risk Management stats"
+                  className={`no-scale-active h-[34px] px-2.5 rounded-xl border border-[#8B5E3C] text-[13px] font-extrabold inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                    applyRiskFilters
+                      ? 'bg-[#FFFDF7] text-[#5C3D2E]'
+                      : 'bg-[#FFFBF2] text-[#8B5E3C]'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-3.5 rounded-full border border-[#8B5E3C] relative inline-flex items-center transition-colors ${
+                      applyRiskFilters ? 'bg-[#8B5E3C]' : 'bg-[#FFFDF7]'
+                    }`}
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] transition-transform ${
+                        applyRiskFilters ? 'translate-x-3.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </span>
+                  <span>Use top filters</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-[#FFFDF7] space-y-3">
+              {/* Caution helper note (always clear) */}
+              <p className="text-[14px] font-bold text-[#8B5E3C] m-0">
+                Managed trades are often ones that were already in profit, so
+                compare with care. Click any group or tag below to inspect its
+                trades.
+              </p>
+
+              {/* Conclusion sentence ONLY when BOTH groups have >= 30 trades */}
+              {riskStats.conclusionSentence && (
+                <div
+                  data-testid="bt-rm-conclusion"
+                  className="px-3.5 py-2 rounded-xl bg-[#DCEEF2] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E]"
+                >
+                  {riskStats.conclusionSentence}
+                </div>
+              )}
+
+              {/* TWO SIDE-BY-SIDE CLICKABLE COLUMNS: MANAGED vs NOT MANAGED */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {[riskStats.managed, riskStats.unmanaged].map((group) => {
+                  const isManagedCol = group.key === 'managed';
+                  return (
+                    <button
+                      key={group.key}
+                      type="button"
+                      data-testid={`bt-rm-col-${group.key}`}
+                      onClick={() => openGroupDrilldown(group)}
+                      className={`no-scale-active text-left rounded-xl border-2 border-[#8B5E3C] overflow-hidden cursor-pointer transition-colors ${
+                        isManagedCol
+                          ? 'bg-[#DCEEF2]/35 hover:bg-[#DCEEF2]/55'
+                          : 'bg-[#FFFBF2] hover:bg-[#F7F1E3]'
+                      }`}
+                    >
+                      <div
+                        className={`px-3 py-2 border-b border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 ${
+                          isManagedCol ? 'bg-[#DCEEF2]' : 'bg-[#ece9f2]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-heading text-[16.5px] font-bold uppercase text-[#5C3D2E]">
+                            {group.label}
+                          </span>
+                          {!group.isReliable && (
+                            <span
+                              data-testid={`bt-rm-sample-chip-${group.key}`}
+                              className="px-2 py-0.5 rounded-full bg-[#F7E2A0] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E]"
+                            >
+                              Only {group.tradesCount}{' '}
+                              {group.tradesCount === 1 ? 'trade' : 'trades'},
+                              not reliable yet
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-0.5">
+                          <span>View trades</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+
+                      <div className="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Trades
+                          </div>
+                          <div
+                            data-testid={`bt-rm-${group.key}-trades`}
+                            className="font-heading text-[19px] font-bold text-[#5C3D2E]"
+                          >
+                            {group.tradesCount}
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            W / L / BE
+                          </div>
+                          <div
+                            data-testid={`bt-rm-${group.key}-wlb`}
+                            className="font-heading text-[16px] font-bold leading-snug"
+                          >
+                            <span className="text-[#2F6B3A]">
+                              {group.wins}W
+                            </span>
+                            <span className="text-[#8B5E3C]">/</span>
+                            <span className="text-[#9B2C20]">
+                              {group.losses}L
+                            </span>
+                            <span className="text-[#8B5E3C]">/</span>
+                            <span className="text-[#5C3D2E]">
+                              {group.breakeven}BE
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          title={`Break-even trades (within ±${BACKTEST_BREAKEVEN_THRESHOLD_R}R) are not counted as wins.`}
+                          className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60"
+                        >
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Win Rate
+                          </div>
+                          <div
+                            data-testid={`bt-rm-${group.key}-wr`}
+                            className="font-heading text-[19px] font-bold text-[#5C3D2E]"
+                          >
+                            {group.winRate.toFixed(1)}%
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Avg R
+                          </div>
+                          <div
+                            data-testid={`bt-rm-${group.key}-avgr`}
+                            className={`font-heading text-[19px] font-bold ${
+                              group.avgR > 0
+                                ? 'text-[#2F6B3A]'
+                                : group.avgR < 0
+                                  ? 'text-[#9B2C20]'
+                                  : 'text-[#5C3D2E]'
+                            }`}
+                          >
+                            {formatBacktestSignedR(group.avgR)}
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Total R
+                          </div>
+                          <div
+                            data-testid={`bt-rm-${group.key}-totalr`}
+                            className={`font-heading text-[18px] font-bold ${
+                              group.totalR > 0
+                                ? 'text-[#2F6B3A]'
+                                : group.totalR < 0
+                                  ? 'text-[#9B2C20]'
+                                  : 'text-[#5C3D2E]'
+                            }`}
+                          >
+                            {formatBacktestSignedR(group.totalR)}
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Avg Win
+                          </div>
+                          <div className="font-heading text-[18px] font-bold text-[#2F6B3A]">
+                            +{group.avgWinR.toFixed(2)}R
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Avg Loss
+                          </div>
+                          <div className="font-heading text-[18px] font-bold text-[#9B2C20]">
+                            -{group.avgLossR.toFixed(2)}R
+                          </div>
+                        </div>
+
+                        <div className="p-2 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/60">
+                          <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C]">
+                            Worst Loss
+                          </div>
+                          <div className="font-heading text-[18px] font-bold text-[#9B2C20]">
+                            {group.worstLossR < 0
+                              ? formatBacktestSignedR(group.worstLossR)
+                              : '0.00R'}
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* BOTTOM ROW: BY MANAGEMENT TAG BARS + WHAT IF BOX */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                {/* Per-tag Avg R & Trade Count Bars */}
+                <div
+                  data-testid="bt-rm-by-tag"
+                  className="lg:col-span-7 p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-heading text-[15.5px] font-bold uppercase text-[#5C3D2E]">
+                      By Management Tag (Avg R)
+                    </span>
+                    <span className="text-[13px] font-bold text-[#8B5E3C]">
+                      Click a tag to view trades
+                    </span>
+                  </div>
+
+                  {riskStats.byTag.length === 0 ? (
+                    <div className="py-4 text-center text-[15px] font-bold text-[#8B5E3C]">
+                      No management tags logged yet. Tag trades in Quick Add to
+                      compare them here.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {(() => {
+                        const maxAbsAvg = Math.max(
+                          0.5,
+                          ...riskStats.byTag.map((t) => Math.abs(t.avgR))
+                        );
+                        return riskStats.byTag.map((row) => {
+                          const pct = Math.max(
+                            8,
+                            Math.min(100, (Math.abs(row.avgR) / maxAbsAvg) * 100)
+                          );
+                          const isPos = row.avgR >= 0;
+                          const displayLabel = isNoManagementTag(row.tag)
+                            ? NO_MANAGEMENT_DISPLAY_LABEL
+                            : row.tag;
+                          return (
+                            <button
+                              key={row.tag}
+                              type="button"
+                              data-testid={`bt-rm-tag-bar-${row.tag}`}
+                              onClick={() =>
+                                setDrilldownModal({
+                                  title: `${displayLabel} (${row.tradesCount})`,
+                                  subtitle: `Avg ${formatBacktestSignedR(row.avgR)} · Total ${formatBacktestSignedR(row.totalR)} · ${row.winRate.toFixed(0)}% WR`,
+                                  trades: row.trades,
+                                })
+                              }
+                              className="no-scale-active w-full text-left flex flex-col gap-1 p-1.5 rounded-lg hover:bg-[#DCEEF2]/45 cursor-pointer transition-colors"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[14px] font-extrabold text-[#5C3D2E]">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[13px] font-extrabold whitespace-nowrap ${
+                                      isNoManagementTag(row.tag)
+                                        ? 'bg-[#ece9f2]'
+                                        : 'bg-[#DCEEF2]'
+                                    }`}
+                                  >
+                                    {displayLabel}
+                                  </span>
+                                  {!row.isReliable && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-[#F7E2A0] border border-[#8B5E3C] text-[11.5px] font-extrabold text-[#5C3D2E]">
+                                      Only {row.tradesCount}{' '}
+                                      {row.tradesCount === 1
+                                        ? 'trade'
+                                        : 'trades'}
+                                      , not reliable yet
+                                    </span>
+                                  )}
+                                </div>
+                                <span
+                                  className={`tabular-nums shrink-0 ${
+                                    row.avgR > 0
+                                      ? 'text-[#2F6B3A]'
+                                      : row.avgR < 0
+                                        ? 'text-[#9B2C20]'
+                                        : 'text-[#5C3D2E]'
+                                  }`}
+                                >
+                                  Avg {formatBacktestSignedR(row.avgR)} ·{' '}
+                                  {row.tradesCount}{' '}
+                                  {row.tradesCount === 1 ? 'trade' : 'trades'}
+                                </span>
+                              </div>
+
+                              <div className="w-full h-[24px] rounded-lg bg-[#FFFDF7] border border-[#8B5E3C]/65 overflow-hidden flex items-center">
+                                <div
+                                  style={{ width: `${pct}%` }}
+                                  className={`h-full border-r border-[#8B5E3C] flex items-center px-2 text-[12.5px] font-extrabold tabular-nums ${
+                                    isPos
+                                      ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                                      : 'bg-[#F5B8B0] text-[#9B2C20]'
+                                  }`}
+                                >
+                                  <span className="whitespace-nowrap">
+                                    Total {formatBacktestSignedR(row.totalR)}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        });
+                      })()}
+                    </div>
+                  )}
+                </div>
+
+                {/* WHAT IF BOX */}
+                <div
+                  data-testid="bt-rm-what-if"
+                  className="lg:col-span-5 p-3 rounded-xl bg-[#DCEEF2]/45 border-2 border-[#8B5E3C] flex flex-col justify-between gap-2.5"
+                >
+                  <div>
+                    <div className="font-heading text-[15.5px] font-bold uppercase text-[#5C3D2E]">
+                      What If Impact
+                    </div>
+                    <p className="text-[13.5px] font-bold text-[#8B5E3C] m-0 mt-0.5">
+                      Calculated only from trades where you filled the optional
+                      &ldquo;What if?&rdquo; R value.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 tabular-nums">
+                    <div
+                      data-testid="bt-rm-whatif-managed"
+                      className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C]"
+                    >
+                      <div className="text-[14.5px] font-extrabold text-[#5C3D2E]">
+                        Managing saved{' '}
+                        <span
+                          className={
+                            riskStats.whatIf.managedSavedR > 0
+                              ? 'text-[#2F6B3A]'
+                              : riskStats.whatIf.managedSavedR < 0
+                                ? 'text-[#9B2C20]'
+                                : 'text-[#5C3D2E]'
+                          }
+                        >
+                          {riskStats.whatIf.managedCount > 0
+                            ? formatBacktestSignedR(
+                                riskStats.whatIf.managedSavedR
+                              )
+                            : '0.00R'}
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-bold text-[#8B5E3C] mt-0.5">
+                        {riskStats.whatIf.managedCount > 0
+                          ? `Based on ${riskStats.whatIf.managedCount} managed ${
+                              riskStats.whatIf.managedCount === 1
+                                ? 'trade'
+                                : 'trades'
+                            } (actual − what-if)`
+                          : 'No managed trades with a What-if value yet'}
+                      </div>
+                    </div>
+
+                    <div
+                      data-testid="bt-rm-whatif-unmanaged"
+                      className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C]"
+                    >
+                      <div className="text-[14.5px] font-extrabold text-[#5C3D2E]">
+                        Not managing cost me{' '}
+                        <span
+                          className={
+                            riskStats.whatIf.unmanagedCostR > 0
+                              ? 'text-[#9B2C20]'
+                              : riskStats.whatIf.unmanagedCostR < 0
+                                ? 'text-[#2F6B3A]'
+                                : 'text-[#5C3D2E]'
+                          }
+                        >
+                          {riskStats.whatIf.unmanagedCount > 0
+                            ? formatBacktestSignedR(
+                                riskStats.whatIf.unmanagedCostR
+                              )
+                            : '0.00R'}
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-bold text-[#8B5E3C] mt-0.5">
+                        {riskStats.whatIf.unmanagedCount > 0
+                          ? `Based on ${riskStats.whatIf.unmanagedCount} unmanaged ${
+                              riskStats.whatIf.unmanagedCount === 1
+                                ? 'trade'
+                                : 'trades'
+                            } (what-if − actual)`
+                          : 'No unmanaged trades with a What-if value yet'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       )}
+
+      {/* DRILL-DOWN TRADE LIST OVERLAY MODAL */}
+      <Overlay
+        isOpen={Boolean(drilldownModal)}
+        onClose={() => setDrilldownModal(null)}
+        variant="modal"
+        layer="modal"
+        ariaLabel={drilldownModal?.title || 'Filtered trades'}
+        testId="bt-rm-drilldown-modal"
+        surfaceClassName="max-w-[820px] max-h-[85dvh] flex flex-col"
+      >
+        <OverlayHeader
+          title={drilldownModal?.title || 'TRADES'}
+          subtitle={drilldownModal?.subtitle}
+          onClose={() => setDrilldownModal(null)}
+          closeLabel="Close trades list"
+          practiceStripe={true}
+        />
+
+        <div className="flex-1 min-h-0 overflow-y-auto panel-scroll p-3.5 bg-[#FFFBF2] space-y-2">
+          {!drilldownModal || drilldownModal.trades.length === 0 ? (
+            <div className="p-8 text-center text-[16px] font-bold text-[#8B5E3C]">
+              No trades in this group.
+            </div>
+          ) : (
+            drilldownModal.trades.map((ref) => {
+              const { trade, date, symbol, attempt, r } = ref;
+              const outcome = classifyBacktestTradeOutcome(r);
+              const isWin = outcome === 'win';
+              const isLoss = outcome === 'loss';
+              const isBE = outcome === 'breakeven';
+              const mgmtTags = getTradeManagementTags(trade);
+              const hasWhatIf =
+                typeof trade.whatIfR === 'number' &&
+                Number.isFinite(trade.whatIfR);
+              const charts = trade.charts || [];
+              return (
+                <article
+                  key={`${date}-${symbol}-${attempt.id}-${trade.id}`}
+                  data-testid={`bt-rm-drilldown-row-${trade.id}`}
+                  className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                >
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-heading text-[15px] font-bold text-[#5C3D2E] tabular-nums">
+                        {date}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#E2DCEB] border border-[#8B5E3C] text-[12.5px] font-extrabold text-[#5C3D2E]">
+                        {symbol}
+                      </span>
+                      <span className="text-[13.5px] font-extrabold text-[#8B5E3C] tabular-nums">
+                        Att {attempt.number} · #{trade.n}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md border border-[#8B5E3C] text-[12px] font-extrabold uppercase ${
+                          trade.direction === 'long'
+                            ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                            : 'bg-[#F5B8B0] text-[#9B2C20]'
+                        }`}
+                      >
+                        {trade.direction}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[12.5px] font-extrabold text-[#5C3D2E]">
+                        {formatBacktestSessionLabel(trade.session)}
+                      </span>
+                      {mgmtTags.map((mTag) => (
+                        <span
+                          key={mTag}
+                          className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12.5px] font-extrabold whitespace-nowrap ${
+                            isNoManagementTag(mTag)
+                              ? 'bg-[#ece9f2] text-[#5C3D2E]'
+                              : 'bg-[#DCEEF2] text-[#5C3D2E]'
+                          }`}
+                        >
+                          {isNoManagementTag(mTag)
+                            ? NO_MANAGEMENT_DISPLAY_LABEL
+                            : mTag}
+                        </span>
+                      ))}
+                      {hasWhatIf && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#FFFBF2] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] tabular-nums">
+                          What if: {formatBacktestSignedR(trade.whatIfR!)}
+                        </span>
+                      )}
+                    </div>
+
+                    {trade.note && (
+                      <p className="text-[14.5px] font-semibold text-[#5C3D2E] m-0 leading-snug break-words">
+                        {trade.note}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-lg border border-[#8B5E3C] text-[15px] font-extrabold tabular-nums ${
+                        isWin
+                          ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                          : isLoss
+                            ? 'bg-[#F5B8B0] text-[#9B2C20]'
+                            : 'bg-[#F7E2A0]/70 text-[#5C3D2E]'
+                      }`}
+                    >
+                      {formatBacktestResultPair(trade.usdResult, r)}
+                      {isBE ? ' (BE)' : ''}
+                    </span>
+
+                    {charts.length > 0 && onOpenViewerItems && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        {charts.slice(0, 2).map((ch) => (
+                          <div key={ch.slot} className="w-[88px] shrink-0">
+                            <ChartThumb
+                              chart={ch}
+                              showSlotPill={charts.length >= 2}
+                              onClick={() => {
+                                const items = buildOrderedAttemptCharts(
+                                  date,
+                                  symbol,
+                                  attempt
+                                );
+                                onOpenViewerItems({
+                                  dateIso: date,
+                                  symbol,
+                                  attemptId: attempt.id,
+                                  items,
+                                  initialTradeId: trade.id,
+                                  initialSlot: ch.slot,
+                                  isReadOnlyJournal: false,
+                                });
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      </Overlay>
     </div>
   );
 };
