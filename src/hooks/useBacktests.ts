@@ -994,6 +994,7 @@ export function useBacktests(
         updated_at: nowIso,
       };
 
+      mapRef.current = { ...mapRef.current, [key]: nextRecord };
       setBacktestsMap((prev) => {
         const next = { ...prev, [key]: nextRecord };
         mapRef.current = next;
@@ -1277,6 +1278,7 @@ export function useBacktests(
         setFadingOutTradeIds((prev) => new Set(prev).add(tradeId));
         await waitForFadeOut();
 
+        mapRef.current = { ...mapRef.current, [key]: confirmed };
         setBacktestsMap((prev) => {
           const next = { ...prev, [key]: confirmed };
           mapRef.current = next;
