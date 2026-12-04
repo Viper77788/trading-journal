@@ -822,9 +822,9 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
             className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 bg-[#FFFDF7] overflow-y-auto lg:overflow-hidden"
           >
             {/* LEFT (~42%): Framed History-Style Monthly Calendar */}
-            <div className="lg:col-span-5 flex flex-col min-h-[480px] lg:min-h-0 h-full gap-1.5">
+            <div className="shared-cal-wrapper lg:col-span-5 flex flex-col min-h-[480px] lg:min-h-0 h-full gap-1.5">
               {/* Month Title Bar with Prev / Next Month Buttons */}
-              <div className="px-3 py-1.5 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
+              <div className="shared-cal-header h-[52px] min-h-[52px] px-3 py-1 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => shiftCalMonth(-1)}
@@ -851,7 +851,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
               </div>
 
               {/* Calendar Grid Card (6 fixed rows, square-proportioned tiles matching History) */}
-              <div className="flex-1 flex flex-col min-h-0 p-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] gap-1 overflow-hidden">
+              <div className="shared-cal-box flex-1 flex flex-col min-h-0 p-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] gap-1 overflow-hidden">
                 <div className="grid grid-cols-7 gap-1.5 text-center pb-0.5 border-b border-dotted border-[#8B5E3C]/40 shrink-0">
                   {WEEKDAY_HEADERS.map((wd) => (
                     <div
@@ -863,7 +863,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                   ))}
                 </div>
 
-                <div className="calendar-6row-grid flex-1 min-h-0">
+                <div className="calendar-6row-grid shared-cal-grid flex-1 min-h-0">
                   {calendarGrid.leadingBlanks.map((b) => (
                     <div key={`bt-lead-${b}`} className="rounded-lg bg-transparent" />
                   ))}
@@ -1043,7 +1043,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
               {/* Single-line Selected-Day Strip underneath (matching History, never wraps) */}
               <div
                 data-testid="bt-calendar-selected-strip"
-                className="h-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-2 shrink-0 overflow-hidden"
+                className="shared-cal-strip h-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-2 shrink-0 overflow-hidden"
               >
                 <div className="flex-1 min-w-0 text-[13px] xl:text-[13.5px] font-bold text-[#5C3D2E] truncate tabular-nums">
                   <strong>{formatReadableDate(selectedCalDate)}:</strong>{' '}

@@ -308,14 +308,14 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
     );
 
     return (
-      <div className="flex-1 flex flex-col min-h-0 h-full gap-1.5">
-        {/* Slim Month Title Bar with Prev / Next Month Arrow Buttons */}
-        <div className="px-3 py-1.5 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
+      <div className="shared-cal-wrapper flex-1 flex flex-col min-h-0 h-full gap-1.5">
+        {/* Fixed-Height Month Title Bar with Prev / Next Month Arrow Buttons */}
+        <div className="shared-cal-header h-[52px] min-h-[52px] px-3 py-1 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => handleStepMonth(-1)}
             aria-label="Previous month"
-            className="touch-btn w-10 h-10 rounded-lg bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer"
+            className="no-scale-active touch-btn w-10 h-10 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -328,14 +328,14 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
             type="button"
             onClick={() => handleStepMonth(1)}
             aria-label="Next month"
-            className="touch-btn w-10 h-10 rounded-lg bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer"
+            className="no-scale-active touch-btn w-10 h-10 rounded-lg bg-[#FFFDF7] hover:bg-[#FFFBF2] border-2 border-[#8B5E3C] flex items-center justify-center text-[#5C3D2E] cursor-pointer transition-colors"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Calendar Box Stretching to Fill Available Panel Height with 6 Fixed Rows */}
-        <div className="flex-1 flex flex-col min-h-0 p-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] gap-1 overflow-hidden">
+        {/* Calendar Box Stretching to Fill Available Panel Height on Desktop, Natural Height on Tablet/Phone */}
+        <div className="shared-cal-box flex-1 flex flex-col min-h-0 p-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] gap-1 overflow-hidden">
           {/* Weekday Header Row */}
           <div className="grid grid-cols-7 gap-1.5 text-center pb-0.5 border-b border-dotted border-[#8B5E3C]/40 shrink-0">
             {WEEKDAYS.map((dayName) => (
@@ -348,8 +348,8 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
             ))}
           </div>
 
-          {/* 6-Row x 7-Col Month Grid (42 slots, no inner scrollbar) */}
-          <div className="calendar-6row-grid flex-1 min-h-0">
+          {/* 6-Row x 7-Col Month Grid (42 slots, shared tablet/phone full-size cells) */}
+          <div className="calendar-6row-grid shared-cal-grid flex-1 min-h-0">
             {leadingBlanks.map((b) => (
               <div key={`lead-${b}`} className="rounded-xl bg-transparent" />
             ))}
@@ -375,10 +375,10 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
           </div>
         </div>
 
-        {/* Selected-Day Strip — ALWAYS one fixed-height line so the calendar grid above never shrinks */}
+        {/* Selected-Day Strip — ALWAYS one fixed-height line on desktop so the calendar grid above never shrinks */}
         <div
           data-testid="history-selected-day-strip"
-          className="h-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-2 shrink-0 overflow-hidden"
+          className="shared-cal-strip h-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-nowrap items-center justify-between gap-2 shrink-0 overflow-hidden"
         >
           <div
             title={

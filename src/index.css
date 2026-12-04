@@ -556,8 +556,18 @@ button:active:not(:disabled):not(.no-scale-active) {
 }
 
 /* ==========================================================================
-   HISTORY GRID & 6-ROW CALENDAR (§3.7)
+   HISTORY GRID & SHARED 6-ROW CALENDAR (§3.7 + Tablet Single-Scroll Fix)
+   - Desktop (>= 1000px, data-layout="desktop"): UNCHANGED 2-col 100% viewport fit
+   - Tablet (data-layout="tablet") & narrow (< 1000px / phone): ONE vertical page
+     scroll, non-sticky natural-height calendar, >=72px cells (64px phone), zero
+     nested scrollbars.
    ========================================================================== */
+.history-page-shell {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .history-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -566,15 +576,7 @@ button:active:not(:disabled):not(.no-scale-active) {
   min-height: 0;
 }
 
-/* Tablet Portrait (700px - 999.98px): Calendar on top with fixed legend, stats (2x2) & charts (2-col) below */
-@media (min-width: 700px) and (max-width: 999.98px) {
-  .history-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 52fr) minmax(0, 48fr);
-  }
-}
-
-/* Landscape (>= 1000px): Calendar left (40%), Stats & Charts right (60%) */
+/* Desktop Landscape (>= 1000px, non-tablet): Calendar left (40%), Stats & Charts right (60%) — UNCHANGED */
 @media (min-width: 1000px) {
   .history-grid {
     grid-template-columns: 2fr 3fr;
@@ -589,15 +591,143 @@ button:active:not(:disabled):not(.no-scale-active) {
   gap: 5px;
 }
 
-[data-layout='tablet'] .calendar-6row-grid {
-  gap: 5px;
-}
-
 .calendar-day-cell {
   min-height: 0;
   min-width: 0;
   height: 100%;
   width: 100%;
+}
+
+/* Tablet (portrait 744x1133, landscape 1024x768 / 1280x800 in tablet mode) & Phone (< 1000px):
+   ONE vertical scroll, natural calendar height, full-size non-shrinking cells, zero nested scrollbars */
+[data-layout='tablet'] .history-page-shell {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+
+[data-layout='tablet'] .history-grid {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: auto;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+[data-layout='tablet'] .history-calendar-panel,
+[data-layout='tablet'] .history-stats-panel,
+[data-layout='tablet'] .shared-cal-wrapper,
+[data-layout='tablet'] .shared-cal-box {
+  height: auto !important;
+  min-height: auto !important;
+  flex: none !important;
+  overflow: visible !important;
+  position: static !important;
+}
+
+[data-layout='tablet'] .shared-cal-grid {
+  grid-template-rows: repeat(6, minmax(74px, auto));
+  gap: 6px;
+}
+
+[data-layout='tablet'] .shared-cal-grid .calendar-day-cell {
+  min-height: 74px;
+  height: auto;
+  aspect-ratio: 1 / 0.92;
+  flex-shrink: 0;
+  padding: 5px 4px;
+}
+
+[data-layout='tablet'] .shared-cal-header {
+  min-height: 58px;
+}
+
+[data-layout='tablet'] .shared-cal-strip {
+  height: auto;
+  min-height: 52px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+[data-layout='tablet'] .shared-cal-strip button {
+  min-height: 48px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* Also apply single-scroll natural calendar on any narrow viewport (< 1000px) even on non-touch browsers */
+@media (max-width: 999.98px) {
+  .history-page-shell {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+
+  .history-grid {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: auto;
+    gap: 12px;
+    padding-bottom: 16px;
+  }
+
+  .history-calendar-panel,
+  .history-stats-panel,
+  .shared-cal-wrapper,
+  .shared-cal-box {
+    height: auto !important;
+    min-height: auto !important;
+    flex: none !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  .shared-cal-grid {
+    grid-template-rows: repeat(6, minmax(72px, auto));
+    gap: 6px;
+  }
+
+  .shared-cal-grid .calendar-day-cell {
+    min-height: 72px;
+    height: auto;
+    aspect-ratio: 1 / 0.92;
+    flex-shrink: 0;
+    padding: 5px 4px;
+  }
+
+  .shared-cal-strip {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .shared-cal-strip button {
+    min-height: 44px;
+  }
+}
+
+/* Phone (< 520px, e.g. 390px): comfortable 64px non-shrinking cells */
+@media (max-width: 519.98px) {
+  .shared-cal-grid {
+    grid-template-rows: repeat(6, minmax(64px, auto));
+    gap: 4px;
+  }
+
+  .shared-cal-grid .calendar-day-cell {
+    min-height: 64px;
+    aspect-ratio: auto;
+    padding: 4px 2px;
+  }
 }
 
 .history-stat-cards-grid {

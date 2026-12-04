@@ -58,7 +58,11 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
 
     return (
       <>
-        <div className="history-grid h-full min-h-0">
+        <div
+          data-testid="history-page-shell"
+          className="history-page-shell"
+        >
+          <div className="history-grid h-full min-h-0">
           {/* LEFT / TOP: Summary Bar + 6-Row Monthly Calendar with Selected-Day Strip & Fixed Legend Below */}
           <div className="history-calendar-panel paper-sheet p-3 sm:p-3.5 flex flex-col min-h-0 h-full gap-2 overflow-hidden">
             <div
@@ -326,6 +330,7 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
               settings={settings}
               onSelectDate={onSelectDayToEdit}
             />
+          </div>
           </div>
         </div>
 
