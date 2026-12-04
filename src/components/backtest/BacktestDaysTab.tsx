@@ -606,6 +606,11 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
 
     const currentCalMonthPrefix = `${calMonth.year}-${pad2(calMonth.month + 1)}`;
 
+    const filteredDayCounts = useMemo(
+      () => countBacktestDaySummaries(filteredSummaries),
+      [filteredSummaries]
+    );
+
     const monthStats = useMemo(() => {
       const inMonth = filteredSummaries.filter((s) =>
         s.date.startsWith(currentCalMonthPrefix)
@@ -717,8 +722,16 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
         {/* FIXED 48px HEADER with List | Calendar toggle */}
         <div className="h-[48px] min-h-[48px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0 whitespace-nowrap">
-              REPLAYED MARKET DAYS ({filteredSummaries.length})
+            <h2
+              data-testid="bt-days-header-title"
+              className="font-heading text-[18px] font-bold text-[#5C3D2E] m-0 truncate"
+            >
+              Replayed market days ({filteredDayCounts.replayedTradingDaysCount})
+              {filteredDayCounts.noTradeDaysCount > 0
+                ? ` + ${filteredDayCounts.noTradeDaysCount} no-trade ${
+                    filteredDayCounts.noTradeDaysCount === 1 ? 'day' : 'days'
+                  }`
+                : ''}
             </h2>
           </div>
 
@@ -1576,8 +1589,16 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
               {/* Replayed Days in This Month Quick List */}
               <div className="flex-1 min-h-[160px] rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] flex flex-col overflow-hidden">
                 <div className="px-3.5 py-2 bg-[#FFFDF7] border-b border-[#8B5E3C]/60 flex items-center justify-between gap-2 shrink-0">
-                  <span className="font-heading text-[15px] font-bold uppercase text-[#8B5E3C]">
-                    {MONTH_NAMES[calMonth.month]} REPLAYS ({monthStats.items.length})
+                  <span
+                    data-testid="bt-days-month-list-title"
+                    className="font-heading text-[15px] font-bold text-[#8B5E3C] truncate"
+                  >
+                    {MONTH_NAMES[calMonth.month]} replays ({monthStats.daysCount})
+                    {monthStats.noTradeDaysCount > 0
+                      ? ` + ${monthStats.noTradeDaysCount} no-trade ${
+                          monthStats.noTradeDaysCount === 1 ? 'day' : 'days'
+                        }`
+                      : ''}
                   </span>
                   <span className="text-[13px] font-bold text-[#8B5E3C]">
                     Click a day to inspect

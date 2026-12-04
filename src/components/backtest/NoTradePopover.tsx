@@ -148,7 +148,7 @@ export const NoTradePopover: React.FC<NoTradePopoverProps> = ({
             data-testid="bt-no-trade-note-input"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. Price stayed inside range during London"
+            placeholder="Short note (optional)"
             className="w-full h-[40px] px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none"
           />
         </div>
