@@ -36,6 +36,26 @@ export function isNoManagementTag(tag?: string | null): boolean {
   );
 }
 
+/**
+ * Display-only label formatter for management tags.
+ * Never mutates stored IDs; fixes known display typos (e.g. "Mange Risk" -> "Manage Risk")
+ * and applies clean capitalisation consistently across chips, bullets, tooltips, and aria-labels.
+ */
+export function formatManagementTagDisplayLabel(tag?: string | null): string {
+  const clean = (tag || '').trim();
+  if (!clean) return '';
+  if (isNoManagementTag(clean)) return NO_MANAGEMENT_DISPLAY_LABEL;
+  const lower = clean.toLowerCase();
+  if (lower === 'mange risk' || lower === 'manage risk') {
+    return 'Manage Risk';
+  }
+  const builtIn = DEFAULT_MANAGEMENT_TAGS.find(
+    (t) => t.toLowerCase() === lower
+  );
+  if (builtIn) return builtIn;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
 export function getTradeManagementTags(
   trade: Pick<BacktestTrade, 'management'> | null | undefined
 ): string[] {

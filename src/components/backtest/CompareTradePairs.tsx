@@ -17,7 +17,7 @@ import {
   CompareTradePair,
 } from '../../utils/compareEngine';
 import {
-  NO_MANAGEMENT_DISPLAY_LABEL,
+  formatManagementTagDisplayLabel,
   isNoManagementTag,
 } from '../../types/backtest';
 import { TradeChartAttachment, TradeChartSlot } from '../../types/trade';
@@ -223,7 +223,7 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
             <span className="font-heading text-[20px] font-bold text-[#5C3D2E] tabular-nums">
               #{trade.orderNumber}
             </span>
-            {trade.direction && (
+            {trade.direction ? (
               <span
                 className={`px-2.5 py-0.5 rounded-xl border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase ${
                   trade.direction === 'long'
@@ -232,6 +232,13 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
                 }`}
               >
                 {trade.direction}
+              </span>
+            ) : (
+              <span
+                data-testid={`bt-compare-direction-untracked-${sideLetter.toLowerCase()}-${pairIndex}`}
+                className="px-2.5 py-0.5 rounded-xl border border-[#8B5E3C]/65 bg-[#F0DED4]/85 font-heading text-[16px] font-bold text-[#8B5E3C] whitespace-nowrap"
+              >
+                Direction not tracked
               </span>
             )}
             <span className="font-heading text-[18px] font-bold text-[#5C3D2E]">
@@ -279,7 +286,7 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
                       : 'bg-[#DCEEF2] text-[#5C3D2E]'
                   }`}
                 >
-                  {isNoManagementTag(mTag) ? NO_MANAGEMENT_DISPLAY_LABEL : mTag}
+                  {formatManagementTagDisplayLabel(mTag)}
                 </span>
               ))}
               {trade.tags.length === 0 ? (
@@ -474,11 +481,11 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
 
           <div
             data-testid={`bt-compare-pair-diff-${pair.index}`}
-            className={`relative z-10 px-2.5 py-1.5 rounded-xl border-2 text-center font-extrabold text-[16px] leading-tight tabular-nums ${pillBgClass}`}
+            className={`relative z-10 px-3 py-1.5 rounded-xl border-2 text-center font-extrabold text-[16px] leading-tight tabular-nums whitespace-nowrap ${pillBgClass}`}
           >
-            <div>{pillPrimary}</div>
+            <div className="whitespace-nowrap">{pillPrimary}</div>
             {usdDiffText && (
-              <div className="text-[16px] font-bold opacity-90 mt-0.5">
+              <div className="text-[16px] font-bold opacity-90 mt-0.5 whitespace-nowrap">
                 {usdDiffText}
               </div>
             )}

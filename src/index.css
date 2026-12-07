@@ -1440,7 +1440,7 @@ input[type='range'].touch-slider::-moz-range-thumb {
 
 @media (min-width: 1024px) {
   .compare-pair-row-grid {
-    grid-template-columns: minmax(0, 1fr) 132px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 168px minmax(0, 1fr);
     gap: 16px;
   }
 }

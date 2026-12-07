@@ -3,6 +3,7 @@ import {
   BacktestRecord,
   classifyTradeManagement,
   formatBacktestSessionLabel,
+  formatManagementTagDisplayLabel,
   getTradeManagementTags,
   isNoManagementTag,
   isNoTradeAttempt,
@@ -763,13 +764,18 @@ function makeNumericRow(params: {
   }
 
   const absDiff = Math.abs(diff);
+  const formatPctPts = (val: number): string => {
+    const isWhole = Math.abs(val - Math.round(val)) < 0.05;
+    const numStr = isWhole ? String(Math.round(val)) : val.toFixed(1);
+    return `${numStr} ${Number(numStr) === 1 ? 'pt' : 'pts'}`;
+  };
   const formattedAbs =
     unit === 'R'
       ? `${absDiff.toFixed(2)}R`
       : unit === '$'
         ? `$${Math.round(absDiff).toLocaleString('en-US')}`
         : unit === '%'
-          ? `${absDiff.toFixed(1)}%`
+          ? formatPctPts(absDiff)
           : `${Math.round(absDiff)}`;
   const sign = diff > 0 ? '+' : '-';
   const diffArrow: '↑' | '↓' = diff > 0 ? '↑' : '↓';
@@ -871,7 +877,8 @@ export function buildWhyGapBullets(
   if (practiceSide && practiceSide.managedTradesCount > 0) {
     const tagsPreview = practiceSide.managementTagNames
       .slice(0, 2)
-      .map((t) => t.toLowerCase())
+      .map((t) => formatManagementTagDisplayLabel(t))
+      .filter(Boolean)
       .join(', ');
     const otherStatus =
       otherSide.kind === 'real'
