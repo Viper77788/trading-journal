@@ -17,22 +17,252 @@
 }
 
 /* ==========================================================================
-   BLACK GALAXY + AURORA BOREALIS HIGHLIGHT CARDS
-   - Rest of the website remains solid warm cream paper (#FFFBF2 / #FFFDF7).
-   - Highlight cards, calendars, and modal headers transform into deep
-     midnight space (#090D16) with twinkling pinpoint stars and flowing
-     emerald, teal, cyan & violet aurora borealis curtains.
-   - Strictly GPU transform & opacity only (ZERO blur filter, ZERO
-     backdrop-filter, ZERO mix-blend-mode).
+   GALAXY BACKGROUND COMPONENT (Reusable full-screen or contained in cards)
+   - Deep black space (#02040a -> #050810), almost pure black at the edges.
+   - 4 blurred northern-lights aurora curtains (emerald #00ff9d, teal #14b8a6,
+     hints of cyan #22d3ee, mix-blend-mode: screen, 15-25s loops). Zero purple/pink.
+   - High-DPI <canvas> starfield + shooting stars sits above the aurora stage.
+   ========================================================================== */
+
+.galaxy-bg-root {
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse 110% 105% at 50% 42%,
+    #050810 0%,
+    #03050c 58%,
+    #02040a 100%
+  );
+  --gb-aurora-intensity: 0.95;
+  --gb-aurora-color: #00ff9d;
+  --gb-speed: 1;
+}
+
+.galaxy-bg-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+
+.galaxy-bg-contained {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.galaxy-aurora-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: var(--gb-aurora-intensity);
+}
+
+.galaxy-aurora-curtain {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  will-change: transform, opacity;
+  border-radius: 50%;
+}
+
+/* Curtain 1: Diagonal emerald northern lights sweeping upper-left -> center */
+.galaxy-aurora-curtain-1 {
+  width: 118%;
+  height: 52%;
+  left: -22%;
+  top: 8%;
+  background: linear-gradient(
+    112deg,
+    rgba(0, 255, 157, 0) 6%,
+    color-mix(in srgb, var(--gb-aurora-color) 62%, transparent) 30%,
+    rgba(20, 184, 166, 0.52) 54%,
+    rgba(34, 211, 238, 0.24) 76%,
+    rgba(0, 255, 157, 0) 94%
+  );
+  filter: blur(68px);
+  transform-origin: 40% 45%;
+  animation: galaxyAuroraWave1 calc(18s / var(--gb-speed)) ease-in-out -3s infinite alternate;
+}
+
+/* Curtain 2: Flowing teal + emerald curtain drifting upper-right -> mid */
+.galaxy-aurora-curtain-2 {
+  width: 105%;
+  height: 48%;
+  right: -24%;
+  top: 18%;
+  background: linear-gradient(
+    132deg,
+    rgba(20, 184, 166, 0) 8%,
+    rgba(20, 184, 166, 0.56) 36%,
+    color-mix(in srgb, var(--gb-aurora-color) 68%, transparent) 62%,
+    rgba(34, 211, 238, 0.28) 82%,
+    rgba(20, 184, 166, 0) 96%
+  );
+  filter: blur(78px);
+  transform-origin: 65% 40%;
+  animation: galaxyAuroraWave2 calc(22s / var(--gb-speed)) ease-in-out -8s infinite alternate;
+}
+
+/* Curtain 3: Vertical northern-lights shimmer pillar (emerald -> cyan glow) */
+.galaxy-aurora-curtain-3 {
+  width: 44%;
+  height: 92%;
+  right: 8%;
+  top: -12%;
+  background: linear-gradient(
+    186deg,
+    rgba(0, 255, 157, 0) 6%,
+    rgba(34, 211, 238, 0.34) 26%,
+    color-mix(in srgb, var(--gb-aurora-color) 64%, transparent) 52%,
+    rgba(20, 184, 166, 0.32) 76%,
+    rgba(0, 255, 157, 0) 94%
+  );
+  filter: blur(60px);
+  transform-origin: 55% 50%;
+  animation: galaxyAuroraWave3 calc(16s / var(--gb-speed)) ease-in-out -5s infinite alternate;
+}
+
+/* Curtain 4: Soft deep teal & cyan ambient mist rising from lower-left */
+.galaxy-aurora-curtain-4 {
+  width: 96%;
+  height: 54%;
+  left: -14%;
+  bottom: -14%;
+  background: linear-gradient(
+    68deg,
+    rgba(20, 184, 166, 0) 10%,
+    rgba(20, 184, 166, 0.44) 38%,
+    rgba(34, 211, 238, 0.3) 62%,
+    color-mix(in srgb, var(--gb-aurora-color) 36%, transparent) 80%,
+    rgba(0, 255, 157, 0) 96%
+  );
+  filter: blur(88px);
+  transform-origin: 35% 65%;
+  animation: galaxyAuroraWave4 calc(25s / var(--gb-speed)) ease-in-out -12s infinite alternate;
+}
+
+/* Proportional blur for compact highlight cards & 56px modal headers so aurora stays rich */
+.galaxy-bg-variant-card .galaxy-aurora-curtain-1 {
+  filter: blur(52px);
+}
+.galaxy-bg-variant-card .galaxy-aurora-curtain-2 {
+  filter: blur(58px);
+}
+.galaxy-bg-variant-card .galaxy-aurora-curtain-3 {
+  filter: blur(44px);
+}
+.galaxy-bg-variant-card .galaxy-aurora-curtain-4 {
+  filter: blur(62px);
+}
+
+.galaxy-bg-variant-header .galaxy-aurora-curtain-1,
+.galaxy-bg-variant-header .galaxy-aurora-curtain-2,
+.galaxy-bg-variant-header .galaxy-aurora-curtain-3,
+.galaxy-bg-variant-header .galaxy-aurora-curtain-4 {
+  filter: blur(28px);
+}
+
+.galaxy-stars-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Pure black space vignette at edges */
+.galaxy-edge-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse 86% 84% at 50% 48%,
+    rgba(2, 4, 10, 0) 44%,
+    rgba(2, 4, 10, 0.48) 78%,
+    rgba(2, 4, 10, 0.86) 100%
+  );
+}
+
+@keyframes galaxyAuroraWave1 {
+  0% {
+    transform: translate3d(-7%, -4%, 0) rotate(-14deg) scale(1, 0.92);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) rotate(-8deg) scale(1.08, 1.06);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(10%, -2%, 0) rotate(-17deg) scale(0.96, 1.02);
+    opacity: 0.68;
+  }
+}
+
+@keyframes galaxyAuroraWave2 {
+  0% {
+    transform: translate3d(8%, 4%, 0) rotate(12deg) scale(1.05, 0.95);
+    opacity: 0.52;
+  }
+  50% {
+    transform: translate3d(-4%, -3%, 0) rotate(6deg) scale(0.96, 1.1);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(-9%, 5%, 0) rotate(16deg) scale(1.08, 0.98);
+    opacity: 0.62;
+  }
+}
+
+@keyframes galaxyAuroraWave3 {
+  0% {
+    transform: translate3d(-5%, -3%, 0) skewX(-10deg) scale(0.92, 1.02);
+    opacity: 0.46;
+  }
+  50% {
+    transform: translate3d(4%, 2%, 0) skewX(6deg) scale(1.12, 1.06);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-3%, 4%, 0) skewX(-6deg) scale(0.98, 0.94);
+    opacity: 0.58;
+  }
+}
+
+@keyframes galaxyAuroraWave4 {
+  0% {
+    transform: translate3d(-6%, 5%, 0) rotate(-6deg) scale(1.04, 0.94);
+    opacity: 0.44;
+  }
+  50% {
+    transform: translate3d(6%, -4%, 0) rotate(4deg) scale(1.1, 1.08);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translate3d(10%, 3%, 0) rotate(-4deg) scale(0.96, 1.02);
+    opacity: 0.5;
+  }
+}
+
+/* ==========================================================================
+   BLACK GALAXY + DARK GLASS HIGHLIGHT CARDS (Scoped under [data-live='on'])
+   - Rest of the website stays classic warm cream paper (#FFFBF2 / #FFFDF7).
+   - Calendars, modals, and highlight cards use deep black space (#02040a)
+     with translucent dark glass panels (rgba(10, 15, 20, 0.55) +
+     backdrop-filter: blur(12px) + 1px rgba(255, 255, 255, 0.08) border).
    ========================================================================== */
 
 [data-live='on'] .live-galaxy-card {
   position: relative;
   isolation: isolate;
-  background-color: #090d16 !important;
-  border-color: #334155 !important;
+  background-color: #02040a !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
   color: #f8fafc !important;
-  box-shadow: 0 10px 26px rgba(9, 13, 22, 0.28);
+  box-shadow: 0 12px 30px rgba(2, 4, 10, 0.42);
 }
 
 [data-live='on'] .live-galaxy-card:not(.overflow-visible) {
@@ -40,7 +270,7 @@
 }
 
 /* Ensure all card foreground content sits above the galaxy background layer */
-[data-live='on'] .live-galaxy-card > :not(.live-galaxy-bg):not(.live-galaxy-bg-clip) {
+[data-live='on'] .live-galaxy-card > :not(.galaxy-bg-root):not(.live-galaxy-bg-clip) {
   position: relative;
   z-index: 2;
 }
@@ -54,167 +284,8 @@
   z-index: 0;
 }
 
-[data-live='on'] .live-galaxy-bg {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(
-    ellipse 125% 115% at 22% 14%,
-    #111b2e 0%,
-    #0b1120 46%,
-    #060911 100%
-  );
-}
-
-[data-live='on'] .live-galaxy-nebula {
-  position: absolute;
-  inset: -12%;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 64% 48% at 18% 82%,
-      rgba(16, 185, 129, 0.24) 0%,
-      rgba(16, 185, 129, 0) 70%
-    ),
-    radial-gradient(
-      ellipse 56% 44% at 84% 22%,
-      rgba(139, 92, 246, 0.22) 0%,
-      rgba(139, 92, 246, 0) 68%
-    ),
-    radial-gradient(
-      ellipse 52% 40% at 54% 52%,
-      rgba(45, 212, 191, 0.16) 0%,
-      rgba(45, 212, 191, 0) 68%
-    );
-}
-
-[data-live='on'] .live-galaxy-curtain {
-  position: absolute;
-  inset: -18%;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-[data-live='on'] .live-galaxy-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-[data-live='on'] .live-galaxy-curtain-1 {
-  opacity: 0.62;
-  animation: liveGalaxyWave1 15s ease-in-out -3s infinite alternate;
-}
-
-[data-live='on'] .live-galaxy-curtain-2 {
-  opacity: 0.54;
-  animation: liveGalaxyWave2 21s ease-in-out -9s infinite alternate;
-}
-
-[data-live='on'] .live-galaxy-bg-calendar .live-galaxy-curtain-1 {
-  opacity: 0.78;
-}
-
-[data-live='on'] .live-galaxy-bg-calendar .live-galaxy-curtain-2 {
-  opacity: 0.68;
-}
-
-[data-live='on'] .live-galaxy-bg-header .live-galaxy-curtain-1 {
-  opacity: 0.56;
-}
-
-[data-live='on'] .live-galaxy-bg-header .live-galaxy-curtain-2 {
-  opacity: 0.48;
-}
-
-/* Subtle midnight readability vignette on cards & headers so deep black space dominates & text pops */
-[data-live='on'] .live-galaxy-bg-card::after,
-[data-live='on'] .live-galaxy-bg-header::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 110% 110% at 50% 50%,
-    rgba(6, 9, 17, 0.24) 0%,
-    rgba(6, 9, 17, 0.54) 100%
-  );
-}
-
-[data-live='on'] .live-galaxy-stars {
-  position: absolute;
-  inset: -6%;
-  width: 112%;
-  height: 112%;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-[data-live='on'] .live-galaxy-stars-a {
-  animation: liveGalaxyTwinkleA 4.4s ease-in-out infinite alternate;
-}
-
-[data-live='on'] .live-galaxy-stars-b {
-  animation: liveGalaxyTwinkleB 6.2s ease-in-out -2.4s infinite alternate;
-}
-
-@keyframes liveGalaxyWave1 {
-  0% {
-    transform: translate3d(-5%, 3%, 0) rotate(-3deg) scale(1.02);
-    opacity: 0.76;
-  }
-  50% {
-    transform: translate3d(2%, -2%, 0) rotate(1.5deg) scale(1.08);
-    opacity: 0.94;
-  }
-  100% {
-    transform: translate3d(6%, -4%, 0) rotate(4deg) scale(1.04);
-    opacity: 0.8;
-  }
-}
-
-@keyframes liveGalaxyWave2 {
-  0% {
-    transform: translate3d(5%, -3%, 0) rotate(3.5deg) scale(1.06);
-    opacity: 0.7;
-  }
-  50% {
-    transform: translate3d(-1%, 2%, 0) rotate(-1deg) scale(1.01);
-    opacity: 0.88;
-  }
-  100% {
-    transform: translate3d(-6%, 4%, 0) rotate(-4deg) scale(1.08);
-    opacity: 0.72;
-  }
-}
-
-@keyframes liveGalaxyTwinkleA {
-  0% {
-    opacity: 0.55;
-    transform: translate3d(-4px, -2px, 0) scale(1);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(4px, 2px, 0) scale(1.02);
-  }
-}
-
-@keyframes liveGalaxyTwinkleB {
-  0% {
-    opacity: 0.96;
-    transform: translate3d(3px, -3px, 0) scale(1.015);
-  }
-  100% {
-    opacity: 0.42;
-    transform: translate3d(-3px, 3px, 0) scale(0.99);
-  }
-}
-
 /* --------------------------------------------------------------------------
-   High-contrast dark-card typography & surface overrides inside Galaxy Cards
+   High-contrast dark-glass typography & surface overrides inside Galaxy Cards
    -------------------------------------------------------------------------- */
 [data-live='on'] .live-galaxy-card h1,
 [data-live='on'] .live-galaxy-card h2,
@@ -225,7 +296,7 @@
   color: #f8fafc;
 }
 
-/* Soften dark-brown text utilities inside galaxy cards to crisp starlight white/slate */
+/* Crisp starlight white & cool gray text inside galaxy cards */
 [data-live='on'] .live-galaxy-card [class~='text-[#5C3D2E]'],
 [data-live='on'] .live-galaxy-card [class~='text-[#5C3D2E]/80'],
 [data-live='on'] .live-galaxy-card [class~='text-[#5C3D2E]/85'] {
@@ -239,7 +310,7 @@
   color: #cbd5e1 !important;
 }
 
-/* Keep green wins luminous emerald & red losses luminous rose on midnight space */
+/* Profit green & Loss red stay luminous and unmistakable */
 [data-live='on'] .live-galaxy-card [class~='text-[#2F6B3A]'],
 [data-live='on'] .live-galaxy-card [class~='text-[#2E7D32]'],
 [data-live='on'] .live-galaxy-card [class~='text-[#14532d]'],
@@ -259,14 +330,15 @@
   color: #fde68a !important;
 }
 
-/* Inner pastel/cream boxes inside galaxy cards become sleek translucent midnight glass
-   (uses [class*=...] so Tailwind opacity modifiers like /60, /65, /70, /75, /85 also match!) */
+/* Inner boxes inside galaxy cards: dark glass rgba(10,15,20,0.55) + backdrop blur + 1px hairline border */
 [data-live='on'] .live-galaxy-card [class*='bg-[#FFFDF7]']:not(button):not(input):not([role='tooltip']),
 [data-live='on'] .live-galaxy-card [class*='bg-[#FFFBF2]']:not(button):not(input):not([role='tooltip']),
 [data-live='on'] .live-galaxy-card [class*='bg-[#FAF3E3]']:not(button):not(input):not([role='tooltip']),
 [data-live='on'] .live-galaxy-card [class*='bg-[#F8F3E6]']:not(button):not(input):not([role='tooltip']) {
-  background-color: rgba(15, 23, 42, 0.64) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  background-color: rgba(10, 15, 20, 0.55) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-live='on'] .live-galaxy-card [class*='bg-[#DCEEF2]']:not(button),
@@ -276,55 +348,70 @@
 [data-live='on'] .live-galaxy-card [class*='bg-[#F0DED4]']:not(button),
 [data-live='on'] .live-galaxy-card [class*='bg-[#F8D0CC]']:not(button),
 [data-live='on'] .live-galaxy-card [class*='bg-[#ece9f2]']:not(button) {
-  background-color: rgba(15, 23, 42, 0.66) !important;
-  border-color: rgba(148, 163, 184, 0.34) !important;
+  background-color: rgba(10, 15, 20, 0.58) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 [data-live='on'] .live-galaxy-card [class*='bg-[#BFE3C0]']:not(button),
 [data-live='on'] .live-galaxy-card [class*='bg-[#dcfce7]']:not(button) {
-  background-color: rgba(6, 78, 59, 0.56) !important;
-  border-color: rgba(52, 211, 153, 0.68) !important;
+  background-color: rgba(6, 78, 59, 0.48) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(52, 211, 153, 0.58) !important;
 }
 
 [data-live='on'] .live-galaxy-card [class*='bg-[#F5B8B0]']:not(button),
 [data-live='on'] .live-galaxy-card [class*='bg-[#fee2e2]']:not(button) {
-  background-color: rgba(127, 29, 29, 0.52) !important;
-  border-color: rgba(248, 113, 113, 0.68) !important;
+  background-color: rgba(127, 29, 29, 0.46) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(248, 113, 113, 0.58) !important;
 }
 
 [data-live='on'] .live-galaxy-card [class*='bg-[#F7E2A0]']:not(button) {
-  background-color: rgba(120, 53, 15, 0.52) !important;
-  border-color: rgba(251, 191, 36, 0.68) !important;
+  background-color: rgba(120, 53, 15, 0.48) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(251, 191, 36, 0.58) !important;
 }
 
-/* Borders inside galaxy cards switch from warm brown to crisp starry slate */
+/* Ensure crisp white/mint readability on BACKTEST > LOG Session Split emerald chips */
+[data-live='on'] .live-galaxy-card [data-testid^='bt-session-chip-'] {
+  color: #ecfdf5 !important;
+}
+
+/* Thin glass hairline borders inside galaxy cards */
 [data-live='on'] .live-galaxy-card [class*='border-[#8B5E3C]'],
 [data-live='on'] .live-galaxy-card [class*='border-[#7c748a]'] {
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* Interactive buttons inside galaxy cards: crisp high-contrast midnight / emerald / rose pills */
+/* Interactive buttons inside galaxy cards: dark glass pills */
 [data-live='on'] .live-galaxy-card button:not(.live-galaxy-day-cell) {
-  border-color: rgba(255, 255, 255, 0.28) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
 }
 
 [data-live='on'] .live-galaxy-card button[class*='bg-[#FFFDF7]']:not(.live-galaxy-day-cell),
 [data-live='on'] .live-galaxy-card button[class*='bg-[#FFFBF2]']:not(.live-galaxy-day-cell),
 [data-live='on'] .live-galaxy-card button[class*='bg-[#FAF3E3]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(15, 23, 42, 0.76) !important;
+  background-color: rgba(10, 15, 20, 0.65) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #f8fafc !important;
 }
 
 [data-live='on'] .live-galaxy-card button[class*='bg-[#BFE3C0]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(16, 185, 129, 0.34) !important;
-  border-color: rgba(52, 211, 153, 0.82) !important;
+  background-color: rgba(16, 185, 129, 0.3) !important;
+  border-color: rgba(52, 211, 153, 0.78) !important;
   color: #ecfdf5 !important;
 }
 
 [data-live='on'] .live-galaxy-card button[class*='bg-[#F5B8B0]']:not(.live-galaxy-day-cell),
 [data-live='on'] .live-galaxy-card button[class*='bg-[#F8D0CC]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(153, 27, 27, 0.54) !important;
-  border-color: rgba(248, 113, 113, 0.82) !important;
+  background-color: rgba(153, 27, 27, 0.48) !important;
+  border-color: rgba(248, 113, 113, 0.78) !important;
   color: #fecaca !important;
 }
 
@@ -333,18 +420,20 @@
 [data-live='on'] .live-galaxy-card button[class*='bg-[#E2DCEB]']:not(.live-galaxy-day-cell),
 [data-live='on'] .live-galaxy-card button[class*='bg-[#E8E0A9]']:not(.live-galaxy-day-cell),
 [data-live='on'] .live-galaxy-card button[class*='bg-[#ece9f2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(30, 41, 59, 0.82) !important;
-  border-color: rgba(148, 163, 184, 0.5) !important;
+  background-color: rgba(10, 15, 20, 0.65) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, 0.16) !important;
   color: #f8fafc !important;
 }
 
 /* Selected weekday button in TODAY Habit Row inside galaxy card */
 [data-live='on'] .live-galaxy-card button[data-live-selected='true'] {
-  background-color: rgba(45, 212, 191, 0.22) !important;
-  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.72) !important;
+  background-color: rgba(0, 255, 157, 0.16) !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.65) !important;
 }
 
-/* Journal indicator dot in dark galaxy calendars stays bright starlight instead of dark brown */
+/* Journal indicator dot in dark galaxy calendars stays bright starlight */
 [data-live='on'] .live-galaxy-calendar [class~='bg-[#5C3D2E]'] {
   background-color: #e2e8f0 !important;
 }
@@ -356,18 +445,22 @@
 
 /* Textareas inside dark galaxy cards (e.g. Backtest LOG THIS ATTEMPT notes) */
 [data-live='on'] .live-galaxy-card textarea {
-  background-color: rgba(15, 23, 42, 0.72) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  background-color: rgba(10, 15, 20, 0.62) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.12) !important;
   color: #f8fafc !important;
 }
 
 [data-live='on'] .live-galaxy-card textarea::placeholder {
-  color: rgba(203, 213, 225, 0.65) !important;
+  color: rgba(203, 213, 225, 0.62) !important;
 }
 
 /* Popover / tooltip surfaces inside galaxy cards stay crisp opaque cream with dark text */
 [data-live='on'] .live-galaxy-card .overlay-popover-surface {
   background-color: #fffbf2 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-color: #8b5e3c !important;
   color: #5c3d2e !important;
 }
@@ -387,113 +480,124 @@
   color: #14532d !important;
 }
 
-/* Today ring inside galaxy card glows bright teal-white instead of brown */
+/* Today ring inside galaxy card glows bright emerald-white */
 [data-live='on'] .live-galaxy-card .live-today-ring::after {
-  border-color: #5eead4;
+  border-color: #34d399;
 }
 
 /* --------------------------------------------------------------------------
-   CALENDAR GALAXY GRID (HISTORY CalendarHeatmap & BACKTEST > DAYS Calendar)
-   Matches reference video: translucent dark cells revealing waving aurora
-   behind the grid, with glowing emerald win days & crimson loss days!
+   CALENDAR DARK-GLASS GRID (HISTORY CalendarHeatmap & BACKTEST > DAYS Calendar)
+   Semi-transparent dark glass cells (rgba(10,15,20,0.55) + blur(12px) +
+   1px rgba(255,255,255,0.08)) letting the blurred green aurora & stars shine through!
    -------------------------------------------------------------------------- */
 [data-live='on'] .live-galaxy-calendar.bt-days-cal-panel {
   padding: 10px;
   border-radius: 14px;
-  border: 2px solid #334155;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 [data-live='on'] .live-galaxy-calendar .shared-cal-box {
   background-color: transparent !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-}
-
-/* Status circles inside dark calendar cells stay vibrant & readable */
-[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell > div {
-  background-color: rgba(15, 23, 42, 0.52) !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
-}
-
-[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='win'] > div {
-  background-color: rgba(16, 185, 129, 0.34) !important;
-  border-color: rgba(52, 211, 153, 0.85) !important;
-  color: #ecfdf5 !important;
-}
-
-[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='loss'] > div {
-  background-color: rgba(239, 68, 68, 0.34) !important;
-  border-color: rgba(248, 113, 113, 0.85) !important;
-  color: #fef2f2 !important;
-}
-
-[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='almost'] > div {
-  background-color: rgba(245, 158, 11, 0.34) !important;
-  border-color: rgba(251, 191, 36, 0.85) !important;
-  color: #fffbeb !important;
-}
-
-[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='flat'] > div {
-  background-color: rgba(139, 92, 246, 0.32) !important;
-  border-color: rgba(196, 181, 253, 0.8) !important;
-  color: #f5f3ff !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-live='on'] .live-galaxy-calendar .shared-cal-header {
-  background-color: rgba(15, 23, 42, 0.52) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(10, 15, 20, 0.55) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-live='on'] .live-galaxy-calendar .shared-cal-strip {
-  background-color: rgba(15, 23, 42, 0.72) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  background-color: rgba(10, 15, 20, 0.65) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* Base translucent calendar day cell */
+/* Base dark-glass calendar day cell */
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell {
-  background-color: rgba(15, 23, 42, 0.54) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
+  background-color: rgba(10, 15, 20, 0.52) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
   color: #e2e8f0 !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='win'] {
-  background-color: rgba(16, 185, 129, 0.28) !important;
-  border-color: rgba(52, 211, 153, 0.72) !important;
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  border: 1.5px solid rgba(52, 211, 153, 0.72) !important;
   color: #ecfdf5 !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='loss'] {
-  background-color: rgba(239, 68, 68, 0.28) !important;
-  border-color: rgba(248, 113, 113, 0.74) !important;
+  background-color: rgba(220, 38, 38, 0.24) !important;
+  border: 1.5px solid rgba(248, 113, 113, 0.68) !important;
   color: #fef2f2 !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='almost'] {
-  background-color: rgba(245, 158, 11, 0.26) !important;
-  border-color: rgba(251, 191, 36, 0.74) !important;
+  background-color: rgba(245, 158, 11, 0.22) !important;
+  border: 1.5px solid rgba(251, 191, 36, 0.68) !important;
   color: #fffbeb !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='flat'] {
-  background-color: rgba(56, 189, 248, 0.22) !important;
-  border-color: rgba(125, 211, 252, 0.62) !important;
-  color: #f0f9ff !important;
+  background-color: rgba(20, 184, 166, 0.2) !important;
+  border: 1.5px solid rgba(45, 212, 191, 0.62) !important;
+  color: #f0fdfa !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-selected='true'] {
-  border-color: #ffffff !important;
-  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.7) !important;
+}
+
+/* Status circles inside dark-glass calendar cells */
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell > div {
+  background-color: rgba(10, 15, 20, 0.45) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='win'] > div {
+  background-color: rgba(16, 185, 129, 0.36) !important;
+  border-color: rgba(52, 211, 153, 0.9) !important;
+  color: #ecfdf5 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='loss'] > div {
+  background-color: rgba(239, 68, 68, 0.36) !important;
+  border-color: rgba(248, 113, 113, 0.9) !important;
+  color: #fef2f2 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='almost'] > div {
+  background-color: rgba(245, 158, 11, 0.36) !important;
+  border-color: rgba(251, 191, 36, 0.9) !important;
+  color: #fffbeb !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='flat'] > div {
+  background-color: rgba(20, 184, 166, 0.34) !important;
+  border-color: rgba(45, 212, 191, 0.85) !important;
+  color: #f0fdfa !important;
 }
 
 /* Modal header galaxy strip */
 [data-live='on'] .live-galaxy-header {
-  border-bottom-color: rgba(148, 163, 184, 0.34) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.14) !important;
   box-shadow: none;
 }
 
-/* Reduced motion: freeze galaxy aurora & stars into a calm still starry sky (zero motion) */
-:root[data-live='on'][data-live-reduced='true'] .live-galaxy-curtain,
-:root[data-live='on'][data-live-reduced='true'] .live-galaxy-stars {
+/* Reduced motion: freeze aurora curtains to calm still northern lights (zero movement) */
+:root[data-live='on'][data-live-reduced='true'] .galaxy-aurora-curtain {
   animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .galaxy-aurora-curtain {
+    animation: none !important;
+  }
 }
 
 :root[data-live='on'][data-live-reduced='true'] *,
@@ -505,7 +609,7 @@
 
 /* Print safety: hide galaxy backgrounds and restore crisp printable cream/white */
 @media print {
-  [data-live='on'] .live-galaxy-bg,
+  .galaxy-bg-root,
   [data-live='on'] .live-galaxy-bg-clip {
     display: none !important;
   }
@@ -520,6 +624,7 @@
   [data-live='on'] .live-galaxy-card * {
     color: #111827 !important;
     background-color: transparent !important;
+    backdrop-filter: none !important;
   }
 }
 
