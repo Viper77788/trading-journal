@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { GalaxyAuroraBg } from './live/GalaxyAuroraBg';
 
 // ============================================================================
 // ONE SHARED Z-INDEX SCALE ACROSS THE ENTIRE APP
@@ -365,8 +366,9 @@ export const OverlayHeader: React.FC<OverlayHeaderProps> = ({
     <div className="shrink-0">
       <header
         data-testid={testId}
-        className="h-[56px] min-h-[56px] max-h-[56px] px-4 bg-[#5C3D2E] text-[#FFFBF2] flex items-center justify-between gap-3"
+        className="live-galaxy-card live-galaxy-header h-[56px] min-h-[56px] max-h-[56px] px-4 bg-[#5C3D2E] text-[#FFFBF2] flex items-center justify-between gap-3"
       >
+        <GalaxyAuroraBg variant="header" />
         <div className="flex items-center gap-2.5 min-w-0">
           {icon && <span className="shrink-0 text-[#FFFBF2]">{icon}</span>}
           <div className="min-w-0 flex flex-col justify-center">

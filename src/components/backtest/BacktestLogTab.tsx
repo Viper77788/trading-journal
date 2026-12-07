@@ -62,6 +62,7 @@ import { ChartThumb } from '../ChartThumbnail';
 import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 import { NoTradePopover } from './NoTradePopover';
+import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 
 const LazyBacktestQuickAddModal = React.lazy(
   () => import('./BacktestQuickAddModal')
@@ -1567,8 +1568,9 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
         {/* RIGHT COLUMN (~34%): "THIS ATTEMPT" SUMMARY & NOTES CARD */}
         <aside
           data-testid="backtest-this-attempt-card"
-          className="paper-sheet flex flex-col min-h-0 overflow-hidden"
+          className="live-galaxy-card paper-sheet flex flex-col min-h-0 overflow-hidden"
         >
+          <GalaxyAuroraBg variant="card" />
           {/* Fixed 44px Lavender Header */}
           <div className="h-[44px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
             <h2 className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] m-0 whitespace-nowrap">

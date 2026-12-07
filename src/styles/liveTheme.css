@@ -16,223 +16,447 @@
   --live-enter: 220ms;
 }
 
-/* Central AURORA strength tuning tokens (all in one place) */
-:root[data-live='on'][data-live-style='aurora'] {
-  --live-ribbon-opacity: 0.55;
-  --live-shell-alpha: 0.78;
-  --live-panel-alpha: 0.88;
-}
-
-:root[data-live='on'][data-live-style='aurora'][data-live-strength='soft'] {
-  --live-ribbon-opacity: 0.35;
-  --live-shell-alpha: 0.88;
-  --live-panel-alpha: 0.94;
-}
-
-:root[data-live='on'][data-live-style='aurora'][data-live-strength='medium'] {
-  --live-ribbon-opacity: 0.55;
-  --live-shell-alpha: 0.78;
-  --live-panel-alpha: 0.88;
-}
-
-:root[data-live='on'][data-live-style='aurora'][data-live-strength='rich'] {
-  --live-ribbon-opacity: 0.75;
-  --live-shell-alpha: 0.68;
-  --live-panel-alpha: 0.82;
-}
-
 /* ==========================================================================
-   PHASE 2A: AMBIENT BACKGROUND (two soft radial blobs, translate-only drift)
+   BLACK GALAXY + AURORA BOREALIS HIGHLIGHT CARDS
+   - Rest of the website remains solid warm cream paper (#FFFBF2 / #FFFDF7).
+   - Highlight cards, calendars, and modal headers transform into deep
+     midnight space (#090D16) with twinkling pinpoint stars and flowing
+     emerald, teal, cyan & violet aurora borealis curtains.
+   - Strictly GPU transform & opacity only (ZERO blur filter, ZERO
+     backdrop-filter, ZERO mix-blend-mode).
    ========================================================================== */
-[data-live='on'] .app-viewport-shell {
+
+[data-live='on'] .live-galaxy-card {
   position: relative;
-  z-index: 1;
-  background-color: transparent;
+  isolation: isolate;
+  background-color: #090d16 !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+  box-shadow: 0 10px 26px rgba(9, 13, 22, 0.28);
 }
 
-[data-live='on'] .live-ambient-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
+[data-live='on'] .live-galaxy-card:not(.overflow-visible) {
   overflow: hidden;
-  contain: strict;
 }
 
-[data-live='on'] .live-ambient-blob {
+/* Ensure all card foreground content sits above the galaxy background layer */
+[data-live='on'] .live-galaxy-card > :not(.live-galaxy-bg):not(.live-galaxy-bg-clip) {
+  position: relative;
+  z-index: 2;
+}
+
+[data-live='on'] .live-galaxy-bg-clip {
   position: absolute;
-  border-radius: 9999px;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
-  will-change: translate;
+  z-index: 0;
 }
 
-[data-live='on'] .live-ambient-blob-peach {
-  width: 62vmax;
-  height: 62vmax;
-  top: -18vmax;
-  left: -12vmax;
-  background: radial-gradient(
-    circle at center,
-    rgba(242, 210, 155, 0.22) 0%,
-    rgba(242, 210, 155, 0.1) 42%,
-    rgba(242, 210, 155, 0) 72%
-  );
-  animation: liveBlobDriftPeach 48s ease-in-out infinite alternate;
-}
-
-[data-live='on'] .live-ambient-blob-blue {
-  width: 60vmax;
-  height: 60vmax;
-  right: -14vmax;
-  bottom: -20vmax;
-  background: radial-gradient(
-    circle at center,
-    rgba(220, 238, 242, 0.22) 0%,
-    rgba(220, 238, 242, 0.1) 42%,
-    rgba(220, 238, 242, 0) 72%
-  );
-  animation: liveBlobDriftBlue 58s ease-in-out infinite alternate;
-}
-
-@keyframes liveBlobDriftPeach {
-  from {
-    translate: 0px 0px;
-  }
-  to {
-    translate: 54px 40px;
-  }
-}
-
-@keyframes liveBlobDriftBlue {
-  from {
-    translate: 0px 0px;
-  }
-  to {
-    translate: -56px -44px;
-  }
-}
-
-/* On touch devices and tablet/phone layouts, run ONLY ONE ambient layer */
-@media (hover: none), (pointer: coarse) {
-  [data-live='on'] .live-ambient-blob-blue {
-    display: none;
-  }
-}
-
-[data-live='on'][data-layout='tablet'] .live-ambient-blob-blue,
-[data-live='on'] [data-layout='tablet'] ~ .live-ambient-layer .live-ambient-blob-blue {
-  display: none;
-}
-
-/* ==========================================================================
-   AURORA PHASE 2: 4-LAYER FLOWING SILK RIBBONS (GPU transform & opacity only)
-   - Strictly scoped under [data-live='on'][data-live-style='aurora']
-   - Zero blur filter, zero mix-blend-mode, zero layout/paint
-   ========================================================================== */
-[data-live='on'][data-live-style='aurora'] .live-aurora-layer {
-  opacity: var(--live-ribbon-opacity);
-  transition: opacity 260ms var(--live-ease);
-}
-
-[data-live='on'][data-live-style='aurora'] .live-aurora-plane {
+[data-live='on'] .live-galaxy-bg {
   position: absolute;
-  width: 120vw;
-  height: 120vh;
-  left: -10vw;
-  top: -10vh;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
-  will-change: transform;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse 125% 115% at 22% 14%,
+    #111b2e 0%,
+    #0b1120 46%,
+    #060911 100%
+  );
 }
 
-[data-live='on'][data-live-style='aurora'] .live-aurora-svg {
+[data-live='on'] .live-galaxy-nebula {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 64% 48% at 18% 82%,
+      rgba(16, 185, 129, 0.24) 0%,
+      rgba(16, 185, 129, 0) 70%
+    ),
+    radial-gradient(
+      ellipse 56% 44% at 84% 22%,
+      rgba(139, 92, 246, 0.22) 0%,
+      rgba(139, 92, 246, 0) 68%
+    ),
+    radial-gradient(
+      ellipse 52% 40% at 54% 52%,
+      rgba(45, 212, 191, 0.16) 0%,
+      rgba(45, 212, 191, 0) 68%
+    );
+}
+
+[data-live='on'] .live-galaxy-curtain {
+  position: absolute;
+  inset: -18%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+[data-live='on'] .live-galaxy-svg {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-[data-live='on'][data-live-style='aurora'] .live-aurora-plane-1 {
-  animation: liveAuroraDrift1 38s ease-in-out -6s infinite alternate;
+[data-live='on'] .live-galaxy-curtain-1 {
+  opacity: 0.88;
+  animation: liveGalaxyWave1 15s ease-in-out -3s infinite alternate;
 }
 
-[data-live='on'][data-live-style='aurora'] .live-aurora-plane-2 {
-  animation: liveAuroraDrift2 46s ease-in-out -17s infinite alternate;
+[data-live='on'] .live-galaxy-curtain-2 {
+  opacity: 0.78;
+  animation: liveGalaxyWave2 21s ease-in-out -9s infinite alternate;
 }
 
-[data-live='on'][data-live-style='aurora'] .live-aurora-plane-3 {
-  animation: liveAuroraDrift3 54s ease-in-out -29s infinite alternate;
+[data-live='on'] .live-galaxy-bg-header .live-galaxy-curtain-1 {
+  opacity: 0.8;
 }
 
-[data-live='on'][data-live-style='aurora'] .live-aurora-plane-4 {
-  animation: liveAuroraDrift4 62s ease-in-out -41s infinite alternate;
+[data-live='on'] .live-galaxy-bg-header .live-galaxy-curtain-2 {
+  opacity: 0.7;
 }
 
-[data-live='on'][data-live-style='aurora'] .live-aurora-lightband {
+[data-live='on'] .live-galaxy-stars {
   position: absolute;
-  width: 140vw;
-  height: 140vh;
-  left: -20vw;
-  top: -20vh;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
   pointer-events: none;
   will-change: transform, opacity;
-  background: linear-gradient(
-    122deg,
-    rgba(255, 253, 247, 0) 34%,
-    rgba(255, 253, 247, 0.85) 50%,
-    rgba(255, 253, 247, 0) 66%
-  );
-  animation: liveAuroraLightBand 24s ease-in-out -9s infinite alternate;
 }
 
-@keyframes liveAuroraDrift1 {
-  from {
-    transform: translate3d(-3.5%, 2.5%, 0) rotate(-2.5deg) scale(1);
-  }
-  to {
-    transform: translate3d(3.5%, -2.5%, 0) rotate(2.5deg) scale(1.055);
-  }
+[data-live='on'] .live-galaxy-stars-a {
+  animation: liveGalaxyTwinkleA 4.4s ease-in-out infinite alternate;
 }
 
-@keyframes liveAuroraDrift2 {
-  from {
-    transform: translate3d(3.5%, -2%, 0) rotate(3deg) scale(1.05);
-  }
-  to {
-    transform: translate3d(-3.5%, 3%, 0) rotate(-3deg) scale(1);
-  }
+[data-live='on'] .live-galaxy-stars-b {
+  animation: liveGalaxyTwinkleB 6.2s ease-in-out -2.4s infinite alternate;
 }
 
-@keyframes liveAuroraDrift3 {
-  from {
-    transform: translate3d(-3%, -3%, 0) rotate(-3.5deg) scale(1.01);
+@keyframes liveGalaxyWave1 {
+  0% {
+    transform: translate3d(-5%, 3%, 0) rotate(-3deg) scale(1.02);
+    opacity: 0.76;
   }
-  to {
-    transform: translate3d(3.5%, 2.5%, 0) rotate(3.5deg) scale(1.06);
+  50% {
+    transform: translate3d(2%, -2%, 0) rotate(1.5deg) scale(1.08);
+    opacity: 0.94;
+  }
+  100% {
+    transform: translate3d(6%, -4%, 0) rotate(4deg) scale(1.04);
+    opacity: 0.8;
   }
 }
 
-@keyframes liveAuroraDrift4 {
-  from {
-    transform: translate3d(3%, 3%, 0) rotate(2.5deg) scale(1.04);
+@keyframes liveGalaxyWave2 {
+  0% {
+    transform: translate3d(5%, -3%, 0) rotate(3.5deg) scale(1.06);
+    opacity: 0.7;
   }
-  to {
-    transform: translate3d(-3.5%, -2.5%, 0) rotate(-2.5deg) scale(1);
+  50% {
+    transform: translate3d(-1%, 2%, 0) rotate(-1deg) scale(1.01);
+    opacity: 0.88;
   }
-}
-
-@keyframes liveAuroraLightBand {
-  from {
-    transform: translate3d(-16%, 8%, 0);
-    opacity: 0.12;
-  }
-  to {
-    transform: translate3d(16%, -8%, 0);
-    opacity: 0.22;
+  100% {
+    transform: translate3d(-6%, 4%, 0) rotate(-4deg) scale(1.08);
+    opacity: 0.72;
   }
 }
 
-/* Reduced motion: freeze AURORA into ONE calm still wash (zero movement) */
-:root[data-live='on'][data-live-reduced='true'] .live-aurora-plane,
-:root[data-live='on'][data-live-reduced='true'] .live-aurora-lightband {
+@keyframes liveGalaxyTwinkleA {
+  0% {
+    opacity: 0.55;
+    transform: translate3d(-4px, -2px, 0) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(4px, 2px, 0) scale(1.02);
+  }
+}
+
+@keyframes liveGalaxyTwinkleB {
+  0% {
+    opacity: 0.96;
+    transform: translate3d(3px, -3px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 0.42;
+    transform: translate3d(-3px, 3px, 0) scale(0.99);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   High-contrast dark-card typography & surface overrides inside Galaxy Cards
+   -------------------------------------------------------------------------- */
+[data-live='on'] .live-galaxy-card h1,
+[data-live='on'] .live-galaxy-card h2,
+[data-live='on'] .live-galaxy-card h3,
+[data-live='on'] .live-galaxy-card h4,
+[data-live='on'] .live-galaxy-card p,
+[data-live='on'] .live-galaxy-card label {
+  color: #f8fafc;
+}
+
+/* Soften dark-brown text utilities inside galaxy cards to crisp starlight white/slate */
+[data-live='on'] .live-galaxy-card [class~='text-[#5C3D2E]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#5C3D2E]/80'],
+[data-live='on'] .live-galaxy-card [class~='text-[#5C3D2E]/85'] {
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='text-[#8B5E3C]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#8B5E3C]/80'],
+[data-live='on'] .live-galaxy-card [class~='text-[#8B5E3C]/75'],
+[data-live='on'] .live-galaxy-card [class~='text-[#6B5B4D]'] {
+  color: #cbd5e1 !important;
+}
+
+/* Keep green wins luminous emerald & red losses luminous rose on midnight space */
+[data-live='on'] .live-galaxy-card [class~='text-[#2F6B3A]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#2E7D32]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#14532d]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#166534]'] {
+  color: #6ee7b7 !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='text-[#9B2C20]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#A63429]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#C62828]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#7f1d1d]'] {
+  color: #fca5a5 !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='text-[#92400E]'],
+[data-live='on'] .live-galaxy-card [class~='text-[#B45309]'] {
+  color: #fde68a !important;
+}
+
+/* Inner pastel/cream boxes inside galaxy cards become sleek translucent midnight glass */
+[data-live='on'] .live-galaxy-card [class~='bg-[#FFFDF7]']:not(button):not(input):not([role='tooltip']),
+[data-live='on'] .live-galaxy-card [class~='bg-[#FFFBF2]']:not(button):not(input):not([role='tooltip']),
+[data-live='on'] .live-galaxy-card [class~='bg-[#FAF3E3]']:not(button):not(input):not([role='tooltip']),
+[data-live='on'] .live-galaxy-card [class~='bg-[#F8F3E6]']:not(button):not(input):not([role='tooltip']) {
+  background-color: rgba(15, 23, 42, 0.58) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='bg-[#DCEEF2]']:not(button),
+[data-live='on'] .live-galaxy-card [class~='bg-[#E2DCEB]']:not(button),
+[data-live='on'] .live-galaxy-card [class~='bg-[#F2D29B]']:not(button),
+[data-live='on'] .live-galaxy-card [class~='bg-[#E8E0A9]']:not(button),
+[data-live='on'] .live-galaxy-card [class~='bg-[#F0DED4]']:not(button),
+[data-live='on'] .live-galaxy-card [class~='bg-[#F8D0CC]']:not(button) {
+  background-color: rgba(15, 23, 42, 0.64) !important;
+  border-color: rgba(148, 163, 184, 0.34) !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='bg-[#BFE3C0]']:not(button) {
+  background-color: rgba(16, 185, 129, 0.24) !important;
+  border-color: rgba(52, 211, 153, 0.6) !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='bg-[#F5B8B0]']:not(button) {
+  background-color: rgba(239, 68, 68, 0.24) !important;
+  border-color: rgba(248, 113, 113, 0.6) !important;
+}
+
+[data-live='on'] .live-galaxy-card [class~='bg-[#F7E2A0]']:not(button) {
+  background-color: rgba(245, 158, 11, 0.24) !important;
+  border-color: rgba(251, 191, 36, 0.6) !important;
+}
+
+/* Borders inside galaxy cards switch from warm brown to crisp starry slate */
+[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]'],
+[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/30'],
+[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/40'],
+[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/50'],
+[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/20'] {
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Interactive buttons inside galaxy cards: crisp high-contrast midnight / emerald / rose pills */
+[data-live='on'] .live-galaxy-card button:not(.live-galaxy-day-cell) {
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+[data-live='on'] .live-galaxy-card button[class~='bg-[#FFFDF7]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class~='bg-[#FFFBF2]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class~='bg-[#FAF3E3]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-galaxy-card button[class~='bg-[#BFE3C0]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(16, 185, 129, 0.34) !important;
+  border-color: rgba(52, 211, 153, 0.82) !important;
+  color: #ecfdf5 !important;
+}
+
+[data-live='on'] .live-galaxy-card button[class~='bg-[#F5B8B0]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(239, 68, 68, 0.34) !important;
+  border-color: rgba(248, 113, 113, 0.82) !important;
+  color: #fef2f2 !important;
+}
+
+[data-live='on'] .live-galaxy-card button[class~='bg-[#DCEEF2]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class~='bg-[#F2D29B]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class~='bg-[#E2DCEB]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class~='bg-[#E8E0A9]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(30, 41, 59, 0.78) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+  color: #f8fafc !important;
+}
+
+/* Keep SVG icons crisp inside dark galaxy buttons */
+[data-live='on'] .live-galaxy-card button svg {
+  color: inherit;
+}
+
+/* Textareas inside dark galaxy cards (e.g. Backtest LOG THIS ATTEMPT notes) */
+[data-live='on'] .live-galaxy-card textarea {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-galaxy-card textarea::placeholder {
+  color: rgba(203, 213, 225, 0.65) !important;
+}
+
+/* Popover / tooltip surfaces inside galaxy cards stay crisp opaque cream with dark text */
+[data-live='on'] .live-galaxy-card .overlay-popover-surface {
+  background-color: #fffbf2 !important;
+  border-color: #8b5e3c !important;
+  color: #5c3d2e !important;
+}
+
+[data-live='on'] .live-galaxy-card .overlay-popover-surface * {
+  color: #5c3d2e !important;
+}
+
+[data-live='on'] .live-galaxy-card .overlay-popover-surface button[class~='bg-[#FFFDF7]'] {
+  background-color: #fffdf7 !important;
+  border-color: #8b5e3c !important;
+}
+
+[data-live='on'] .live-galaxy-card .overlay-popover-surface button[class~='bg-[#BFE3C0]'] {
+  background-color: #bfe3c0 !important;
+  border-color: #2f6b3a !important;
+  color: #14532d !important;
+}
+
+/* Today ring inside galaxy card glows bright teal-white instead of brown */
+[data-live='on'] .live-galaxy-card .live-today-ring::after {
+  border-color: #5eead4;
+}
+
+/* --------------------------------------------------------------------------
+   CALENDAR GALAXY GRID (HISTORY CalendarHeatmap & BACKTEST > DAYS Calendar)
+   Matches reference video: translucent dark cells revealing waving aurora
+   behind the grid, with glowing emerald win days & crimson loss days!
+   -------------------------------------------------------------------------- */
+[data-live='on'] .live-galaxy-calendar.bt-days-cal-panel {
+  padding: 10px;
+  border-radius: 14px;
+  border: 2px solid #334155;
+}
+
+[data-live='on'] .live-galaxy-calendar .shared-cal-box {
+  background-color: transparent !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Status circles inside dark calendar cells stay vibrant & readable */
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell > div {
+  background-color: rgba(15, 23, 42, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='win'] > div {
+  background-color: rgba(16, 185, 129, 0.34) !important;
+  border-color: rgba(52, 211, 153, 0.85) !important;
+  color: #ecfdf5 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='loss'] > div {
+  background-color: rgba(239, 68, 68, 0.34) !important;
+  border-color: rgba(248, 113, 113, 0.85) !important;
+  color: #fef2f2 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='almost'] > div {
+  background-color: rgba(245, 158, 11, 0.34) !important;
+  border-color: rgba(251, 191, 36, 0.85) !important;
+  color: #fffbeb !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='flat'] > div {
+  background-color: rgba(139, 92, 246, 0.32) !important;
+  border-color: rgba(196, 181, 253, 0.8) !important;
+  color: #f5f3ff !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .shared-cal-header {
+  background-color: rgba(15, 23, 42, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-live='on'] .live-galaxy-calendar .shared-cal-strip {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Base translucent calendar day cell */
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell {
+  background-color: rgba(15, 23, 42, 0.54) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  color: #e2e8f0 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='win'] {
+  background-color: rgba(16, 185, 129, 0.28) !important;
+  border-color: rgba(52, 211, 153, 0.72) !important;
+  color: #ecfdf5 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='loss'] {
+  background-color: rgba(239, 68, 68, 0.28) !important;
+  border-color: rgba(248, 113, 113, 0.74) !important;
+  color: #fef2f2 !important;
+}
+
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='almost'] {
+  background-color: rgba(245, 158, 11, 0.26) !important;
+  border-color: rgba(251, 191, 36, 0.74) !important;
+  color: #fffbeb !important;
+}
+
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='flat'] {
+  background-color: rgba(56, 189, 248, 0.22) !important;
+  border-color: rgba(125, 211, 252, 0.62) !important;
+  color: #f0f9ff !important;
+}
+
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-selected='true'] {
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.78) !important;
+}
+
+/* Modal header galaxy strip */
+[data-live='on'] .live-galaxy-header {
+  border-bottom-color: rgba(148, 163, 184, 0.34) !important;
+  box-shadow: none;
+}
+
+/* Reduced motion: freeze galaxy aurora & stars into a calm still starry sky (zero motion) */
+:root[data-live='on'][data-live-reduced='true'] .live-galaxy-curtain,
+:root[data-live='on'][data-live-reduced='true'] .live-galaxy-stars {
   animation: none !important;
 }
 
@@ -243,211 +467,23 @@
   transition: none !important;
 }
 
-/* ==========================================================================
-   AURORA PHASE 3: THREE-TIER SEE-THROUGH PAPER, LIGHT EDGE & PANEL SHEEN
-   - Strictly scoped under [data-live='on'][data-live-style='aurora']
-   - ZERO backdrop-filter, ZERO filter: blur, ZERO mix-blend-mode
-   - TIER 1: .paper-sheet outer frames -> --live-shell-alpha
-   - TIER 2: inner cream/pastel cards & bars -> --live-panel-alpha
-   - TIER 3: buttons, inputs, chips, status cells, result pills, charts,
-     popovers, dialogs, toasts -> 100% OPAQUE & unchanged
-   ========================================================================== */
-
-/* TIER 1: Outer paper frames */
-[data-live='on'][data-live-style='aurora'] .paper-sheet:not([role='dialog']) {
-  position: relative;
-  isolation: isolate;
-  background-color: rgba(255, 253, 247, 0.78);
-  background-color: color-mix(
-    in srgb,
-    var(--bg-paper) calc(var(--live-shell-alpha) * 100%),
-    transparent
-  );
-}
-
-/* Static 1px top & left white inner highlight on Tier 1 & Tier 2 frames */
-[data-live='on'][data-live-style='aurora'] .paper-sheet:not([role='dialog'])::before,
-[data-live='on'][data-live-style='aurora'] .app-header-bar::before,
-[data-live='on'][data-live-style='aurora'] .backtest-subtabs-sticky-row::before,
-[data-live='on'][data-live-style='aurora'] .compare-sticky-bar::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border-top: 1px solid rgba(255, 255, 255, 0.55);
-  border-left: 1px solid rgba(255, 255, 255, 0.55);
-  pointer-events: none;
-  z-index: 1;
-}
-
-/* Tier 1 soft diagonal light sweep UNDER panel content (max 2 panels at once, 14s, opacity <= 0.2) */
-[data-live='on'][data-live-style='aurora'] .paper-sheet[data-live-panel-sheen]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 44%;
-  pointer-events: none;
-  z-index: -1;
-  background: linear-gradient(
-    114deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.2) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  opacity: 0;
-  transform: translate3d(-135%, 0, 0);
-  animation: livePanelSheen 14s var(--live-ease) infinite;
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet[data-live-panel-sheen='1']::after {
-  animation-delay: 1.4s;
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet[data-live-panel-sheen='2']::after {
-  animation-delay: 8.4s;
-}
-
-@keyframes livePanelSheen {
-  0% {
-    opacity: 0;
-    transform: translate3d(-135%, 0, 0);
-  }
-  1.4% {
-    opacity: 1;
-  }
-  9.2% {
-    opacity: 1;
-    transform: translate3d(265%, 0, 0);
-  }
-  10%,
-  100% {
-    opacity: 0;
-    transform: translate3d(265%, 0, 0);
-  }
-}
-
-/* TIER 2: Header bars & inner non-interactive cards/pastel bars at --live-panel-alpha */
-[data-live='on'][data-live-style='aurora'] .app-header-bar {
-  position: relative;
-}
-
-[data-live='on'][data-live-style='aurora'] .app-header-bar,
-[data-live='on'][data-live-style='aurora'] .backtest-subtabs-sticky-row,
-[data-live='on'][data-live-style='aurora'] .compare-sticky-bar {
-  background-color: rgba(255, 253, 247, 0.88);
-  background-color: color-mix(
-    in srgb,
-    var(--bg-paper) calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not(.overlay-popover-surface):not([data-status]):not([data-outcome]):not([data-tone]):not(.recharts-wrapper)[class~='bg-[#FFFDF7]'] {
-  background-color: rgba(255, 253, 247, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #fffdf7 calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not(.overlay-popover-surface):not([data-status]):not([data-outcome]):not([data-tone]):not(.recharts-wrapper)[class~='bg-[#FFFBF2]'] {
-  background-color: rgba(255, 251, 242, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #fffbf2 calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#DCEEF2]'] {
-  background-color: rgba(220, 238, 242, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #dceef2 calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#F2D29B]'] {
-  background-color: rgba(242, 210, 155, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #f2d29b calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#E2DCEB]'] {
-  background-color: rgba(226, 220, 235, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #e2dceb calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#E8E0A9]'] {
-  background-color: rgba(232, 224, 169, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #e8e0a9 calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#F8D0CC]'] {
-  background-color: rgba(248, 208, 204, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #f8d0cc calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#F0DED4]'] {
-  background-color: rgba(240, 222, 212, 0.88);
-  background-color: color-mix(
-    in srgb,
-    #f0ded4 calc(var(--live-panel-alpha) * 100%),
-    transparent
-  );
-}
-
-/* TIER 3: Chart plot areas get an opaque cream backing so lines, bars, pies & axis labels stay crisp */
-[data-live='on'][data-live-style='aurora'] .recharts-responsive-container {
-  background-color: #fffdf7;
-  border-radius: 10px;
-}
-
-/* TIER 3: Popovers, menus, dialogs, tooltips & toasts stay 100% opaque */
-[data-live='on'][data-live-style='aurora'] .overlay-popover-surface,
-[data-live='on'][data-live-style='aurora'] [role='menu'],
-[data-live='on'][data-live-style='aurora'] [role='listbox'] {
-  background-color: #fffbf2;
-}
-
-/* COMPARE Practice (lavender) and Live (peach) side header bars stay distinct and high-contrast */
-[data-live='on'][data-live-style='aurora'] [data-testid^='bt-compare-pair-row-'] [class~='bg-[#E2DCEB]'] {
-  background-color: #e2dceb;
-}
-
-[data-live='on'][data-live-style='aurora'] [data-testid^='bt-compare-pair-row-'] [class~='bg-[#F2D29B]'] {
-  background-color: #f2d29b;
-}
-
-/* Print safety for AURORA: hide ribbons & restore 100% opaque paper backgrounds */
+/* Print safety: hide galaxy backgrounds and restore crisp printable cream/white */
 @media print {
-  [data-live='on'][data-live-style='aurora'] .live-aurora-layer,
-  [data-live='on'][data-live-style='aurora'] .paper-sheet::before,
-  [data-live='on'][data-live-style='aurora'] .paper-sheet::after {
+  [data-live='on'] .live-galaxy-bg,
+  [data-live='on'] .live-galaxy-bg-clip {
     display: none !important;
   }
 
-  [data-live='on'][data-live-style='aurora'] .paper-sheet,
-  [data-live='on'][data-live-style='aurora'] .app-header-bar,
-  [data-live='on'][data-live-style='aurora'] .paper-sheet * {
+  [data-live='on'] .live-galaxy-card {
     background-color: #ffffff !important;
+    color: #111827 !important;
+    border-color: #8b5e3c !important;
+    box-shadow: none !important;
+  }
+
+  [data-live='on'] .live-galaxy-card * {
+    color: #111827 !important;
+    background-color: transparent !important;
   }
 }
 

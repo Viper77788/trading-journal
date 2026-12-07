@@ -24,6 +24,7 @@ import {
 } from '../utils/formatters';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { AnimatedNumber } from '../components/animations/AnimatedNumber';
+import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
 
 interface FutureCalculatorProps {
   effectiveLayout?: EffectiveLayout;
@@ -486,7 +487,8 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
         <div className="future-results-panel paper-sheet p-3.5 panel-scroll space-y-3">
           {/* 4 Result Cards in ONE Row (sticky at top in tablet portrait) */}
           <div className="future-sticky-summary live-stagger-group grid grid-cols-2 xl:grid-cols-4 gap-2.5 bg-[#FFFDF7] z-10">
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+            <div className="live-galaxy-card px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+              <GalaxyAuroraBg variant="card" />
               <div className="text-[15px] sm:text-[16px] font-bold text-[#8B5E3C]">
                 Balance at the end
               </div>
@@ -498,7 +500,8 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
               </div>
             </div>
 
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+            <div className="live-galaxy-card px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+              <GalaxyAuroraBg variant="card" />
               <div className="text-[15px] sm:text-[16px] font-bold text-[#8B5E3C]">
                 Total profit
               </div>
@@ -516,7 +519,8 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
               </div>
             </div>
 
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+            <div className="live-galaxy-card px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+              <GalaxyAuroraBg variant="card" />
               <div className="text-[15px] sm:text-[16px] font-bold text-[#8B5E3C]">
                 Worst losing streak
               </div>
@@ -525,7 +529,8 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
               </div>
             </div>
 
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+            <div className="live-galaxy-card px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
+              <GalaxyAuroraBg variant="card" />
               <div className="text-[15px] sm:text-[16px] font-bold text-[#8B5E3C]">
                 Chance of blowing
               </div>

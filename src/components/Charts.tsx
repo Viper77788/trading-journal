@@ -147,6 +147,18 @@ const CalendarDayCell: React.FC<CalendarDayCellProps> = React.memo(
         type="button"
         data-testid={`calendar-cell-${date}`}
         data-status={status}
+        data-day-tone={
+          isProfitDay
+            ? 'win'
+            : isLossDay
+              ? 'loss'
+              : isYellow
+                ? 'almost'
+                : isBreakevenDay
+                  ? 'flat'
+                  : 'empty'
+        }
+        data-day-selected={isSelected ? 'true' : undefined}
         data-outcome={
           isProfitDay
             ? 'win'
@@ -158,7 +170,7 @@ const CalendarDayCell: React.FC<CalendarDayCellProps> = React.memo(
         }
         onClick={() => onTapCell(date)}
         title={`Select ${date}`}
-        className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${
+        className={`no-scale-active calendar-day-cell live-galaxy-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${
           isToday || isSelected ? 'live-today-ring' : ''
         } ${cellSurfaceClass}`}
       >

@@ -43,6 +43,7 @@ import {
   formatBacktestSignedWholeDollar,
   formatBacktestWLB,
 } from '../../utils/backtestCalculations';
+import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 import { Overlay, OverlayHeader } from '../Overlay';
 import { ChartThumb } from '../ChartThumbnail';
 import type { DayChartViewerItem } from '../ChartViewerModal';
@@ -414,9 +415,10 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
               stats.conclusionSentence && (
                 <div
                   data-testid="bt-stats-conclusion"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] text-[15.5px] font-extrabold text-[#5C3D2E]"
+                  className="live-galaxy-card w-full px-3.5 py-2 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] text-[15.5px] font-extrabold text-[#5C3D2E]"
                 >
-                  {stats.conclusionSentence}
+                  <GalaxyAuroraBg variant="header" />
+                  <span>{stats.conclusionSentence}</span>
                 </div>
               )
             )}
@@ -499,7 +501,8 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                 </div>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-[#E2DCEB]/55 border-2 border-[#8B5E3C] flex flex-col justify-between">
+              <div className="live-galaxy-card p-2.5 rounded-xl bg-[#E2DCEB]/55 border-2 border-[#8B5E3C] flex flex-col justify-between">
+                <GalaxyAuroraBg variant="card" />
                 <span className="text-[13px] font-extrabold uppercase text-[#5C3D2E]">
                   Total R
                 </span>
@@ -593,7 +596,8 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                 </div>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
+              <div className="live-galaxy-card p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
+                <GalaxyAuroraBg variant="card" />
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Practice $
                 </span>

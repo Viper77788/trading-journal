@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
+import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
 import { useLive } from '../contexts/LiveThemeContext';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
 import { TradeEntry, MistakeTag, TradeChartSlot } from '../types/trade';
@@ -583,7 +584,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           {/* Card 1: Net P&L */}
           <div
             data-testid="week-card-net-pnl"
-            className={`px-3.5 py-2.5 rounded-2xl border-2 border-[#8B5E3C] flex flex-col justify-between gap-1 ${
+            className={`live-galaxy-card px-3.5 py-2.5 rounded-2xl border-2 border-[#8B5E3C] flex flex-col justify-between gap-1 ${
               summary.netPnl > 0
                 ? 'bg-[#BFE3C0]/80'
                 : summary.netPnl < 0
@@ -591,6 +592,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                   : 'bg-[#FFFDF7]'
             }`}
           >
+            <GalaxyAuroraBg variant="card" />
             <span className="text-[16px] font-bold text-[#8B5E3C]">
               Net P&amp;L
             </span>
@@ -677,8 +679,9 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           {/* Card 4: Avg Discipline Score */}
           <div
             data-testid="week-card-discipline"
-            className="px-3.5 py-2.5 rounded-2xl bg-[#BFE3C0] border-2 border-[#8B5E3C] flex flex-col justify-between gap-1"
+            className="live-galaxy-card px-3.5 py-2.5 rounded-2xl bg-[#BFE3C0] border-2 border-[#8B5E3C] flex flex-col justify-between gap-1"
           >
+            <GalaxyAuroraBg variant="card" />
             <span className="text-[16px] font-bold text-[#2F6B3A]">
               Avg Discipline Score
             </span>

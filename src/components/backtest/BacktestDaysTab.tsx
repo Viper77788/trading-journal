@@ -37,6 +37,7 @@ import {
 import { formatReadableDate, getTodayDateISO } from '../../utils/formatters';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 import { NoTradePopover } from './NoTradePopover';
+import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 
 export interface BacktestDaysTabProps {
   backtestsMap: Record<string, BacktestRecord>;
@@ -929,7 +930,8 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
             className="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 bg-[#FFFDF7] overflow-y-auto lg:overflow-hidden"
           >
             {/* LEFT (~42%): Framed History-Style Monthly Calendar */}
-            <div className="shared-cal-wrapper lg:col-span-5 flex flex-col min-h-[480px] lg:min-h-0 h-full gap-1.5">
+            <div className="shared-cal-wrapper live-galaxy-card live-galaxy-calendar bt-days-cal-panel lg:col-span-5 flex flex-col min-h-[480px] lg:min-h-0 h-full gap-1.5">
+              <GalaxyAuroraBg variant="calendar" />
               {/* Month Title Bar with Prev / Next Month Buttons */}
               <div className="shared-cal-header h-[52px] min-h-[52px] px-3 py-1 rounded-xl bg-[#E2DCEB] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
                 <button
@@ -1064,6 +1066,16 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                         key={cell.dateIso}
                         type="button"
                         data-testid={`bt-cal-cell-${cell.dateIso}`}
+                        data-day-tone={
+                          isWinDay
+                            ? 'win'
+                            : isLossDay
+                              ? 'loss'
+                              : isNoTradeDay || isBreakevenDay
+                                ? 'flat'
+                                : 'empty'
+                        }
+                        data-day-selected={isSelected ? 'true' : undefined}
                         data-outcome={
                           isNoTradeDay
                             ? 'no-trade'
@@ -1094,7 +1106,7 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
                               ? `${cell.dateIso}: ${formatBacktestSignedR(bestR)} (${primary.symbol}) — click to inspect, double-click to open`
                               : `Select ${cell.dateIso} (double-click to start replaying)`
                         }
-                        className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
+                        className={`no-scale-active calendar-day-cell live-galaxy-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
                       >
                         {/* Real journal dot top-left */}
                         {hasJournal && (
@@ -1359,7 +1371,10 @@ export const BacktestDaysTab: React.FC<BacktestDaysTabProps> = React.memo(
               </div>
 
               {/* Selected Day Inspector Card (overflow-visible so NoTradePopover floats cleanly) */}
-              <div className="rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-visible shrink-0 relative">
+              <div className="live-galaxy-card rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-visible shrink-0 relative">
+                <div className="live-galaxy-bg-clip">
+                  <GalaxyAuroraBg variant="card" />
+                </div>
                 <div className="px-3.5 py-2 rounded-t-[10px] bg-[#E2DCEB]/85 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
