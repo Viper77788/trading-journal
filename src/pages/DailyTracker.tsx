@@ -662,6 +662,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
               );
               const status: DayDisciplineStatus = evalRes.status;
               const isSelected = wd.dateIso === selectedDate;
+              const isTodayHabit = wd.dateIso === getTodayDateISO();
 
               return (
                 <button
@@ -669,6 +670,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
                   type="button"
                   data-testid={`week-day-${wd.dateIso}`}
                   data-status={status}
+                  data-live-selected={isSelected ? 'true' : undefined}
                   onClick={() => onSelectDate(wd.dateIso)}
                   title={`Open ${wd.dateIso}`}
                   className={`touch-btn flex flex-col items-center justify-center py-1 rounded-xl cursor-pointer ${
@@ -680,6 +682,8 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
                   </span>
                   <div
                     className={`mt-1 w-8 h-8 rounded-full border-2 border-[#8B5E3C] flex items-center justify-center ${
+                      isTodayHabit ? 'live-today-ring' : ''
+                    } ${
                       status === 'green'
                         ? 'bg-[#BFE3C0] text-[#2F6B3A]'
                         : status === 'yellow'

@@ -219,41 +219,49 @@
 
 [data-live='on'] .live-stagger-group > *,
 [data-live='on'] .history-stat-cards-grid > *,
-[data-live='on'] .week-5-summary-cards-grid > * {
+[data-live='on'] .week-5-summary-cards-grid > *,
+[data-live='on'] .backtest-stats-cards-row > * {
   animation: liveCardStaggerIn 200ms var(--live-ease) both;
 }
 
 [data-live='on'] .live-stagger-group > *:nth-child(1),
 [data-live='on'] .history-stat-cards-grid > *:nth-child(1),
-[data-live='on'] .week-5-summary-cards-grid > *:nth-child(1) {
+[data-live='on'] .week-5-summary-cards-grid > *:nth-child(1),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(1) {
   animation-delay: 0ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(2),
 [data-live='on'] .history-stat-cards-grid > *:nth-child(2),
-[data-live='on'] .week-5-summary-cards-grid > *:nth-child(2) {
+[data-live='on'] .week-5-summary-cards-grid > *:nth-child(2),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(2) {
   animation-delay: 40ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(3),
 [data-live='on'] .history-stat-cards-grid > *:nth-child(3),
-[data-live='on'] .week-5-summary-cards-grid > *:nth-child(3) {
+[data-live='on'] .week-5-summary-cards-grid > *:nth-child(3),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(3) {
   animation-delay: 80ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(4),
 [data-live='on'] .history-stat-cards-grid > *:nth-child(4),
-[data-live='on'] .week-5-summary-cards-grid > *:nth-child(4) {
+[data-live='on'] .week-5-summary-cards-grid > *:nth-child(4),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(4) {
   animation-delay: 120ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(5),
 [data-live='on'] .history-stat-cards-grid > *:nth-child(5),
-[data-live='on'] .week-5-summary-cards-grid > *:nth-child(5) {
+[data-live='on'] .week-5-summary-cards-grid > *:nth-child(5),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(5) {
   animation-delay: 160ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(6),
-[data-live='on'] .history-stat-cards-grid > *:nth-child(6) {
+[data-live='on'] .history-stat-cards-grid > *:nth-child(6),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(6) {
   animation-delay: 200ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(7),
-[data-live='on'] .history-stat-cards-grid > *:nth-child(7) {
+[data-live='on'] .history-stat-cards-grid > *:nth-child(7),
+[data-live='on'] .backtest-stats-cards-row > *:nth-child(7) {
   animation-delay: 240ms;
 }
 [data-live='on'] .live-stagger-group > *:nth-child(8) {
@@ -592,6 +600,159 @@
 [data-live='on'] .live-swap-icon,
 [data-live='on'] .live-refresh-icon {
   transition: rotate 220ms var(--live-ease);
+}
+
+/* ==========================================================================
+   PHASE 4: SCREEN-BY-SCREEN POLISH
+   - Today's habit circle & calendar cell ring (opacity 0.4->0.9, 4s loop)
+   - Streak flame sway (-3deg to +3deg, 3s, only when streak >= 1)
+   - Direction-aware month & week slide (12px + fade)
+   - Checklist tick pop (0.8->1.1->1, 200ms) + row soft dim
+   - Rules vs Results fade + 8px move (no height animation)
+   - Future summary label 120ms opacity cross-fade (numbers never animate)
+   ========================================================================== */
+@keyframes liveTodayRingPulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+[data-live='on'] .live-today-ring {
+  position: relative;
+}
+
+[data-live='on'] .live-today-ring::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  border: 2px solid #8b5e3c;
+  pointer-events: none;
+  animation: liveTodayRingPulse 4s ease-in-out infinite;
+}
+
+@keyframes liveStreakSway {
+  from {
+    rotate: -3deg;
+  }
+  to {
+    rotate: 3deg;
+  }
+}
+
+[data-live='on'] .live-streak-flame {
+  transform-origin: bottom center;
+  animation: liveStreakSway 3s ease-in-out infinite alternate;
+}
+
+@keyframes liveSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes liveSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+[data-live='on'] .live-slide-from-right {
+  animation: liveSlideFromRight var(--live-enter) var(--live-ease) both;
+}
+
+[data-live='on'] .live-slide-from-left {
+  animation: liveSlideFromLeft var(--live-enter) var(--live-ease) both;
+}
+
+@keyframes liveTickPop {
+  0% {
+    scale: 0.8;
+  }
+  65% {
+    scale: 1.1;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+[data-live='on'] .live-checkbox-circle[data-checked='true'] {
+  animation: liveTickPop 200ms var(--live-ease) both;
+}
+
+[data-live='on'] .live-checkbox-row {
+  transition: opacity var(--live-hover) var(--live-ease);
+}
+
+[data-live='on'] .live-checkbox-row[data-checked='true'] {
+  opacity: 0.86;
+}
+
+[data-live='on'] .live-checkbox-row[data-checked='true']:hover {
+  opacity: 1;
+}
+
+[data-live='on'] .live-lesson-fade-out {
+  opacity: 0;
+  transition: opacity var(--live-pop) var(--live-ease);
+}
+
+[data-live='on'] .live-bar-scalex {
+  transform-origin: left center;
+  transition: transform 240ms var(--live-ease);
+}
+
+/* Rules vs Results toggle: fade + 8px move instead of grid-template-rows height transition */
+[data-live='on'] .collapsible-grid-wrapper {
+  transition: none;
+}
+
+[data-live='on'] .collapsible-grid-wrapper[data-expanded='true'] .collapsible-grid-inner {
+  animation: liveTabEnter 200ms var(--live-ease) both;
+}
+
+@keyframes liveLabelCrossfade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-live='on'] .live-label-fade {
+  animation: liveLabelCrossfade 120ms var(--live-ease) both;
+}
+
+/* Print safety: hide all Live pseudo-elements and stop loops */
+@media print {
+  [data-live='on'] .live-today-ring::after,
+  [data-live='on'] [data-testid='topbar-sync-status-pill'][data-status='saved']::before,
+  [data-live='on'] [data-testid='bt-honest-sync-chip'][data-status='saved']::before {
+    display: none !important;
+  }
+
+  [data-live='on'] *,
+  [data-live='on'] *::before,
+  [data-live='on'] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* ==========================================================================

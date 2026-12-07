@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import { AnimatedNumber } from './animations/AnimatedNumber';
+import { useLive } from '../contexts/LiveThemeContext';
 import { DisciplineScoreBreakdown } from '../utils/calculations';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { formatCurrency } from '../utils/formatters';
@@ -30,6 +31,7 @@ export const DisciplineGauge: React.FC<DisciplineGaugeProps> = React.memo(
     overTradingReason = null,
   }) => {
     const shouldReduceMotion = useReducedMotion();
+    const { isLive } = useLive();
     const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const scoreCardRef = useRef<HTMLDivElement | null>(null);
@@ -136,16 +138,28 @@ export const DisciplineGauge: React.FC<DisciplineGaugeProps> = React.memo(
 
             {/* Full-width 10-12px progress bar */}
             <div className="w-full h-2.5 rounded-full bg-[#FFFBF2] border border-[#8B5E3C] overflow-hidden">
-              <motion.div
-                initial={false}
-                animate={{ width: isEmpty ? '0%' : `${clampedScore}%` }}
-                transition={{
-                  duration: shouldReduceMotion ? 0 : 0.3,
-                  ease: 'easeOut',
-                }}
-                style={{ backgroundColor: barBgColor }}
-                className="h-full rounded-full"
-              />
+              {isLive ? (
+                <div
+                  data-testid="discipline-score-bar-live"
+                  style={{
+                    backgroundColor: barBgColor,
+                    transform: `scaleX(${isEmpty ? 0 : clampedScore / 100})`,
+                    transformOrigin: 'left center',
+                  }}
+                  className="w-full h-full rounded-full live-bar-scalex"
+                />
+              ) : (
+                <motion.div
+                  initial={false}
+                  animate={{ width: isEmpty ? '0%' : `${clampedScore}%` }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0 : 0.3,
+                    ease: 'easeOut',
+                  }}
+                  style={{ backgroundColor: barBgColor }}
+                  className="h-full rounded-full"
+                />
+              )}
             </div>
 
             {overTradingReason && (

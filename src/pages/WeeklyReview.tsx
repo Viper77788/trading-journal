@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
+import { useLive } from '../contexts/LiveThemeContext';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
 import { TradeEntry, MistakeTag, TradeChartSlot } from '../types/trade';
 import {
@@ -740,7 +741,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
               </span>
             </div>
 
-            <div className="mt-2.5 flex-1 min-h-0 panel-scroll flex flex-col justify-between gap-2">
+            <div className="mt-2.5 flex-1 min-h-0 panel-scroll flex flex-col justify-between gap-2 live-stagger-group">
               {visibleSummaryDaysStrip.map((dayItem) => {
                 const isGreen = dayItem.status === 'green';
                 const isYellow = dayItem.status === 'yellow';
@@ -758,7 +759,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                     data-testid={`week-strip-day-${dayItem.dateIso}`}
                     data-status={dayItem.status}
                     onClick={() => onJumpToDayReview(dayItem.dateIso)}
-                    className="touch-btn w-full flex-1 min-h-[54px] px-3 py-1.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-transform"
+                    className="touch-btn week-day-strip-row w-full flex-1 min-h-[54px] px-3 py-1.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-transform"
                   >
                     {/* Left: Status Badge + Day & Date + Best/Worst + Charts Count */}
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -2752,6 +2753,10 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
     );
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
     const [chartsOnlyMode, setChartsOnlyMode] = useState(false);
+    const [weekSlideDir, setWeekSlideDir] = useState<'left' | 'right' | null>(
+      null
+    );
+    const { isLive } = useLive();
     const weekSubTabsRef = useRef<HTMLDivElement | null>(null);
 
     const handleSelectSubTab = useCallback((nextTab: WeekSubTabId) => {
@@ -2807,18 +2812,30 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
       0
     );
 
-    const handleSelectWeek = useCallback((anyDateInWeekIso: string) => {
-      const normalizedMonday = getWeekStartMondayISO(anyDateInWeekIso);
-      setWeekStartIso(normalizedMonday);
-      try {
-        window.localStorage.setItem(
-          LAST_VIEWED_WEEK_STORAGE_KEY,
-          normalizedMonday
-        );
-      } catch {
-        // Ignore
-      }
-    }, []);
+    const handleSelectWeek = useCallback(
+      (anyDateInWeekIso: string) => {
+        const normalizedMonday = getWeekStartMondayISO(anyDateInWeekIso);
+        if (isLive) {
+          setWeekSlideDir(
+            normalizedMonday > weekStartIso
+              ? 'right'
+              : normalizedMonday < weekStartIso
+                ? 'left'
+                : null
+          );
+        }
+        setWeekStartIso(normalizedMonday);
+        try {
+          window.localStorage.setItem(
+            LAST_VIEWED_WEEK_STORAGE_KEY,
+            normalizedMonday
+          );
+        } catch {
+          // Ignore
+        }
+      },
+      [isLive, weekStartIso]
+    );
 
     // Jump from SUMMARY day strip directly to DAY REVIEW for that day
     const handleJumpToDayReview = useCallback(
@@ -3114,6 +3131,16 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
           </div>
 
           {/* ACTIVE SUB-TAB CONTENT */}
+          <div
+            key={`${weekStartIso}-${activeSubTab}`}
+            className={`flex-1 min-h-0 flex flex-col ${
+              weekSlideDir === 'right'
+                ? 'live-slide-from-right'
+                : weekSlideDir === 'left'
+                  ? 'live-slide-from-left'
+                  : ''
+            }`}
+          >
           {activeSubTab === 'summary' && (
             <SummarySubTab
               analytics={analytics}
@@ -3157,6 +3184,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
               onCopyWeekSummary={handleCopyWeekSummary}
             />
           )}
+          </div>
         </div>
 
         {/* In-App Chart Viewer Modal (Prev/Next moves through ALL the week's charts in day order and then trade order) */}

@@ -35,6 +35,7 @@ import {
 } from '../utils/formatters';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
+import { useLive } from '../contexts/LiveThemeContext';
 import { ScoreBreakdownPanel } from './ScoreBreakdownPanel';
 
 interface CalendarHeatmapProps {
@@ -157,7 +158,9 @@ const CalendarDayCell: React.FC<CalendarDayCellProps> = React.memo(
         }
         onClick={() => onTapCell(date)}
         title={`Select ${date}`}
-        className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${cellSurfaceClass}`}
+        className={`no-scale-active calendar-day-cell relative px-1 py-0.5 rounded-lg flex flex-col items-center justify-between overflow-hidden transition-colors duration-150 cursor-pointer ${
+          isToday || isSelected ? 'live-today-ring' : ''
+        } ${cellSurfaceClass}`}
       >
         {/* Chart Count Camera Dot in Top-Right Corner (zero layout shift — §4) */}
         {chartsCount > 0 && (
@@ -231,8 +234,15 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
     const [selectedDayIso, setSelectedDayIso] = useState<string>(todayIso);
     const [isScoreBreakdownOpen, setIsScoreBreakdownOpen] =
       useState<boolean>(false);
+    const [monthSlideDir, setMonthSlideDir] = useState<'left' | 'right' | null>(
+      null
+    );
+    const { isLive } = useLive();
 
     const handleStepMonth = (delta: number) => {
+      if (isLive) {
+        setMonthSlideDir(delta > 0 ? 'right' : 'left');
+      }
       const dt = new Date(Date.UTC(viewYear, viewMonth + delta, 1));
       setViewYear(dt.getUTCFullYear());
       setViewMonth(dt.getUTCMonth());
@@ -349,7 +359,16 @@ export const CalendarHeatmap: React.FC<CalendarHeatmapProps> = React.memo(
           </div>
 
           {/* 6-Row x 7-Col Month Grid (42 slots, shared tablet/phone full-size cells) */}
-          <div className="calendar-6row-grid shared-cal-grid flex-1 min-h-0">
+          <div
+            key={`${viewYear}-${viewMonth}`}
+            className={`calendar-6row-grid shared-cal-grid flex-1 min-h-0 ${
+              monthSlideDir === 'right'
+                ? 'live-slide-from-right'
+                : monthSlideDir === 'left'
+                  ? 'live-slide-from-left'
+                  : ''
+            }`}
+          >
             {leadingBlanks.map((b) => (
               <div key={`lead-${b}`} className="rounded-xl bg-transparent" />
             ))}

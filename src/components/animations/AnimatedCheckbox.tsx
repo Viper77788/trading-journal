@@ -6,14 +6,18 @@ interface AnimatedCheckboxProps {
   onChange: (next: boolean) => void;
   label: string;
   pastelBg?: string;
+  staggerMs?: number;
 }
 
 export const AnimatedCheckbox: React.FC<AnimatedCheckboxProps> = React.memo(
-  ({ checked, onChange, label, pastelBg = '#DCEEF2' }) => {
+  ({ checked, onChange, label, pastelBg = '#DCEEF2', staggerMs = 0 }) => {
     const shouldReduceMotion = useReducedMotion();
 
     return (
-      <div className="flex items-center gap-2 w-full">
+      <div
+        data-checked={checked ? 'true' : 'false'}
+        className="live-checkbox-row flex items-center gap-2 w-full"
+      >
         {/* Left: Compact Pastel Rounded Label Bar */}
         <button
           type="button"
@@ -30,9 +34,15 @@ export const AnimatedCheckbox: React.FC<AnimatedCheckboxProps> = React.memo(
         <motion.button
           type="button"
           aria-label={label}
+          data-checked={checked ? 'true' : 'false'}
           onClick={() => onChange(!checked)}
           whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-          className={`touch-circle-btn rounded-full border-2 border-[#8B5E3C] flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+          style={
+            staggerMs > 0
+              ? { animationDelay: `${staggerMs}ms` }
+              : undefined
+          }
+          className={`touch-circle-btn live-checkbox-circle rounded-full border-2 border-[#8B5E3C] flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
             checked
               ? 'bg-[#8B5E3C] text-[#FFFDF7]'
               : 'bg-[#FFFDF7]'

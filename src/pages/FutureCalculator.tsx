@@ -485,7 +485,7 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
         {/* RIGHT / RESULTS PANEL (Sticky result summary at top in portrait — §3.7) */}
         <div className="future-results-panel paper-sheet p-3.5 panel-scroll space-y-3">
           {/* 4 Result Cards in ONE Row (sticky at top in tablet portrait) */}
-          <div className="future-sticky-summary grid grid-cols-2 xl:grid-cols-4 gap-2.5 bg-[#FFFDF7] z-10">
+          <div className="future-sticky-summary live-stagger-group grid grid-cols-2 xl:grid-cols-4 gap-2.5 bg-[#FFFDF7] z-10">
             <div className="px-3.5 py-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]">
               <div className="text-[15px] sm:text-[16px] font-bold text-[#8B5E3C]">
                 Balance at the end
@@ -543,7 +543,9 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
 
           {/* Plain Sentence Above Growth Chart */}
           <div className="px-4 py-2.5 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] text-[16px] sm:text-[17px] font-extrabold text-[#2F6B3A]">
-            If you keep this up for {periodText}, you could grow from{' '}
+            <span key={periodText} className="live-label-fade">
+              If you keep this up for {periodText}, you could grow from
+            </span>{' '}
             {formatCurrency(calcSettings.startingBalance)} to about{' '}
             {formatCurrency(projection.expectedEndingBalance)}.
           </div>

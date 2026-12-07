@@ -260,7 +260,15 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
                   data-testid="stat-current-streak"
                   className="text-[22px] font-extrabold text-[#5C3D2E] leading-tight mt-0.5"
                 >
-                  🔥{' '}
+                  <span
+                    className={
+                      analytics.currentDisciplineStreak >= 1
+                        ? 'live-streak-flame inline-block'
+                        : 'inline-block'
+                    }
+                  >
+                    🔥
+                  </span>{' '}
                   <AnimatedNumber
                     value={analytics.currentDisciplineStreak}
                     formatter={(v) => {

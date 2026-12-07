@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { animate, useReducedMotion } from 'framer-motion';
+import { useLive } from '../../contexts/LiveThemeContext';
 
 interface AnimatedNumberProps {
   value: number;
@@ -16,10 +17,13 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(
     className = '',
   }: AnimatedNumberProps) => {
     const shouldReduceMotion = useReducedMotion();
+    const { isLive } = useLive();
     const [displayValue, setDisplayValue] = useState<number>(value);
 
     useEffect(() => {
-      if (shouldReduceMotion || Math.abs(displayValue - value) < 0.001) {
+      // Rule 7: When Live Theme is ON, NEVER animate money / P&L / R / score numbers.
+      // Always display final value immediately. When OFF, preserve classic behavior.
+      if (isLive || shouldReduceMotion || Math.abs(displayValue - value) < 0.001) {
         setDisplayValue(value);
         return;
       }
@@ -36,11 +40,11 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(
         controls.stop();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [value, shouldReduceMotion, duration]);
+    }, [value, isLive, shouldReduceMotion, duration]);
 
     return (
       <span className={`tabular-nums ${className}`}>
-        {formatter(displayValue)}
+        {formatter(isLive ? value : displayValue)}
       </span>
     );
   }

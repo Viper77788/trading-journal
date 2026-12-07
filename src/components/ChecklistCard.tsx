@@ -3,6 +3,7 @@ import { Lightbulb, Check, Compass } from 'lucide-react';
 import { SessionChecklistState } from '../types/day';
 import { formatReadableDate } from '../utils/formatters';
 import { AnimatedCheckbox } from './animations/AnimatedCheckbox';
+import { useLive } from '../contexts/LiveThemeContext';
 
 const LAST_LESSON_COLLAPSED_PREFIX = 'lastLessonCollapsed_';
 const THIS_WEEK_FOCUS_COLLAPSED_PREFIX = 'thisWeekFocusCollapsed_';
@@ -91,17 +92,30 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
       return () => window.removeEventListener('resize', onResize);
     }, []);
 
+    const { isLive } = useLive();
+    const [tickAllStagger, setTickAllStagger] = useState(false);
+    const [isLessonFadingOut, setIsLessonFadingOut] = useState(false);
+
     const handleGotIt = () => {
-      setIsLessonCollapsed(true);
-      if (selectedDate) {
-        try {
-          window.localStorage.setItem(
-            `${LAST_LESSON_COLLAPSED_PREFIX}${selectedDate}`,
-            'true'
-          );
-        } catch {
-          // Ignore storage error
+      const finalize = () => {
+        setIsLessonCollapsed(true);
+        setIsLessonFadingOut(false);
+        if (selectedDate) {
+          try {
+            window.localStorage.setItem(
+              `${LAST_LESSON_COLLAPSED_PREFIX}${selectedDate}`,
+              'true'
+            );
+          } catch {
+            // Ignore storage error
+          }
         }
+      };
+      if (isLive) {
+        setIsLessonFadingOut(true);
+        window.setTimeout(finalize, 160);
+      } else {
+        finalize();
       }
     };
 
@@ -182,6 +196,10 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
     const hasTrades = tradesCount > 0;
 
     const handleTickAllOrMissing = () => {
+      if (isLive) {
+        setTickAllStagger(true);
+        window.setTimeout(() => setTickAllStagger(false), 380);
+      }
       onUpdate({
         checkedEconomicCalendar: true,
         confirmedAllowedWindows: true,
@@ -294,7 +312,9 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
             {!isLessonCollapsed && (
               <div
                 data-testid="last-lesson-body"
-                className="space-y-1 pt-0.5"
+                className={`space-y-1 pt-0.5 ${
+                  isLessonFadingOut ? 'live-lesson-fade-out' : ''
+                }`}
               >
                 <p
                   data-testid="last-lesson-text"
@@ -343,13 +363,14 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = React.memo(
 
         {/* 3 Compact Habit-Tracker Checklist Rows */}
         <div className="space-y-1.5">
-          {items.map((item) => (
+          {items.map((item, idx) => (
             <AnimatedCheckbox
               key={item.key}
               checked={checklist[item.key]}
               onChange={(next) => onUpdate({ [item.key]: next })}
               label={item.label}
               pastelBg={item.pastelBg}
+              staggerMs={tickAllStagger ? idx * 40 : 0}
             />
           ))}
         </div>
