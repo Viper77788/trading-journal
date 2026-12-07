@@ -1315,6 +1315,61 @@ input[type='range'].touch-slider::-moz-range-thumb {
   background: rgba(139, 94, 60, 0.65);
 }
 
+/* Compare Tab Animations & Reduced-Motion Support (transform + opacity only) */
+.compare-mini-bar {
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.compare-card-lift {
+  transition: transform 160ms ease-out, border-color 150ms ease-out;
+}
+
+.compare-card-lift:hover {
+  transform: translateY(-2px);
+}
+
+@keyframes compareSwapFade {
+  from {
+    opacity: 0.35;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.compare-swap-enter {
+  animation: compareSwapFade 180ms ease-out both;
+}
+
+@keyframes compareStaggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.compare-stagger-in {
+  animation: compareStaggerIn 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compare-mini-bar,
+  .compare-card-lift,
+  .compare-swap-enter,
+  .compare-stagger-in {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* Print Stylesheet */
 @media print {
   html,
