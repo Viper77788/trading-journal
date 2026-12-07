@@ -114,16 +114,21 @@ export interface CompareSideModel {
 export interface CompareStatRow {
   key: string;
   label: string;
+  tooltip: string;
   valueA: string;
   valueB: string;
-  barPctA: number | null; // 0..100 for mini bar, null if non-numeric
+  barPctA: number | null; // 0..100 for butterfly bar, null if non-numeric
   barPctB: number | null;
   difference: number | null;
   diffArrow: '↑' | '↓' | '=' | '·';
-  diffShort: string; // e.g. '+1.49R', 'Equal', 'N/A'
+  diffShort: string; // e.g. '+1.49R', 'Equal', 'Different'
+  diffChipText: string; // single unified chip text (arrow + value + words)
   higherIsBetter: boolean | null;
-  tone: CompareTone; // B relative to A (good = B better, bad = B worse, equal, neutral)
+  tone: CompareTone; // B relative to A (good/bad ONLY on quality rows; neutral/equal on count/context rows)
   plainLabel: string; // e.g. 'Live is 1.49R worse'
+  note?: string; // optional explainer note (e.g. R-vs-$ explainer on Total $)
+  aboveCapA?: boolean; // red "above cap" chip on Avg planned risk $
+  aboveCapB?: boolean;
 }
 
 export interface CompareVerdictTile {
@@ -166,6 +171,35 @@ export interface CompareModel {
   rows: CompareStatRow[];
   pairs: CompareTradePair[];
   whyGapBullets: string[];
+  rVsUsdExplainer: string | null;
+}
+
+export function buildLiveRvsUsdExplainer(
+  side: CompareSideModel
+): string | null {
+  if (side.kind !== 'real' || side.tradesCount === 0) return null;
+  const oneR = side.account.oneR;
+  if (!Number.isFinite(oneR) || oneR <= 0) return null;
+
+  const expectedUsd = Math.round(side.totalR * oneR);
+  const actualUsd = Math.round(side.totalUsd);
+  if (Math.abs(expectedUsd - actualUsd) < 1) return null;
+
+  const risks = side.rows.map((r) =>
+    formatAccountDollarsCompact(r.plannedRiskUsd)
+  );
+  let riskPhrase = '';
+  if (risks.length === 1) {
+    riskPhrase = `your trade risked ${risks[0]}`;
+  } else if (risks.length === 2) {
+    riskPhrase = `your trades risked ${risks[0]} and ${risks[1]}`;
+  } else if (risks.length > 2) {
+    riskPhrase = `your trades risked ${risks.slice(0, -1).join(', ')} and ${risks[risks.length - 1]}`;
+  } else {
+    riskPhrase = 'planned risk per trade differed from your 1R cap';
+  }
+
+  return `Live ${formatBacktestSignedR(side.totalR)} × ${formatAccountDollarsCompact(oneR)} = ${formatBacktestSignedWholeDollar(expectedUsd)}, but actual is ${formatBacktestSignedWholeDollar(actualUsd)} because ${riskPhrase}.`;
 }
 
 export function formatCleanAttemptTitle(attempt: BacktestAttempt): string {
@@ -641,6 +675,7 @@ function getEffectiveDollarsForSide(
 function makeNumericRow(params: {
   key: string;
   label: string;
+  tooltip: string;
   numA: number | null;
   numB: number | null;
   displayA: string;
@@ -649,10 +684,14 @@ function makeNumericRow(params: {
   higherIsBetter: boolean | null;
   nameA: string;
   nameB: string;
+  note?: string;
+  aboveCapA?: boolean;
+  aboveCapB?: boolean;
 }): CompareStatRow {
   const {
     key,
     label,
+    tooltip,
     numA,
     numB,
     displayA,
@@ -661,22 +700,36 @@ function makeNumericRow(params: {
     higherIsBetter,
     nameA,
     nameB,
+    note,
+    aboveCapA,
+    aboveCapB,
   } = params;
 
   if (numA === null || numB === null) {
+    const missingChip =
+      numA !== null && numB === null
+        ? `${nameA} only`
+        : numA === null && numB !== null
+          ? `${nameB} only`
+          : 'Not on either side';
     return {
       key,
       label,
+      tooltip,
       valueA: displayA,
       valueB: displayB,
       barPctA: null,
       barPctB: null,
       difference: null,
       diffArrow: '·',
-      diffShort: 'Cannot compare',
+      diffShort: missingChip,
+      diffChipText: missingChip,
       higherIsBetter,
       tone: 'neutral',
-      plainLabel: `${nameA} or ${nameB} does not have this metric`,
+      plainLabel: missingChip,
+      note,
+      aboveCapA,
+      aboveCapB,
     };
   }
 
@@ -691,16 +744,21 @@ function makeNumericRow(params: {
     return {
       key,
       label,
+      tooltip,
       valueA: displayA,
       valueB: displayB,
       barPctA,
       barPctB,
       difference: 0,
       diffArrow: '=',
-      diffShort: 'Equal',
+      diffShort: 'Same',
+      diffChipText: '= Same',
       higherIsBetter,
       tone: 'equal',
-      plainLabel: `${nameB} and ${nameA} are equal`,
+      plainLabel: `${nameB} and ${nameA} are the same`,
+      note,
+      aboveCapA,
+      aboveCapB,
     };
   }
 
@@ -721,16 +779,21 @@ function makeNumericRow(params: {
     return {
       key,
       label,
+      tooltip,
       valueA: displayA,
       valueB: displayB,
       barPctA,
       barPctB,
       difference: diff,
-      diffArrow,
-      diffShort,
+      diffArrow: '·',
+      diffShort: 'Different',
+      diffChipText: `· ${diffShort} · Different`,
       higherIsBetter,
       tone: 'neutral',
       plainLabel: `${nameB} is ${formattedAbs} ${diff > 0 ? 'higher' : 'lower'} than ${nameA}`,
+      note,
+      aboveCapA,
+      aboveCapB,
     };
   }
 
@@ -743,9 +806,12 @@ function makeNumericRow(params: {
       ? `${nameB} has ${Math.round(absDiff)} ${diff > 0 ? 'more' : 'fewer'} ${Math.round(absDiff) === 1 ? 'tag' : 'tags'}`
       : `${nameB} is ${formattedAbs} ${word}`;
 
+  const diffChipText = `${diffArrow} ${formattedAbs} · ${nameB} is ${word}`;
+
   return {
     key,
     label,
+    tooltip,
     valueA: displayA,
     valueB: displayB,
     barPctA,
@@ -753,9 +819,13 @@ function makeNumericRow(params: {
     difference: diff,
     diffArrow,
     diffShort,
+    diffChipText,
     higherIsBetter,
     tone,
     plainLabel,
+    note,
+    aboveCapA,
+    aboveCapB,
   };
 }
 
@@ -902,10 +972,22 @@ export function computeCompareModel(
     return `${s.managedPct}% (${s.managedTradesCount}/${s.recordedManagementCount})`;
   };
 
+  const liveSideForExplainer =
+    sideB.kind === 'real' ? sideB : sideA.kind === 'real' ? sideA : null;
+  const rVsUsdExplainer = liveSideForExplainer
+    ? buildLiveRvsUsdExplainer(liveSideForExplainer)
+    : null;
+
+  const wlbSame =
+    sideA.wins === sideB.wins &&
+    sideA.losses === sideB.losses &&
+    sideA.breakeven === sideB.breakeven;
+
   const rows: CompareStatRow[] = [
     makeNumericRow({
       key: 'trades',
       label: 'Trades',
+      tooltip: 'Total number of trades taken on each side. Count is context, not good or bad by itself.',
       numA: sideA.tradesCount,
       numB: sideB.tradesCount,
       displayA: sideA.noTrade ? '0 (No trade)' : String(sideA.tradesCount),
@@ -918,6 +1000,7 @@ export function computeCompareModel(
     {
       key: 'wlb',
       label: 'W / L / BE',
+      tooltip: 'Wins, Losses, and Break-Even trades. BE = within +/-0.05R.',
       valueA:
         sideA.tradesCount > 0
           ? formatBacktestWLB(sideA.wins, sideA.losses, sideA.breakeven)
@@ -933,27 +1016,28 @@ export function computeCompareModel(
       barPctA: null,
       barPctB: null,
       difference: round2(sideB.wins - sideA.wins),
-      diffArrow:
-        sideB.wins > sideA.wins ? '↑' : sideB.wins < sideA.wins ? '↓' : '=',
-      diffShort:
-        sideB.wins === sideA.wins
-          ? 'Same wins'
-          : `${sideB.wins > sideA.wins ? '+' : ''}${sideB.wins - sideA.wins}W`,
-      higherIsBetter: true,
-      tone:
-        sideB.wins > sideA.wins
-          ? 'good'
-          : sideB.wins < sideA.wins
-            ? 'bad'
-            : 'equal',
-      plainLabel:
-        sideB.wins === sideA.wins
-          ? 'Same win count (BE = within ±0.05R)'
-          : `${nameB} had ${Math.abs(sideB.wins - sideA.wins)} ${sideB.wins > sideA.wins ? 'more' : 'fewer'} wins`,
+      diffArrow: wlbSame ? '=' : '·',
+      diffShort: wlbSame ? 'Same' : 'Different',
+      diffChipText:
+        sideA.tradesCount === 0 || sideB.tradesCount === 0
+          ? sideA.tradesCount > 0
+            ? `${nameA} only`
+            : sideB.tradesCount > 0
+              ? `${nameB} only`
+              : '= Same'
+          : wlbSame
+            ? '= Same'
+            : '· Different',
+      higherIsBetter: null,
+      tone: wlbSame ? 'equal' : 'neutral',
+      plainLabel: wlbSame
+        ? 'Same win/loss/BE split (BE = within ±0.05R)'
+        : `${nameA}: ${formatBacktestWLB(sideA.wins, sideA.losses, sideA.breakeven)} vs ${nameB}: ${formatBacktestWLB(sideB.wins, sideB.losses, sideB.breakeven)}`,
     },
     makeNumericRow({
       key: 'winRate',
       label: 'Win %',
+      tooltip: 'Percentage of trades that finished as wins (above +0.05R). Higher is better.',
       numA: sideA.tradesCount > 0 ? sideA.winRate : null,
       numB: sideB.tradesCount > 0 ? sideB.winRate : null,
       displayA: sideA.tradesCount > 0 ? `${sideA.winRate.toFixed(1)}%` : 'No trades',
@@ -966,6 +1050,7 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'totalR',
       label: 'Total R',
+      tooltip: 'Sum of all trade R multiples on this day. Removes account size differences. Higher is better.',
       numA: sideA.totalR,
       numB: sideB.totalR,
       displayA: formatBacktestSignedR(sideA.totalR),
@@ -977,7 +1062,8 @@ export function computeCompareModel(
     }),
     makeNumericRow({
       key: 'avgR',
-      label: 'Avg R / trade',
+      label: 'Avg R per trade',
+      tooltip: 'Average R multiple earned or lost per trade (Total R divided by trade count). Higher is better.',
       numA: sideA.tradesCount > 0 ? sideA.avgR : null,
       numB: sideB.tradesCount > 0 ? sideB.avgR : null,
       displayA:
@@ -992,6 +1078,7 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'bestTradeR',
       label: 'Best trade R',
+      tooltip: 'Highest single-trade R multiple on this day. Higher is better.',
       numA: sideA.bestTradeR,
       numB: sideB.bestTradeR,
       displayA:
@@ -1010,6 +1097,7 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'worstTradeR',
       label: 'Worst trade R',
+      tooltip: 'Lowest single-trade R multiple on this day. Higher (smaller loss) is better.',
       numA: sideA.worstTradeR,
       numB: sideB.worstTradeR,
       displayA:
@@ -1028,6 +1116,10 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'totalUsd',
       label: mode === 'scaled' ? 'Total $ (scaled)' : 'Total $',
+      tooltip:
+        mode === 'scaled'
+          ? `Net P&L in dollars with Practice scaled to Live 1R (${scaling.formulaText}). Higher is better.`
+          : 'Net P&L in dollars on each side’s own account. Higher is better.',
       numA: effUsdA,
       numB: effUsdB,
       displayA:
@@ -1042,10 +1134,12 @@ export function computeCompareModel(
       higherIsBetter: true,
       nameA,
       nameB,
+      note: rVsUsdExplainer || undefined,
     }),
     makeNumericRow({
       key: 'avgRiskUsd',
       label: 'Avg planned risk $',
+      tooltip: 'Average planned dollar risk per trade. Context metric — a red "above cap" chip warns if average risk exceeded that side’s 1R cap.',
       numA: sideA.avgPlannedRiskUsd,
       numB: sideB.avgPlannedRiskUsd,
       displayA:
@@ -1060,10 +1154,17 @@ export function computeCompareModel(
       higherIsBetter: null,
       nameA,
       nameB,
+      aboveCapA:
+        sideA.avgPlannedRiskUsd !== null &&
+        sideA.avgPlannedRiskUsd > sideA.account.oneR + 0.01,
+      aboveCapB:
+        sideB.avgPlannedRiskUsd !== null &&
+        sideB.avgPlannedRiskUsd > sideB.account.oneR + 0.01,
     }),
     makeNumericRow({
       key: 'oneR',
-      label: '1R in $ on this side',
+      label: '1R in $ on each side',
+      tooltip: 'Account size multiplied by max/default risk %. Context for comparing dollars across different accounts.',
       numA: sideA.account.oneR,
       numB: sideB.account.oneR,
       displayA: formatAccountDollarsCompact(sideA.account.oneR),
@@ -1076,6 +1177,7 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'mistakes',
       label: 'Mistake tags',
+      tooltip: 'Total number of mistake tags across all trades on this day. Fewer is better.',
       numA: sideA.mistakeTagsCount,
       numB: sideB.mistakeTagsCount,
       displayA: formatMistakesCell(sideA),
@@ -1088,6 +1190,7 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'majorMistakes',
       label: 'Trades with major mistakes',
+      tooltip: 'Trades tagged with a major rule break (FOMO, Revenge Trade, Overleveraged, Broke Rules, Moved Stop Loss, or Over Trading). Fewer is better.',
       numA: sideA.tradesWithMajorMistakes,
       numB: sideB.tradesWithMajorMistakes,
       displayA: formatMajorMistakesCell(sideA),
@@ -1100,6 +1203,7 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'followedPlan',
       label: 'Plan followed %',
+      tooltip: 'Share of trades executed according to plan with no mistake tags. Higher is better.',
       numA: sideA.followedPlanPct,
       numB: sideB.followedPlanPct,
       displayA:
@@ -1118,18 +1222,20 @@ export function computeCompareModel(
     makeNumericRow({
       key: 'managedPct',
       label: 'Managed %',
+      tooltip: 'Share of recorded practice trades where active risk management was used (partials, break-even, trailed stop). Higher is better when comparing two practice attempts.',
       numA: sideA.managedPct,
       numB: sideB.managedPct,
       displayA: formatManagedCell(sideA),
       displayB: formatManagedCell(sideB),
       unit: '%',
-      higherIsBetter: null,
+      higherIsBetter: true,
       nameA,
       nameB,
     }),
     makeNumericRow({
       key: 'score',
       label: 'Discipline Score',
+      tooltip: 'Live daily discipline score out of 100 based on rules, risk cap, trade limit, and sessions. Practice attempts do not compute a daily score.',
       numA: sideA.disciplineScore,
       numB: sideB.disciplineScore,
       displayA:
@@ -1152,6 +1258,7 @@ export function computeCompareModel(
     {
       key: 'sessions',
       label: 'Sessions traded',
+      tooltip: 'Market sessions where trades were taken (Asia, London, NY). Context metric.',
       valueA:
         sideA.sessionsTraded.length > 0
           ? sideA.sessionsTraded.join(', ')
@@ -1171,6 +1278,10 @@ export function computeCompareModel(
         sideA.sessionsTraded.join(',') === sideB.sessionsTraded.join(',')
           ? 'Same'
           : 'Different',
+      diffChipText:
+        sideA.sessionsTraded.join(',') === sideB.sessionsTraded.join(',')
+          ? '= Same'
+          : '· Different',
       higherIsBetter: null,
       tone:
         sideA.sessionsTraded.join(',') === sideB.sessionsTraded.join(',')
@@ -1347,6 +1458,7 @@ export function computeCompareModel(
     rows,
     pairs,
     whyGapBullets,
+    rVsUsdExplainer,
   };
 }
 

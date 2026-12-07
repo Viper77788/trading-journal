@@ -4,6 +4,7 @@ import {
   buildCompareSideFromAttempt,
   buildCompareSideFromRealDay,
   buildEmptyCompareSide,
+  buildLiveRvsUsdExplainer,
   computeCompareModel,
   computePeriodCompare,
 } from '../compareEngine';
@@ -236,4 +237,131 @@ test('period compare: matches week/month by calendar date and flags differing ma
   assert.equal(monthRes.live.netR, -2);
   assert.equal(monthRes.points.length, 2);
   assert.equal(monthRes.datesDiffer, true);
+});
+
+test('compare engine tone rules: neutral/context rows are never red or green, missing side wording is plain', () => {
+  const sideA = buildCompareSideFromAttempt({
+    date: '2026-12-01',
+    symbol: 'XAUUSD',
+    attempt: makePracticeAttempt(),
+    settings: baseSettings,
+  });
+  const sideB = buildCompareSideFromRealDay({
+    day: makeRealDay(),
+    settings: baseSettings,
+  });
+
+  const model = computeCompareModel(sideA, sideB, 'r');
+
+  // Neutral count/context rows must NEVER be good or bad
+  const neutralKeys = ['trades', 'wlb', 'sessions', 'oneR', 'avgRiskUsd'];
+  for (const key of neutralKeys) {
+    const row = model.rows.find((r) => r.key === key)!;
+    assert.ok(row, `row ${key} must exist`);
+    assert.notEqual(row.tone, 'good', `${key} must never be green/good`);
+    assert.notEqual(row.tone, 'bad', `${key} must never be red/bad`);
+    assert.equal(row.higherIsBetter, null, `${key} higherIsBetter must be null`);
+  }
+
+  // Trade count gap verdict tile is always neutral
+  const tradeGapTile = model.verdictTiles.find((t) => t.key === 'trade-gap')!;
+  assert.equal(tradeGapTile.tone, 'neutral');
+
+  // Missing side headline says "Live did not trade. Practice made ..." (never "finished behind")
+  const emptyLive = buildEmptyCompareSide({
+    kind: 'real',
+    date: '2026-11-02',
+    symbol: 'XAUUSD',
+    settings: baseSettings,
+  });
+  const missingModel = computeCompareModel(sideA, emptyLive, 'r');
+  assert.match(
+    missingModel.verdictSentence,
+    /^Live did not trade\. Practice made \+1\.53R\.$/
+  );
+  assert.ok(!missingModel.verdictSentence.includes('finished behind'));
+});
+
+test('R-vs-$ explainer text and above-cap flag built strictly from trade data', () => {
+  const baseDay = makeRealDay();
+  const dec1Day: DayRecord = {
+    ...baseDay,
+    date: '2026-12-01',
+    trades: [
+      {
+        ...baseDay.trades[0],
+        id: 'd1',
+        tradeNumber: 1,
+        riskAmount: 280,
+        outcome: -280,
+      },
+      {
+        ...baseDay.trades[0],
+        id: 'd2',
+        tradeNumber: 2,
+        riskAmount: 250,
+        outcome: -250,
+      },
+      {
+        ...baseDay.trades[0],
+        id: 'd3',
+        tradeNumber: 3,
+        riskAmount: 130,
+        outcome: -130,
+      },
+    ],
+  };
+
+  const liveSide = buildCompareSideFromRealDay({
+    day: dec1Day,
+    settings: baseSettings,
+  });
+  const explainer = buildLiveRvsUsdExplainer(liveSide);
+  assert.equal(
+    explainer,
+    'Live -3.00R × $250 = -$750, but actual is -$660 because your trades risked $280, $250 and $130.'
+  );
+
+  // When all trades risk exactly $250 (1R), expected === actual -> null
+  const exactDay: DayRecord = {
+    ...dec1Day,
+    trades: [
+      {
+        ...dec1Day.trades[0],
+        riskAmount: 250,
+        outcome: -250,
+      },
+    ],
+  };
+  const exactSide = buildCompareSideFromRealDay({
+    day: exactDay,
+    settings: baseSettings,
+  });
+  assert.equal(buildLiveRvsUsdExplainer(exactSide), null);
+
+  // Above-cap flag when avg planned risk exceeds $250 cap
+  const overCapDay: DayRecord = {
+    ...dec1Day,
+    trades: [
+      {
+        ...dec1Day.trades[0],
+        riskAmount: 300,
+        outcome: -300,
+      },
+    ],
+  };
+  const practiceSide = buildCompareSideFromAttempt({
+    date: '2026-12-01',
+    symbol: 'XAUUSD',
+    attempt: makePracticeAttempt(),
+    settings: baseSettings,
+  });
+  const overCapLive = buildCompareSideFromRealDay({
+    day: overCapDay,
+    settings: baseSettings,
+  });
+  const overCapModel = computeCompareModel(practiceSide, overCapLive, 'r');
+  const riskRow = overCapModel.rows.find((r) => r.key === 'avgRiskUsd')!;
+  assert.equal(riskRow.aboveCapA, false);
+  assert.equal(riskRow.aboveCapB, true);
 });
