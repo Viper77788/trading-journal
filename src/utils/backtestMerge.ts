@@ -305,11 +305,13 @@ export function mergeAccountSettingsForWrite(
     weeklyReviews: _wr,
     backtestSettings: _bt,
     accounts: _acc,
+    ui: _ui,
     ...scalarPatch
   } = dirtyPatch;
   void _wr;
   void _bt;
   void _acc;
+  void _ui;
 
   // Preserve server baseline ONCE it exists (baseline is immutable once saved)
   const mergedAccounts = dirtyPatch.accounts
@@ -319,11 +321,19 @@ export function mergeAccountSettingsForWrite(
       }
     : base.accounts;
 
+  const mergedUi = dirtyPatch.ui
+    ? {
+        ...(base.ui || { liveTheme: false }),
+        ...dirtyPatch.ui,
+      }
+    : base.ui;
+
   return {
     ...base,
     ...scalarPatch,
     weeklyReviews: mergedWeeklyReviews,
     backtestSettings: mergedBacktestSettings,
     accounts: mergedAccounts,
+    ui: mergedUi,
   };
 }

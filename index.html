@@ -1,7 +1,19 @@
 <!doctype html>
-<html lang="en" data-layout="desktop">
+<html lang="en" data-layout="desktop" data-live="off">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      try {
+        var reduced =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var stored = window.localStorage.getItem('apexflow_live_theme_v1');
+        document.documentElement.dataset.live =
+          stored === 'on' && !reduced ? 'on' : 'off';
+      } catch (e) {
+        document.documentElement.dataset.live = 'off';
+      }
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"

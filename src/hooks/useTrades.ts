@@ -156,6 +156,7 @@ export function useTrades(
   const [settings, setSettings] = useState<AccountSettings>(
     DEFAULT_ACCOUNT_SETTINGS
   );
+  const [hasLoadedSettings, setHasLoadedSettings] = useState<boolean>(false);
   const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('saved');
 
@@ -353,6 +354,7 @@ export function useTrades(
     if (!userId || !isSupabaseConfigured) {
       setDaysMap({});
       setSettings(DEFAULT_ACCOUNT_SETTINGS);
+      setHasLoadedSettings(false);
       setIsLoadingCloud(false);
       setSyncStatus('saved');
       setMigrationPromptOpen(false);
@@ -390,9 +392,15 @@ export function useTrades(
           return;
         }
 
+        const rawLoadedSettings = settingsRes.data?.data as
+          | Partial<AccountSettings>
+          | undefined;
         const loadedSettings: AccountSettings = {
           ...DEFAULT_ACCOUNT_SETTINGS,
-          ...(settingsRes.data?.data as Partial<AccountSettings> | undefined),
+          ...(rawLoadedSettings || {}),
+          ui: {
+            liveTheme: Boolean(rawLoadedSettings?.ui?.liveTheme),
+          },
         };
 
         const loadedDays: Record<string, DayRecord> = {};
@@ -449,6 +457,7 @@ export function useTrades(
         daysMapRef.current = loadedDays;
         settingsRef.current = loadedSettings;
         setSettings(loadedSettings);
+        setHasLoadedSettings(true);
         setDaysMap(loadedDays);
         setSyncStatus('saved');
 
@@ -899,6 +908,12 @@ export function useTrades(
                 ...patch.backtestSettings,
               }
             : prev.backtestSettings,
+          ui: patch.ui
+            ? {
+                ...(prev.ui || { liveTheme: false }),
+                ...patch.ui,
+              }
+            : prev.ui,
         };
         settingsRef.current = next;
         return next;
@@ -912,6 +927,12 @@ export function useTrades(
               ...patch.backtestSettings,
             } as AccountSettings['backtestSettings']
           : dirtySettingsPatchRef.current.backtestSettings,
+        ui: patch.ui
+          ? {
+              ...(dirtySettingsPatchRef.current.ui || {}),
+              ...patch.ui,
+            }
+          : dirtySettingsPatchRef.current.ui,
       };
       dirtySettingsRef.current = true;
       scheduleSave();
@@ -1046,6 +1067,7 @@ export function useTrades(
   return {
     daysMap,
     settings,
+    hasLoadedSettings,
     dashboardAnalytics,
     isLoadingCloud,
     syncStatus,

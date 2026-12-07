@@ -11,6 +11,9 @@ import { collectDeviceAndServerBacktests } from './utils/backtestBackup';
 import { Sidebar, NavPageId } from './components/Sidebar';
 import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { Overlay, OverlayHeader } from './components/Overlay';
+import { LiveThemeProvider } from './contexts/LiveThemeContext';
+import { writeLiveThemeMirror } from './utils/liveThemeStorage';
+import { isLiveThemeEnabled } from './types/settings';
 import { DailyTracker } from './pages/DailyTracker';
 import { LoginPage } from './pages/LoginPage';
 
@@ -151,6 +154,7 @@ export default function App() {
   const {
     daysMap,
     settings,
+    hasLoadedSettings,
     dashboardAnalytics,
     isLoadingCloud,
     syncStatus,
@@ -253,6 +257,7 @@ export default function App() {
     } catch {
       // Ignore storage error
     }
+    writeLiveThemeMirror(false);
     setActivePage('tracker');
     if (isSupabaseConfigured) {
       await supabase.auth.signOut();
@@ -367,7 +372,11 @@ export default function App() {
   };
 
   return (
-    <div className="app-viewport-shell" data-layout={effectiveLayout}>
+    <LiveThemeProvider
+      serverEnabled={isLiveThemeEnabled(settings)}
+      hasLoadedFromServer={hasLoadedSettings}
+    >
+      <div className="app-viewport-shell" data-layout={effectiveLayout}>
       {/* Soft Toast Notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
@@ -596,6 +605,7 @@ export default function App() {
           </div>
         </div>
       </Overlay>
-    </div>
+      </div>
+    </LiveThemeProvider>
   );
 }

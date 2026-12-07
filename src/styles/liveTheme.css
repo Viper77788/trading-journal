@@ -1,0 +1,46 @@
+/* ==========================================================================
+   LIVE THEME — Optional Calm Motion Layer
+   - EVERY selector is strictly scoped under [data-live='on'] so data-live='off'
+     adds zero styles and matches classic look pixel-for-pixel.
+   - Motion rules: animate ONLY transform (via individual translate / scale /
+     rotate or transform in keyframes) and opacity. Never animate layout,
+     border, background-color, box-shadow, or filter.
+   - Never animate money, P&L, R, scores, or win/loss numbers.
+   ========================================================================== */
+
+:root[data-live='on'] {
+  --live-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --live-press: 90ms;
+  --live-hover: 140ms;
+  --live-pop: 160ms;
+  --live-enter: 220ms;
+}
+
+/* Pause all Live loops when tab is hidden */
+:root[data-live='on'][data-live-paused='true'] * {
+  animation-play-state: paused !important;
+}
+
+:root[data-live='on'][data-live-paused='true'] *::before,
+:root[data-live='on'][data-live-paused='true'] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Reduced motion: completely turn off Live effects */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-live='on'] *,
+  :root[data-live='on'] *::before,
+  :root[data-live='on'] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Hide Live decorative layers when printing */
+@media print {
+  [data-live='on'] .live-ambient-layer,
+  [data-live='on'] .live-nav-marker {
+    display: none !important;
+  }
+}

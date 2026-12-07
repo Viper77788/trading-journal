@@ -7,6 +7,7 @@ import {
   Archive,
   HardDrive,
   AlertTriangle,
+  Sparkles,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { BacktestRecord } from '../types/backtest';
@@ -29,6 +30,9 @@ import { BacktestImportSummary } from '../hooks/useBacktests';
 import { getAppBuildId } from '../utils/backtestDiagnostics';
 import { AccountProfileCard } from '../components/AccountProfileCard';
 import { BacktestDataAndBackupSection } from '../components/backtest/BacktestDataAndBackupSection';
+import { useLive } from '../contexts/LiveThemeContext';
+import { writeLiveThemeMirror } from '../utils/liveThemeStorage';
+import { isLiveThemeEnabled } from '../types/settings';
 
 interface SettingsPageProps {
   settings: AccountSettings;
@@ -120,6 +124,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
     };
 
     const isPrintEnabled = Boolean(settings.showPrintButton);
+    const isLiveThemeOn = isLiveThemeEnabled(settings);
+    const { prefersReducedMotion } = useLive();
+    const handleToggleLiveTheme = (next: boolean) => {
+      writeLiveThemeMirror(next);
+      onUpdateSettings({ ui: { liveTheme: next } });
+    };
     const currentTimeout: InactivityTimeoutOption =
       settings.inactivityTimeoutMinutes !== undefined
         ? settings.inactivityTimeoutMinutes
@@ -319,6 +329,65 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
                   OFF
                 </button>
               </div>
+            </div>
+
+            {/* LIVE THEME optional calm motion switch */}
+            <div
+              data-testid="live-theme-card"
+              className="p-3 rounded-xl bg-[#E8E0A9] border-2 border-[#8B5E3C] space-y-1.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
+                    <Sparkles className="w-4 h-4 text-[#8B5E3C] shrink-0" />
+                    <span>LIVE THEME</span>
+                  </div>
+                  <p className="text-[16px] leading-snug text-[#5C3D2E] m-0">
+                    Adds calm, smooth motion to every button, card and tab.
+                    Never moves numbers. OFF = classic look.
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Live theme"
+                  className="flex items-center gap-1.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    data-testid="live-theme-on-btn"
+                    aria-pressed={isLiveThemeOn}
+                    onClick={() => handleToggleLiveTheme(true)}
+                    className={`touch-btn h-[38px] min-w-[60px] px-3 rounded-full border-2 border-[#8B5E3C] text-[16px] font-extrabold transition-colors cursor-pointer ${
+                      isLiveThemeOn
+                        ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                        : 'bg-[#FFFDF7] text-[#8B5E3C]'
+                    }`}
+                  >
+                    ON
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="live-theme-off-btn"
+                    aria-pressed={!isLiveThemeOn}
+                    onClick={() => handleToggleLiveTheme(false)}
+                    className={`touch-btn h-[38px] min-w-[60px] px-3 rounded-full border-2 border-[#8B5E3C] text-[16px] font-extrabold transition-colors cursor-pointer ${
+                      !isLiveThemeOn
+                        ? 'bg-[#F5B8B0] text-[#9B2C20]'
+                        : 'bg-[#FFFDF7] text-[#8B5E3C]'
+                    }`}
+                  >
+                    OFF
+                  </button>
+                </div>
+              </div>
+              {prefersReducedMotion && (
+                <p
+                  data-testid="live-theme-reduced-motion-note"
+                  className="text-[16px] font-bold text-[#5C3D2E] m-0 pt-1 border-t border-[#8B5E3C]/30"
+                >
+                  Your device asks for reduced motion. Live theme is paused.
+                </p>
+              )}
             </div>
 
             <div className="p-3 rounded-xl bg-[#DCEEF2] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">

@@ -64,6 +64,10 @@ export interface AccountsConfig {
   };
 }
 
+export interface UiSettings {
+  liveTheme?: boolean; // default false (OFF = classic look)
+}
+
 export interface AccountSettings {
   accountSize: number; // default $25,000 (mirrored to active live profile)
   maxRiskPercent: number; // default 1.0% (mirrored to active live profile)
@@ -74,6 +78,7 @@ export interface AccountSettings {
   weeklyReviews?: Record<string, WeeklyReflectionEntry>;
   backtestSettings?: BacktestSettings;
   accounts?: AccountsConfig;
+  ui?: UiSettings;
 }
 
 export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
@@ -85,7 +90,16 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   inactivityTimeoutMinutes: 30,
   weeklyReviews: {},
   backtestSettings: DEFAULT_BACKTEST_SETTINGS,
+  ui: {
+    liveTheme: false,
+  },
 };
+
+export function isLiveThemeEnabled(
+  settings?: Partial<AccountSettings> | null
+): boolean {
+  return Boolean(settings?.ui?.liveTheme);
+}
 
 export type ProjectionPeriod = '1m' | '3m' | '6m' | '1y' | 'custom';
 
