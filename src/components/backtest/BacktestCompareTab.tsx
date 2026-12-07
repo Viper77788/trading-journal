@@ -10,11 +10,10 @@ import {
   SkipForward,
   AlertCircle,
   RefreshCw,
+  Lightbulb,
 } from 'lucide-react';
 import {
   BacktestRecord,
-  NO_MANAGEMENT_DISPLAY_LABEL,
-  isNoManagementTag,
   isNoTradeAttempt,
   makeBacktestKey,
   normalizeBacktestSymbol,
@@ -22,8 +21,6 @@ import {
 import { DayRecord } from '../../types/day';
 import { AccountSettings } from '../../types/settings';
 import { TradeChartSlot } from '../../types/trade';
-import { isMinorMistake } from '../../utils/calculations';
-import { formatBacktestResultPair } from '../../utils/backtestCalculations';
 import {
   CompareDisplayMode,
   CompareSideModel,
@@ -33,11 +30,12 @@ import {
   computeCompareModel,
 } from '../../utils/compareEngine';
 import { formatReadableDate } from '../../utils/formatters';
-import { ChartThumb } from '../ChartThumbnail';
 import { Z_INDEX } from '../Overlay';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 import { CompareVerdictStrip } from './CompareVerdictStrip';
 import { CompareStatsTable } from './CompareStatsTable';
+import { CompareTradePairs } from './CompareTradePairs';
+import { CompareChartSideBySideModal } from './CompareChartSideBySideModal';
 import type { DayChartViewerItem } from '../ChartViewerModal';
 
 interface BacktestCompareTabProps {
@@ -166,6 +164,9 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
     const datePopoverRef = useRef<HTMLDivElement | null>(null);
     const [pendingDeleteSide, setPendingDeleteSide] =
       useState<CompareSideModel | null>(null);
+    const [chartComparePairIdx, setChartComparePairIdx] = useState<
+      number | null
+    >(null);
 
     useEffect(() => {
       if (!isDatePopoverOpen) return;
@@ -352,7 +353,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
     return (
       <div
         data-testid="backtest-compare-tab"
-        className="h-full min-h-0 flex flex-col gap-2.5 overflow-hidden"
+        className="compare-root"
       >
         {loadError && (
           <div
@@ -763,192 +764,60 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
               }
             />
 
-            {/* PHASE 2e: ALIGNED STATS TABLE + TRADES PREVIEW */}
-            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 overflow-y-auto lg:overflow-hidden">
-              {/* Left 7/12: Trades List (upgraded to matched Trade Pairs + Why the Gap in Phase 3) */}
-              <div className="lg:col-span-7 paper-sheet flex flex-col min-h-0 overflow-hidden">
-                <div className="px-3.5 py-2 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
-                  <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
-                    TRADES ON {selectedDate}
-                  </span>
-                  {compareModel.sideA.kind === 'attempt' &&
-                    compareModel.sideB.tradesCount === 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onAddAnotherAttempt(selectedDate, selectedSymbol)
-                        }
-                        className="no-scale-active h-[32px] px-2.5 rounded-lg bg-[#E2DCEB] hover:bg-[#d5cce4] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add another attempt</span>
-                      </button>
-                    )}
-                </div>
+            {/* PHASE 3: 62% / 38% SPLIT — Left: Matched Trade Pairs | Right: Why the Gap + Stats Table */}
+            <div className="compare-split-grid">
+              {/* Left 62%: Matched Trade Pairs (internal scroll on desktop) */}
+              <CompareTradePairs
+                selectedDate={selectedDate}
+                selectedSymbol={selectedSymbol}
+                sideA={compareModel.sideA}
+                sideB={compareModel.sideB}
+                tintA={tintA}
+                tintB={tintB}
+                pairs={compareModel.pairs}
+                displayMode={displayMode}
+                scaling={compareModel.scaling}
+                onCompareChartsPair={(idx) => setChartComparePairIdx(idx)}
+                onAddAnotherAttempt={onAddAnotherAttempt}
+                onOpenViewerItems={onOpenViewerItems}
+              />
 
-                <div className="flex-1 min-h-0 panel-scroll p-3 space-y-2.5">
-                  {compareModel.pairs.length === 0 ? (
-                    <div
-                      data-testid="bt-compare-no-trades-both"
-                      className="p-8 rounded-xl border-2 border-dashed border-[#8B5E3C]/50 bg-[#FFFBF2] text-center text-[16px] font-bold text-[#8B5E3C]"
-                    >
-                      No trades logged on either side for {selectedDate}.
+              {/* Right 38%: Why the Gap card + Aligned Stats Table (internal scroll on desktop) */}
+              <aside
+                aria-label="Comparison analysis and stats"
+                className="compare-right-rail pr-0.5"
+              >
+                {/* WHY THE GAP card (up to 4 auto-written data-driven bullets) */}
+                {compareModel.whyGapBullets.length > 0 && (
+                  <section
+                    data-testid="bt-compare-why-gap"
+                    className="paper-sheet shrink-0 overflow-hidden"
+                  >
+                    <div className="px-3.5 py-2 bg-[#E8E0A9] border-b-2 border-[#8B5E3C] flex items-center gap-2">
+                      <Lightbulb className="w-4 h-4 text-[#5C3D2E] shrink-0" />
+                      <h3 className="font-heading text-[15.5px] font-bold uppercase text-[#5C3D2E] m-0">
+                        WHY THE GAP
+                      </h3>
                     </div>
-                  ) : (
-                    compareModel.pairs.map((pair) => (
-                      <div
-                        key={pair.index}
-                        className="grid grid-cols-1 md:grid-cols-2 gap-2"
-                      >
-                        {[
-                          { trade: pair.tradeA, side: compareModel.sideA },
-                          { trade: pair.tradeB, side: compareModel.sideB },
-                        ].map(({ trade, side }, sIdx) => {
-                          if (!trade) {
-                            return (
-                              <div
-                                key={`${pair.index}-${sIdx}`}
-                                className="p-3 rounded-xl border-2 border-dashed border-[#8B5E3C]/45 bg-[#FFFBF2]/65 flex items-center justify-center text-[14.5px] font-bold text-[#8B5E3C] text-center"
-                              >
-                                {side.noTrade
-                                  ? `${side.title}: No trade (0R)`
-                                  : side.tradesCount === 0
-                                    ? `No ${side.shortRole.toLowerCase()} trades on this day`
-                                    : `No trade #${pair.index} on ${side.title}`}
-                              </div>
-                            );
-                          }
-                          const isWin = trade.outcome === 'win';
-                          const isLoss = trade.outcome === 'loss';
-                          const isBE = trade.outcome === 'breakeven';
-                          return (
-                            <article
-                              key={trade.id}
-                              className="p-2.5 rounded-xl border-2 border-[#8B5E3C] bg-[#FFFDF7] space-y-1.5"
-                            >
-                              <div className="flex items-center justify-between gap-1.5">
-                                <div className="flex flex-wrap items-center gap-1 min-w-0">
-                                  <span className="font-heading text-[15.5px] font-bold text-[#5C3D2E] tabular-nums">
-                                    #{trade.orderNumber}
-                                  </span>
-                                  {trade.direction && (
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded-md border border-[#8B5E3C] text-[11.5px] font-extrabold uppercase ${
-                                        trade.direction === 'long'
-                                          ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                                          : 'bg-[#F5B8B0] text-[#9B2C20]'
-                                      }`}
-                                    >
-                                      {trade.direction}
-                                    </span>
-                                  )}
-                                  <span className="font-heading text-[14.5px] font-bold text-[#5C3D2E]">
-                                    {trade.symbol}
-                                  </span>
-                                  <span className="px-2 py-0.5 rounded-full bg-[#E2DCEB] border border-[#8B5E3C] text-[12.5px] font-extrabold text-[#5C3D2E]">
-                                    {trade.sessionLabel}
-                                  </span>
-                                </div>
-                                <span
-                                  className={`px-2 py-0.5 rounded-lg border border-[#8B5E3C] text-[14px] font-extrabold tabular-nums shrink-0 ${
-                                    isWin
-                                      ? 'bg-[#BFE3C0] text-[#2F6B3A]'
-                                      : isLoss
-                                        ? 'bg-[#F5B8B0] text-[#9B2C20]'
-                                        : 'bg-[#F7E2A0]/70 text-[#5C3D2E]'
-                                  }`}
-                                >
-                                  {formatBacktestResultPair(
-                                    trade.usdResult,
-                                    trade.rResult
-                                  )}
-                                  {isBE ? ' (BE)' : ''}
-                                </span>
-                              </div>
+                    <ul className="p-3 m-0 space-y-2 list-none">
+                      {compareModel.whyGapBullets.slice(0, 4).map((bullet, i) => (
+                        <li
+                          key={i}
+                          style={{ animationDelay: `${i * 45}ms` }}
+                          className="compare-stagger-in flex items-start gap-2 text-[15.5px] font-bold text-[#5C3D2E] leading-snug"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-2 h-2 rounded-full bg-[#8B5E3C] mt-2 shrink-0"
+                          />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
 
-                              <div className="flex flex-wrap items-center gap-1">
-                                {trade.management.map((mTag) => (
-                                  <span
-                                    key={mTag}
-                                    className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12px] font-extrabold ${
-                                      isNoManagementTag(mTag)
-                                        ? 'bg-[#ece9f2] text-[#5C3D2E]'
-                                        : 'bg-[#DCEEF2] text-[#5C3D2E]'
-                                    }`}
-                                  >
-                                    {isNoManagementTag(mTag)
-                                      ? NO_MANAGEMENT_DISPLAY_LABEL
-                                      : mTag}
-                                  </span>
-                                ))}
-                                {trade.tags.length === 0 ? (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#BFE3C0]/70 border border-[#8B5E3C] text-[12px] font-extrabold text-[#2F6B3A]">
-                                    Clean trade
-                                  </span>
-                                ) : (
-                                  trade.tags.map((tag) => (
-                                    <span
-                                      key={tag}
-                                      className={`px-2 py-0.5 rounded-full border border-[#8B5E3C] text-[12px] font-extrabold ${
-                                        isMinorMistake(tag)
-                                          ? 'bg-[#F7E2A0] text-[#5C3D2E]'
-                                          : 'bg-[#F8D0CC] text-[#9B2C20]'
-                                      }`}
-                                    >
-                                      {tag}
-                                    </span>
-                                  ))
-                                )}
-                              </div>
-
-                              {trade.note && (
-                                <p className="text-[14px] font-semibold text-[#5C3D2E] m-0 break-words">
-                                  {trade.note}
-                                </p>
-                              )}
-
-                              {trade.allCharts.length > 0 && (
-                                <div className="flex items-center gap-1.5 pt-0.5">
-                                  {trade.allCharts.slice(0, 2).map((ch) => (
-                                    <div
-                                      key={ch.slot}
-                                      className="w-[120px] shrink-0"
-                                    >
-                                      <ChartThumb
-                                        chart={ch}
-                                        showSlotPill={true}
-                                        onClick={() =>
-                                          onOpenViewerItems({
-                                            dateIso: selectedDate,
-                                            symbol: selectedSymbol,
-                                            attemptId:
-                                              side.kind === 'attempt'
-                                                ? side.optionId
-                                                : '',
-                                            items: side.viewerItems,
-                                            initialTradeId:
-                                              trade.viewerTrade.id,
-                                            initialSlot: ch.slot,
-                                            isReadOnlyJournal:
-                                              side.kind === 'real',
-                                          })
-                                        }
-                                      />
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </article>
-                          );
-                        })}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Right 5/12: Aligned Stats Table */}
-              <div className="lg:col-span-5 min-h-0 panel-scroll pr-0.5">
+                {/* Aligned Stats Table */}
                 <CompareStatsTable
                   sideA={compareModel.sideA}
                   sideB={compareModel.sideB}
@@ -956,9 +825,23 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                   tintA={tintA}
                   tintB={tintB}
                 />
-              </div>
+              </aside>
             </div>
           </div>
+        )}
+
+        {compareModel && (
+          <CompareChartSideBySideModal
+            isOpen={chartComparePairIdx !== null}
+            onClose={() => setChartComparePairIdx(null)}
+            pairs={compareModel.pairs}
+            initialPairIndex={chartComparePairIdx ?? 0}
+            sideA={compareModel.sideA}
+            sideB={compareModel.sideB}
+            tintA={tintA}
+            tintB={tintB}
+            dateIso={selectedDate}
+          />
         )}
 
         <BacktestConfirmDialog

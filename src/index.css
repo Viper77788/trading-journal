@@ -1322,11 +1322,79 @@ input[type='range'].touch-slider::-moz-range-thumb {
 }
 
 .compare-card-lift {
-  transition: transform 160ms ease-out, border-color 150ms ease-out;
+  transition: transform 160ms ease-out;
 }
 
 .compare-card-lift:hover {
   transform: translateY(-2px);
+}
+
+/* Compare Tab Desktop 62% / 38% Split vs Tablet/Phone Single-Column Normal Scroll */
+.compare-root {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.compare-split-grid {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  gap: 10px;
+  overflow: hidden;
+}
+
+.compare-right-rail {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 94, 60, 0.38) transparent;
+  scrollbar-gutter: stable;
+}
+
+[data-layout='tablet'] .compare-root {
+  height: auto !important;
+  overflow: visible !important;
+}
+
+[data-layout='tablet'] .compare-split-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  overflow: visible !important;
+  flex: none !important;
+}
+
+[data-layout='tablet'] .compare-right-rail,
+[data-layout='tablet'] [data-testid='bt-compare-pairs-panel'] .panel-scroll {
+  overflow: visible !important;
+  max-height: none !important;
+  height: auto !important;
+}
+
+@media (max-width: 1023.98px) {
+  .compare-root {
+    height: auto;
+    overflow: visible;
+  }
+  .compare-split-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: visible;
+    flex: none;
+  }
+  .compare-right-rail {
+    overflow: visible;
+  }
 }
 
 @keyframes compareSwapFade {
