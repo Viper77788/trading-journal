@@ -542,7 +542,8 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
         {/* PHASE 2c & 4 HEADER: Period switch (DAY|WEEK|MONTH) + Date/Period picker + Display Mode + A/B selectors */}
         <header
           data-testid="bt-compare-toolbar"
-          className="paper-sheet shrink-0 p-2.5 space-y-2 overflow-visible"
+          style={{ contain: 'none' }}
+          className="paper-sheet relative z-30 shrink-0 p-2.5 space-y-2 overflow-visible"
         >
           {/* Row 1: Period Switch + Date/Period Picker + Display Mode (in DAY mode) */}
           <div className="flex flex-wrap items-center justify-between gap-2">

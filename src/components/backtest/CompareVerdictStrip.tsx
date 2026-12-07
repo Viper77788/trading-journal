@@ -25,24 +25,29 @@ function tileValueClass(tone: CompareTone): string {
 
 export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
   React.memo(({ sentence, tiles, learnedSince, showDayKnownBadge }) => {
-    const [openTipKey, setOpenTipKey] = useState<string | null>(null);
+    const [pinnedTipKey, setPinnedTipKey] = useState<string | null>(null);
+    const [hoveredTipKey, setHoveredTipKey] = useState<string | null>(null);
     const stripRef = useRef<HTMLDivElement | null>(null);
 
+    const anyTipOpen = Boolean(pinnedTipKey || hoveredTipKey);
+
     useEffect(() => {
-      if (!openTipKey) return;
+      if (!anyTipOpen) return;
       const onMouseDown = (e: MouseEvent) => {
         if (
           stripRef.current &&
           e.target instanceof Node &&
           !stripRef.current.contains(e.target)
         ) {
-          setOpenTipKey(null);
+          setPinnedTipKey(null);
+          setHoveredTipKey(null);
         }
       };
       const onKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
-          setOpenTipKey(null);
+          setPinnedTipKey(null);
+          setHoveredTipKey(null);
         }
       };
       document.addEventListener('mousedown', onMouseDown);
@@ -51,14 +56,15 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
         document.removeEventListener('mousedown', onMouseDown);
         window.removeEventListener('keydown', onKeyDown);
       };
-    }, [openTipKey]);
+    }, [anyTipOpen]);
 
     return (
       <section
         ref={stripRef}
         data-testid="bt-compare-verdict-strip"
         aria-label="Comparison verdict"
-        className="paper-sheet shrink-0 p-3 space-y-2.5 overflow-visible"
+        style={{ contain: 'none' }}
+        className="paper-sheet relative z-20 shrink-0 p-3 space-y-2.5 overflow-visible"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
@@ -93,7 +99,9 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
         {/* 3 Big Labelled Tiles with Tap & Keyboard Info Tooltips */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           {tiles.map((tile, tileIdx) => {
-            const isTipOpen = openTipKey === tile.key;
+            const isPinned = pinnedTipKey === tile.key;
+            const isTipOpen = isPinned || hoveredTipKey === tile.key;
+            const tooltipId = `bt-compare-tooltip-${tile.key}`;
             return (
               <div
                 key={tile.key}
@@ -111,18 +119,23 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
                     data-testid={`bt-compare-tile-info-${tile.key}`}
                     aria-label={`About ${tile.label}`}
                     aria-expanded={isTipOpen}
+                    aria-describedby={isTipOpen ? tooltipId : undefined}
                     onClick={() =>
-                      setOpenTipKey((prev) =>
+                      setPinnedTipKey((prev) =>
                         prev === tile.key ? null : tile.key
                       )
                     }
-                    onMouseEnter={() => setOpenTipKey(tile.key)}
+                    onMouseEnter={() => setHoveredTipKey(tile.key)}
                     onMouseLeave={() =>
-                      setOpenTipKey((prev) => (prev === tile.key ? null : prev))
+                      setHoveredTipKey((prev) =>
+                        prev === tile.key ? null : prev
+                      )
                     }
-                    onFocus={() => setOpenTipKey(tile.key)}
+                    onFocus={() => setHoveredTipKey(tile.key)}
                     onBlur={() =>
-                      setOpenTipKey((prev) => (prev === tile.key ? null : prev))
+                      setHoveredTipKey((prev) =>
+                        prev === tile.key ? null : prev
+                      )
                     }
                     className="no-scale-active w-[28px] h-[28px] rounded-full bg-[#FFFDF7] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
                   >
@@ -142,6 +155,7 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
 
                 {isTipOpen && (
                   <div
+                    id={tooltipId}
                     role="tooltip"
                     data-testid={`bt-compare-tooltip-${tile.key}`}
                     style={{ zIndex: Z_INDEX.popover }}

@@ -882,8 +882,8 @@ export function computeCompareModel(
           ? `Practice R multiplied by Live 1R (${scaling.formulaText}) so both sides show dollars at the same risk size.`
           : 'Scaled dollars using matched 1R risk.';
 
-  const effUsdA = getEffectiveDollarsForSide(sideA, 'A', mode, scaling);
-  const effUsdB = getEffectiveDollarsForSide(sideB, 'B', mode, scaling);
+  const effUsdA = Math.round(getEffectiveDollarsForSide(sideA, 'A', mode, scaling));
+  const effUsdB = Math.round(getEffectiveDollarsForSide(sideB, 'B', mode, scaling));
 
   const formatMistakesCell = (s: CompareSideModel): string => {
     if (s.tradesCount === 0) return s.noTrade ? 'No trade (0)' : '0 tags';
