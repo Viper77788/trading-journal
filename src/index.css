@@ -1329,72 +1329,132 @@ input[type='range'].touch-slider::-moz-range-thumb {
   transform: translateY(-2px);
 }
 
-/* Compare Tab Desktop 62% / 38% Split vs Tablet/Phone Single-Column Normal Scroll */
-.compare-root {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
-}
-
-.compare-split-grid {
-  flex: 1 1 0%;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
-  gap: 10px;
-  overflow: hidden;
-}
-
-.compare-right-rail {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+/* Compare Tab Normal Page Scroll (COMPARE tab ONLY — all other tabs keep locked viewport) */
+.backtest-page-shell[data-scroll-mode='compare'] {
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  padding-bottom: 32px;
   scrollbar-width: thin;
   scrollbar-color: rgba(139, 94, 60, 0.38) transparent;
-  scrollbar-gutter: stable;
 }
 
-[data-layout='tablet'] .compare-root {
+.backtest-page-shell[data-scroll-mode='compare'] .backtest-subtab-body {
   height: auto !important;
-  overflow: visible !important;
-}
-
-[data-layout='tablet'] .compare-split-grid {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 12px !important;
-  overflow: visible !important;
+  min-height: auto !important;
   flex: none !important;
+  overflow: visible !important;
 }
 
-[data-layout='tablet'] .compare-right-rail,
-[data-layout='tablet'] [data-testid='bt-compare-pairs-panel'] .panel-scroll,
-[data-layout='tablet'] [data-testid='bt-compare-period-view'] {
+/* Compare Tab Layout — Normal Vertical Flow, Zero Nested Scroll Boxes */
+.compare-root {
+  height: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: visible;
+}
+
+/* Slim Sticky Bar (Desktop >= 1024px ONLY, 60px tall, solid cream, no blur) */
+.compare-sticky-bar {
+  position: relative;
+  background-color: #FFFBF2;
+  border: 2px solid #8B5E3C;
+  border-radius: 16px;
+  z-index: 30;
+}
+
+@media (min-width: 1024px) {
+  .compare-sticky-bar {
+    position: sticky;
+    top: 0;
+    min-height: 60px;
+    border-radius: 0 0 14px 14px;
+    border-top: 2px solid #8B5E3C;
+    border-left: 2px solid #8B5E3C;
+    border-right: 2px solid #8B5E3C;
+    border-bottom: 2px solid #8B5E3C;
+  }
+}
+
+.compare-sticky-shadow {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 8px 20px rgba(92, 61, 46, 0.16);
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.compare-sticky-bar[data-stuck='true'] .compare-sticky-shadow {
+  opacity: 1;
+}
+
+/* No nested scroll boxes inside Compare pairs or numbers */
+.compare-root [data-testid='bt-compare-pairs-panel'] .panel-scroll,
+.compare-root [data-testid='bt-compare-period-view'] {
   overflow: visible !important;
   max-height: none !important;
   height: auto !important;
 }
 
-@media (max-width: 1023.98px) {
-  .compare-root {
-    height: auto;
-    overflow: visible;
+/* Sides card: ONE row from 600px up, stacked below 600px */
+.compare-sides-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+@media (min-width: 600px) {
+  .compare-sides-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
-  .compare-split-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    overflow: visible;
-    flex: none;
+}
+
+/* Verdict Band: 60% / 40% from 1280px up, stacked below */
+.compare-verdict-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (min-width: 1280px) {
+  .compare-verdict-band {
+    grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
   }
-  .compare-right-rail {
-    overflow: visible;
+}
+
+/* Trade Pairs Row Grid (Phase 2 ready): equal-height A | 132px connector | B */
+.compare-pair-row-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .compare-pair-row-grid {
+    grid-template-columns: minmax(0, 1fr) 132px minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* Numbers 2x2 Grid (Phase 3 ready): 2 columns from 1500px up, 1 column below */
+.compare-numbers-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 1500px) {
+  .compare-numbers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

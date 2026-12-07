@@ -560,6 +560,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   return (
     <div
       data-testid="backtest-page-root"
+      data-scroll-mode={subTab === 'compare' ? 'compare' : undefined}
       className="backtest-page-shell h-full min-h-0"
     >
       {/* FIXED 48px SUB-TAB ROW with Honest Status Chip, Sync, Backup Menu & Practice Chip */}

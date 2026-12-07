@@ -1194,6 +1194,23 @@ export function computeCompareModel(
       ? formatBacktestSignedR(rDiff)
       : formatBacktestSignedWholeDollar(usdDiff);
 
+  const sideAHasNoTrades = sideA.tradesCount === 0 && !sideA.noTrade;
+  const sideBHasNoTrades = sideB.tradesCount === 0 && !sideB.noTrade;
+
+  const formatDidNotTradeOutcome = (
+    silentName: string,
+    activeName: string,
+    activeR: number
+  ): string => {
+    if (activeR > 0) {
+      return `${silentName} did not trade. ${activeName} made ${formatBacktestSignedR(activeR)}.`;
+    }
+    if (activeR < 0) {
+      return `${silentName} did not trade. ${activeName} lost ${Math.abs(activeR).toFixed(2)}R (${formatBacktestSignedR(activeR)}).`;
+    }
+    return `${silentName} did not trade. ${activeName} finished flat (0.00R).`;
+  };
+
   let verdictSentence = '';
   if (sideA.noTrade && sideB.tradesCount > 0) {
     const skipImpact = round2(0 - sideB.totalR);
@@ -1201,10 +1218,16 @@ export function computeCompareModel(
   } else if (sideB.noTrade && sideA.tradesCount > 0) {
     const skipImpact = round2(0 - sideA.totalR);
     verdictSentence = `${nameB} skipped the day (0R) while ${nameA} finished ${formatBacktestSignedR(sideA.totalR)} — staying flat would have changed the result by ${formatBacktestSignedR(skipImpact)}.`;
+  } else if (sideAHasNoTrades && sideBHasNoTrades) {
+    verdictSentence = `Neither ${nameA} nor ${nameB} traded on this day.`;
+  } else if (sideBHasNoTrades && sideA.tradesCount > 0) {
+    verdictSentence = formatDidNotTradeOutcome(nameB, nameA, sideA.totalR);
+  } else if (sideAHasNoTrades && sideB.tradesCount > 0) {
+    verdictSentence = formatDidNotTradeOutcome(nameA, nameB, sideB.totalR);
   } else if (Math.abs(rDiff) < 0.01) {
     verdictSentence = `${nameB} and ${nameA} finished tied at ${formatBacktestSignedR(sideB.totalR)} (${mistakeDiff === 0 ? 'same mistake count' : `${Math.abs(mistakeDiff)} ${mistakeDiff > 0 ? 'more' : 'fewer'} mistake tags on ${nameB}`}).`;
   } else if (rDiff > 0) {
-    verdictSentence = `${nameB} finished ${formatBacktestSignedR(rDiff)} ahead of ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
+    verdictSentence = `${nameB} finished ${Math.abs(rDiff).toFixed(2)}R ahead of ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
   } else {
     verdictSentence = `${nameB} finished ${Math.abs(rDiff).toFixed(2)}R behind ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
   }
@@ -1230,11 +1253,21 @@ export function computeCompareModel(
       key: 'r-gap',
       label: mode === 'r' ? 'R gap' : mode === 'scaled' ? 'Scaled $ gap' : '$ gap',
       value: primaryGapValue,
-      detail:
-        Math.abs(rDiff) < 0.01
-          ? `${nameB} and ${nameA} tied`
-          : `${nameB} is ${Math.abs(rDiff).toFixed(2)}R ${rDiff > 0 ? 'better' : 'worse'}`,
-      tone: rDiff > 0.005 ? 'good' : rDiff < -0.005 ? 'bad' : 'equal',
+      detail: sideBHasNoTrades && sideA.tradesCount > 0
+        ? `${nameB} did not trade`
+        : sideAHasNoTrades && sideB.tradesCount > 0
+          ? `${nameA} did not trade`
+          : Math.abs(rDiff) < 0.01
+            ? `${nameB} and ${nameA} tied`
+            : `${nameB} is ${Math.abs(rDiff).toFixed(2)}R ${rDiff > 0 ? 'better' : 'worse'}`,
+      tone:
+        sideAHasNoTrades || sideBHasNoTrades
+          ? 'neutral'
+          : rDiff > 0.005
+            ? 'good'
+            : rDiff < -0.005
+              ? 'bad'
+              : 'equal',
       tooltip:
         mode === 'r'
           ? 'Difference in Total R (Side B minus Side A). Using R keeps accounts of different sizes fair.'
@@ -1250,9 +1283,9 @@ export function computeCompareModel(
           ? 'Same (0)'
           : `${tradeDiff > 0 ? '+' : ''}${tradeDiff} ${Math.abs(tradeDiff) === 1 ? 'trade' : 'trades'}`,
       detail: `${nameA}: ${sideA.tradesCount} · ${nameB}: ${sideB.tradesCount}`,
-      tone: tradeDiff === 0 ? 'equal' : 'neutral',
+      tone: 'neutral',
       tooltip:
-        'Difference in number of trades taken (Side B minus Side A). More trades on Live can signal over-trading.',
+        'Difference in number of trades taken (Side B minus Side A). Trade count is context, not good or bad by itself.',
     },
     {
       key: 'mistakes',

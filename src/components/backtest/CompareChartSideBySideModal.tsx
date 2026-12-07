@@ -9,6 +9,8 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import {
+  CompareDisplayMode,
+  CompareScalingInfo,
   CompareSideModel,
   CompareTradeCardModel,
   CompareTradePair,
@@ -28,6 +30,8 @@ interface CompareChartSideBySideModalProps {
   tintA: 'lavender' | 'peach' | 'blue';
   tintB: 'lavender' | 'peach' | 'blue';
   dateIso: string;
+  displayMode?: CompareDisplayMode;
+  scaling?: CompareScalingInfo;
 }
 
 interface ZoomableChartPaneProps {
