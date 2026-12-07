@@ -1483,6 +1483,8 @@ export interface PeriodCumulativePoint {
   liveDailyR: number;
   practiceCumR: number;
   liveCumR: number;
+  hasPracticeData: boolean;
+  hasLiveData: boolean;
 }
 
 export interface PeriodCompareResult {
@@ -1642,6 +1644,8 @@ export function computePeriodCompare(params: {
       liveDailyR: lDayR,
       practiceCumR,
       liveCumR,
+      hasPracticeData: pHasTrades || pIsNoTrade,
+      hasLiveData: Boolean(dayRec && (dayRec.trades?.length || 0) > 0),
     });
   }
 

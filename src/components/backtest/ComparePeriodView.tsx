@@ -12,6 +12,7 @@ import {
 import { BookOpen, Info, TrendingUp } from 'lucide-react';
 import {
   PeriodCompareResult,
+  PeriodCumulativePoint,
   PeriodSideSummary,
 } from '../../utils/compareEngine';
 import {
@@ -24,8 +25,8 @@ interface ComparePeriodViewProps {
 }
 
 const rColorClass = (val: number): string => {
-  if (val > 0) return 'text-[#2F6B3A]';
-  if (val < 0) return 'text-[#9B2C20]';
+  if (val > 0) return 'text-[#14532d]';
+  if (val < 0) return 'text-[#7f1d1d]';
   return 'text-[#5C3D2E]';
 };
 
@@ -46,79 +47,80 @@ const PeriodSummaryCard: React.FC<PeriodSummaryCardProps> = React.memo(
         className="paper-sheet overflow-hidden flex flex-col"
       >
         <div
-          className={`px-3.5 py-2 border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2 ${headerBg}`}
+          className={`px-4 py-2.5 border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2 ${headerBg}`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="px-2 py-0.5 rounded-md bg-[#FFFDF7] border border-[#8B5E3C] font-heading text-[12px] font-bold uppercase text-[#5C3D2E] shrink-0">
+            <span className="px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] shrink-0">
               {roleLabel}
             </span>
-            <h3 className="font-heading text-[15.5px] font-bold uppercase text-[#5C3D2E] m-0 truncate">
+            <h3 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0 truncate">
               {title}
             </h3>
           </div>
           {isLive && (
-            <span className="px-2 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[12px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 shrink-0">
-              <BookOpen className="w-3 h-3" />
+            <span className="px-2.5 py-0.5 rounded-full bg-[#DCEEF2] border border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 shrink-0">
+              <BookOpen className="w-4 h-4" />
               <span>Read-only</span>
             </span>
           )}
         </div>
 
-        <div className="p-3 grid grid-cols-3 sm:grid-cols-6 gap-2">
-          <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/50">
-            <div className="text-[11.5px] font-extrabold uppercase text-[#8B5E3C]">
+        {/* 6 Bigger KPI Tiles (24px numbers, 16px labels) */}
+        <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/50">
+            <div className="text-[16px] font-extrabold text-[#8B5E3C] leading-tight">
               Net R
             </div>
             <div
-              className={`font-heading text-[19px] font-bold tabular-nums leading-tight mt-0.5 ${rColorClass(summary.netR)}`}
+              className={`font-heading text-[24px] font-bold tabular-nums leading-tight mt-1 ${rColorClass(summary.netR)}`}
             >
               {formatBacktestSignedR(summary.netR)}
             </div>
           </div>
 
-          <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/50">
-            <div className="text-[11.5px] font-extrabold uppercase text-[#8B5E3C]">
-              Days traded
+          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/50">
+            <div className="text-[16px] font-extrabold text-[#8B5E3C] leading-tight">
+              Days
             </div>
-            <div className="font-heading text-[19px] font-bold tabular-nums text-[#5C3D2E] leading-tight mt-0.5">
+            <div className="font-heading text-[24px] font-bold tabular-nums text-[#5C3D2E] leading-tight mt-1">
               {summary.daysTraded}
             </div>
           </div>
 
-          <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/50">
-            <div className="text-[11.5px] font-extrabold uppercase text-[#8B5E3C]">
+          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/50">
+            <div className="text-[16px] font-extrabold text-[#8B5E3C] leading-tight">
               Win days
             </div>
-            <div className="font-heading text-[19px] font-bold tabular-nums text-[#2F6B3A] leading-tight mt-0.5">
+            <div className="font-heading text-[24px] font-bold tabular-nums text-[#14532d] leading-tight mt-1">
               {summary.winDays}
             </div>
           </div>
 
-          <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/50">
-            <div className="text-[11.5px] font-extrabold uppercase text-[#8B5E3C]">
+          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/50">
+            <div className="text-[16px] font-extrabold text-[#8B5E3C] leading-tight">
               Loss days
             </div>
-            <div className="font-heading text-[19px] font-bold tabular-nums text-[#9B2C20] leading-tight mt-0.5">
+            <div className="font-heading text-[24px] font-bold tabular-nums text-[#7f1d1d] leading-tight mt-1">
               {summary.lossDays}
             </div>
           </div>
 
-          <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/50">
-            <div className="text-[11.5px] font-extrabold uppercase text-[#8B5E3C]">
+          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/50">
+            <div className="text-[16px] font-extrabold text-[#8B5E3C] leading-tight">
               No-trade
             </div>
-            <div className="font-heading text-[19px] font-bold tabular-nums text-[#5C3D2E] leading-tight mt-0.5">
+            <div className="font-heading text-[24px] font-bold tabular-nums text-[#5C3D2E] leading-tight mt-1">
               {summary.noTradeDays}
             </div>
           </div>
 
-          <div className="p-2 rounded-xl bg-[#FFFBF2] border border-[#8B5E3C]/50">
-            <div className="text-[11.5px] font-extrabold uppercase text-[#8B5E3C]">
+          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/50">
+            <div className="text-[16px] font-extrabold text-[#8B5E3C] leading-tight">
               Mistakes
             </div>
             <div
-              className={`font-heading text-[19px] font-bold tabular-nums leading-tight mt-0.5 ${
-                summary.mistakeTags > 0 ? 'text-[#9B2C20]' : 'text-[#2F6B3A]'
+              className={`font-heading text-[24px] font-bold tabular-nums leading-tight mt-1 ${
+                summary.mistakeTags > 0 ? 'text-[#7f1d1d]' : 'text-[#14532d]'
               }`}
             >
               {summary.mistakeTags}
@@ -132,15 +134,59 @@ const PeriodSummaryCard: React.FC<PeriodSummaryCardProps> = React.memo(
 
 PeriodSummaryCard.displayName = 'PeriodSummaryCard';
 
+// Filled dot for real data, hollow dot for carry-forward ("no data this day")
+interface CustomDotProps {
+  cx?: number;
+  cy?: number;
+  payload?: PeriodCumulativePoint;
+  color: string;
+  dataFlagKey: 'hasPracticeData' | 'hasLiveData';
+}
+
+const PeriodStatusDot: React.FC<CustomDotProps> = ({
+  cx,
+  cy,
+  payload,
+  color,
+  dataFlagKey,
+}) => {
+  if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) {
+    return null;
+  }
+  const hasRealData = Boolean(payload[dataFlagKey]);
+  if (hasRealData) {
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={5}
+        fill={color}
+        stroke="#FFFDF7"
+        strokeWidth={2}
+      />
+    );
+  }
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={4.5}
+      fill="#FFFDF7"
+      stroke={color}
+      strokeWidth={2.5}
+    />
+  );
+};
+
 export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
   ({ result }) => {
     const rGap = round2(result.live.netR - result.practice.netR);
     const gapPillClass =
       rGap > 0
-        ? 'bg-[#BFE3C0] border-[#2F6B3A] text-[#2F6B3A]'
+        ? 'bg-[#BFE3C0] border-[#2F6B3A] text-[#14532d]'
         : rGap < 0
-          ? 'bg-[#F5B8B0] border-[#9B2C20] text-[#9B2C20]'
-          : 'bg-[#FFFBF2] border-[#8B5E3C] text-[#5C3D2E]';
+          ? 'bg-[#F5B8B0] border-[#9B2C20] text-[#7f1d1d]'
+          : 'bg-[#F0DED4] border-[#8B5E3C] text-[#5C3D2E]';
 
     const gapLabel =
       result.practice.daysTraded === 0 && result.live.daysTraded === 0
@@ -154,10 +200,10 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
     return (
       <div
         data-testid="bt-compare-period-view"
-        className="compare-stagger-in flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto lg:overflow-hidden"
+        className="compare-stagger-in flex flex-col gap-4"
       >
         {/* Summary Row: Practice (lavender) vs Live (peach) */}
-        <div className="shrink-0 grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
           <PeriodSummaryCard
             title={`Practice · ${result.label}`}
             roleLabel="Practice"
@@ -179,9 +225,9 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
         {result.datesDiffer && (
           <div
             data-testid="bt-compare-period-honesty-note"
-            className="shrink-0 px-3.5 py-2 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/65 flex items-start sm:items-center gap-2 text-[14.5px] font-bold text-[#5C3D2E]"
+            className="px-4 py-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C]/65 flex items-start sm:items-center gap-2.5 text-[16px] font-bold text-[#5C3D2E]"
           >
-            <Info className="w-4 h-4 text-[#8B5E3C] shrink-0 mt-0.5 sm:mt-0" />
+            <Info className="w-5 h-5 text-[#8B5E3C] shrink-0 mt-0.5 sm:mt-0" />
             <span>
               Practice days and live days are matched by calendar date. Practice
               replays older market days.
@@ -189,86 +235,95 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
           </div>
         )}
 
-        {/* Cumulative R Line Chart Card */}
+        {/* Cumulative R Line Chart Card (at least 420px chart height on desktop) */}
         <section
           aria-label="Cumulative R comparison chart"
           data-testid="bt-compare-period-chart-card"
-          className="paper-sheet flex-1 min-h-[280px] flex flex-col overflow-hidden"
+          className="paper-sheet flex flex-col overflow-hidden"
         >
-          <div className="px-3.5 py-2 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="px-5 py-3.5 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#5C3D2E] shrink-0" />
-              <h3 className="font-heading text-[15.5px] font-bold uppercase text-[#5C3D2E] m-0">
+              <TrendingUp className="w-5 h-5 text-[#5C3D2E] shrink-0" />
+              <h3 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0">
                 CUMULATIVE R · {result.label.toUpperCase()}
               </h3>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Clear Legend */}
-              <div className="flex items-center gap-3 text-[13.5px] font-extrabold text-[#5C3D2E]">
+            <div className="flex flex-wrap items-center gap-4">
+              {/* Legend: Practice, Live Journal, Filled = traded, Hollow = no data this day */}
+              <div className="flex flex-wrap items-center gap-4 text-[16px] font-extrabold text-[#5C3D2E]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-4 h-1 rounded-full bg-[#7C5FA6]" />
+                  <span className="w-4 h-1.5 rounded-full bg-[#7C5FA6]" />
                   <span>Practice</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-4 h-1 rounded-full bg-[#D48A2C]" />
+                  <span className="w-4 h-1.5 rounded-full bg-[#D48A2C]" />
                   <span>Live Journal</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[#8B5E3C]">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#5C3D2E] border-2 border-[#FFFDF7] ring-1 ring-[#5C3D2E]" />
+                  <span>traded</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[#8B5E3C]">
+                  <span className="w-3.5 h-3.5 rounded-full bg-[#FFFDF7] border-2 border-[#5C3D2E]" />
+                  <span>no data this day</span>
                 </span>
               </div>
 
               <span
                 data-testid="bt-compare-period-gap-pill"
-                className={`px-2.5 py-0.5 rounded-full border text-[13px] font-extrabold tabular-nums ${gapPillClass}`}
+                className={`px-3.5 py-1 rounded-full border-2 text-[16px] font-extrabold tabular-nums ${gapPillClass}`}
               >
                 {gapLabel}
               </span>
             </div>
           </div>
 
-          <div className="flex-1 min-h-[220px] p-3">
+          <div className="p-4">
             {result.points.length === 0 ? (
               <div
                 data-testid="bt-compare-period-empty"
-                className="h-full min-h-[200px] rounded-xl border-2 border-dashed border-[#8B5E3C]/45 bg-[#FFFBF2] flex flex-col items-center justify-center text-center p-6 gap-1.5"
+                className="min-h-[300px] rounded-2xl border-2 border-dashed border-[#8B5E3C]/45 bg-[#FFFBF2] flex flex-col items-center justify-center text-center p-8 gap-2"
               >
-                <div className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E]">
+                <div className="font-heading text-[20px] font-bold uppercase text-[#5C3D2E]">
                   No trades in {result.label}
                 </div>
-                <p className="text-[15.5px] font-bold text-[#8B5E3C] m-0">
+                <p className="text-[16px] font-bold text-[#8B5E3C] m-0">
                   Use the Previous / Next period arrows above to view a week or
                   month with practice or live data.
                 </p>
               </div>
             ) : (
-              <div className="w-full h-full min-h-[220px]">
+              <div className="w-full h-[340px] lg:h-[440px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={result.points}
-                    margin={{ top: 12, right: 20, left: 4, bottom: 8 }}
+                    margin={{ top: 16, right: 24, left: 8, bottom: 12 }}
                   >
                     <CartesianGrid
                       stroke="#8B5E3C"
-                      strokeOpacity={0.16}
+                      strokeOpacity={0.18}
                       strokeDasharray="3 3"
                     />
                     <XAxis
                       dataKey="shortDate"
                       tick={{
                         fill: '#5C3D2E',
-                        fontSize: 13,
+                        fontSize: 15,
                         fontWeight: 700,
                       }}
                       stroke="#8B5E3C"
+                      tickMargin={8}
                     />
                     <YAxis
                       tick={{
                         fill: '#5C3D2E',
-                        fontSize: 13,
+                        fontSize: 15,
                         fontWeight: 700,
                       }}
                       stroke="#8B5E3C"
                       tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${v}R`}
-                      width={58}
+                      width={64}
                     />
                     <ReferenceLine
                       y={0}
@@ -282,38 +337,50 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                           return null;
                         }
                         const pt = payload[0]?.payload as
-                          | {
-                              date: string;
-                              practiceDailyR: number;
-                              liveDailyR: number;
-                              practiceCumR: number;
-                              liveCumR: number;
-                            }
+                          | PeriodCumulativePoint
                           | undefined;
                         if (!pt) return null;
                         return (
-                          <div className="p-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#5C3D2E] shadow-md text-[13.5px] font-bold text-[#5C3D2E] space-y-1 tabular-nums">
-                            <div className="font-heading text-[14px] font-bold uppercase border-b border-[#8B5E3C]/30 pb-1">
+                          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#5C3D2E] shadow-md text-[16px] font-bold text-[#5C3D2E] space-y-1.5 tabular-nums">
+                            <div className="font-heading text-[16px] font-bold uppercase border-b border-[#8B5E3C]/30 pb-1">
                               {pt.date}
                             </div>
                             <div className="flex items-center justify-between gap-4">
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-[#7C5FA6]" />
+                                <span
+                                  className={`w-3 h-3 rounded-full border-2 border-[#7C5FA6] ${
+                                    pt.hasPracticeData
+                                      ? 'bg-[#7C5FA6]'
+                                      : 'bg-[#FFFDF7]'
+                                  }`}
+                                />
                                 <span>Practice:</span>
                               </span>
                               <span>
-                                {formatBacktestSignedR(pt.practiceCumR)} (day{' '}
-                                {formatBacktestSignedR(pt.practiceDailyR)})
+                                {formatBacktestSignedR(pt.practiceCumR)} (
+                                {pt.hasPracticeData
+                                  ? `day ${formatBacktestSignedR(pt.practiceDailyR)}`
+                                  : 'no data this day'}
+                                )
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-4">
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-[#D48A2C]" />
+                                <span
+                                  className={`w-3 h-3 rounded-full border-2 border-[#D48A2C] ${
+                                    pt.hasLiveData
+                                      ? 'bg-[#D48A2C]'
+                                      : 'bg-[#FFFDF7]'
+                                  }`}
+                                />
                                 <span>Live:</span>
                               </span>
                               <span>
-                                {formatBacktestSignedR(pt.liveCumR)} (day{' '}
-                                {formatBacktestSignedR(pt.liveDailyR)})
+                                {formatBacktestSignedR(pt.liveCumR)} (
+                                {pt.hasLiveData
+                                  ? `day ${formatBacktestSignedR(pt.liveDailyR)}`
+                                  : 'no data this day'}
+                                )
                               </span>
                             </div>
                           </div>
@@ -326,8 +393,22 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                       name="Practice"
                       stroke="#7C5FA6"
                       strokeWidth={3}
-                      dot={{ r: 4, fill: '#7C5FA6', stroke: '#FFFDF7', strokeWidth: 1.5 }}
-                      activeDot={{ r: 6, fill: '#7C5FA6', stroke: '#5C3D2E', strokeWidth: 2 }}
+                      dot={(props) => (
+                        <PeriodStatusDot
+                          key={`p-dot-${props.index}`}
+                          cx={props.cx}
+                          cy={props.cy}
+                          payload={props.payload}
+                          color="#7C5FA6"
+                          dataFlagKey="hasPracticeData"
+                        />
+                      )}
+                      activeDot={{
+                        r: 7,
+                        fill: '#7C5FA6',
+                        stroke: '#5C3D2E',
+                        strokeWidth: 2,
+                      }}
                       isAnimationActive={false}
                     />
                     <Line
@@ -336,8 +417,22 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                       name="Live Journal"
                       stroke="#D48A2C"
                       strokeWidth={3}
-                      dot={{ r: 4, fill: '#D48A2C', stroke: '#FFFDF7', strokeWidth: 1.5 }}
-                      activeDot={{ r: 6, fill: '#D48A2C', stroke: '#5C3D2E', strokeWidth: 2 }}
+                      dot={(props) => (
+                        <PeriodStatusDot
+                          key={`l-dot-${props.index}`}
+                          cx={props.cx}
+                          cy={props.cy}
+                          payload={props.payload}
+                          color="#D48A2C"
+                          dataFlagKey="hasLiveData"
+                        />
+                      )}
+                      activeDot={{
+                        r: 7,
+                        fill: '#D48A2C',
+                        stroke: '#5C3D2E',
+                        strokeWidth: 2,
+                      }}
                       isAnimationActive={false}
                     />
                   </LineChart>
