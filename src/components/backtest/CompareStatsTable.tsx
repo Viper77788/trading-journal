@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Info, ChevronDown, ChevronUp, AlertTriangle, BarChart3 } from 'lucide-react';
+import {
+  Info,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
+  BarChart3,
+} from 'lucide-react';
 import {
   CompareDensity,
   CompareSideModel,
@@ -68,13 +74,21 @@ function diffChipClass(tone: CompareTone): string {
 }
 
 function isDescriptiveTextValue(val: string): boolean {
-  return val.length > 18 || val.toLowerCase().includes('not tracked') || val.toLowerCase().includes('no score') || val.toLowerCase().includes('no trades') || val.toLowerCase().includes('no activity');
+  const lower = val.toLowerCase();
+  return (
+    val.length > 18 ||
+    lower.includes('not tracked') ||
+    lower.includes('no score') ||
+    lower.includes('no trades') ||
+    lower.includes('no activity')
+  );
 }
 
 interface NumberRowItemProps {
   row: CompareStatRow;
   tintA: 'lavender' | 'peach' | 'blue';
   tintB: 'lavender' | 'peach' | 'blue';
+  density: CompareDensity;
   openTipKey: string | null;
   onTogglePinTip: (key: string) => void;
   onHoverTip: (key: string | null) => void;
@@ -85,30 +99,39 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
     row,
     tintA,
     tintB,
+    density,
     openTipKey,
     onTogglePinTip,
     onHoverTip,
   }) => {
+    const isCompact = density === 'compact';
     const isTipOpen = openTipKey === row.key;
     const tooltipId = `bt-compare-num-tip-${row.key}`;
     const descA = isDescriptiveTextValue(row.valueA);
     const descB = isDescriptiveTextValue(row.valueB);
 
+    const numSizeClass = isCompact
+      ? 'font-heading text-[24px] font-bold text-[#5C3D2E] tabular-nums leading-tight'
+      : 'font-heading text-[28px] font-bold text-[#5C3D2E] tabular-nums leading-tight';
+
     return (
       <div
         data-testid={`bt-compare-stat-row-${row.key}`}
         data-tone={row.tone}
-        className="min-h-[88px] px-4 py-3.5 transition-colors duration-100 hover:bg-[#FFFBF2] flex flex-col justify-center gap-2.5"
+        data-density={density}
+        className={`${
+          isCompact ? 'min-h-[64px] px-3.5 py-2 gap-1.5' : 'min-h-[88px] px-4 py-3.5 gap-2.5'
+        } transition-colors duration-100 hover:bg-[#FFFBF2] flex flex-col justify-center`}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(200px,260px)_minmax(0,1fr)] gap-3 items-center">
-          {/* Side A Value + Butterfly Bar (grows toward center from left; origin right center) */}
-          <div className="flex flex-col items-start sm:items-end gap-1.5 min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(200px,260px)_minmax(0,1fr)] gap-2.5 items-center">
+          {/* Side A Value + Butterfly Bar (grows toward center; origin right center) */}
+          <div className="flex flex-col items-start sm:items-end gap-1 min-w-0">
             <div className="flex flex-wrap items-center sm:justify-end gap-1.5">
               <span
                 className={
                   descA
                     ? 'text-[16px] font-bold text-[#8B5E3C] sm:text-right leading-snug'
-                    : 'font-heading text-[28px] font-bold text-[#5C3D2E] tabular-nums leading-tight sm:text-right'
+                    : `${numSizeClass} sm:text-right`
                 }
               >
                 {row.valueA}
@@ -127,7 +150,7 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
             {row.barPctA !== null && (
               <div
                 aria-hidden="true"
-                className="w-full h-2.5 rounded-full bg-[#F0DED4]/85 overflow-hidden flex justify-end"
+                className={`w-full ${isCompact ? 'h-2' : 'h-2.5'} rounded-full bg-[#F0DED4]/85 overflow-hidden flex justify-end`}
               >
                 <div
                   className={`compare-mini-bar h-full w-full rounded-full ${barFillClass(tintA)}`}
@@ -141,7 +164,7 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
           </div>
 
           {/* Center: Metric Name (16px Fredoka) + (i) Tooltip + Single Diff Chip */}
-          <div className="relative flex flex-col items-center justify-center text-center gap-1.5 px-1">
+          <div className="relative flex flex-col items-center justify-center text-center gap-1 px-1">
             <div className="inline-flex items-center gap-1.5">
               <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] leading-tight">
                 {row.label}
@@ -165,7 +188,7 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
 
             <span
               data-testid={`bt-compare-stat-chip-${row.key}`}
-              className={`px-3 py-1 rounded-full border-2 text-[16px] font-extrabold tabular-nums leading-tight ${diffChipClass(row.tone)}`}
+              className={`px-3 ${isCompact ? 'py-0.5' : 'py-1'} rounded-full border-2 text-[16px] font-extrabold tabular-nums leading-tight ${diffChipClass(row.tone)}`}
             >
               {row.diffChipText}
             </span>
@@ -183,14 +206,14 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
             )}
           </div>
 
-          {/* Side B Value + Butterfly Bar (grows toward center from right; origin left center) */}
-          <div className="flex flex-col items-start gap-1.5 min-w-0">
+          {/* Side B Value + Butterfly Bar (grows toward center; origin left center) */}
+          <div className="flex flex-col items-start gap-1 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className={
                   descB
                     ? 'text-[16px] font-bold text-[#8B5E3C] leading-snug'
-                    : 'font-heading text-[28px] font-bold text-[#5C3D2E] tabular-nums leading-tight'
+                    : numSizeClass
                 }
               >
                 {row.valueB}
@@ -209,7 +232,7 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
             {row.barPctB !== null && (
               <div
                 aria-hidden="true"
-                className="w-full h-2.5 rounded-full bg-[#F0DED4]/85 overflow-hidden flex justify-start"
+                className={`w-full ${isCompact ? 'h-2' : 'h-2.5'} rounded-full bg-[#F0DED4]/85 overflow-hidden flex justify-start`}
               >
                 <div
                   className={`compare-mini-bar h-full w-full rounded-full ${barFillClass(tintB)}`}
@@ -223,11 +246,11 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
           </div>
         </div>
 
-        {/* Optional R-vs-$ Explainer Note (on Total $ row when Live R * 1R differs from actual $) */}
+        {/* Optional R-vs-$ Explainer Note */}
         {row.note && (
           <div
             data-testid="bt-compare-r-vs-usd-explainer"
-            className="px-3.5 py-2.5 rounded-xl bg-[#F0DED4] border border-[#8B5E3C] flex items-start gap-2 text-[16px] font-bold text-[#5C3D2E] leading-snug"
+            className="px-3.5 py-2 rounded-xl bg-[#F0DED4] border border-[#8B5E3C] flex items-start gap-2 text-[16px] font-bold text-[#5C3D2E] leading-snug"
           >
             <Info className="w-5 h-5 text-[#8B5E3C] shrink-0 mt-0.5" />
             <span>{row.note}</span>
@@ -241,8 +264,11 @@ const NumberRowItem: React.FC<NumberRowItemProps> = React.memo(
 NumberRowItem.displayName = 'NumberRowItem';
 
 export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
-  ({ sideA, sideB, rows, tintA, tintB }) => {
+  ({ sideA, sideB, rows, tintA, tintB, density = 'comfortable' }) => {
     const [showAllMissingRows, setShowAllMissingRows] = useState(false);
+    const [collapsedCardIds, setCollapsedCardIds] = useState<Set<string>>(
+      () => new Set()
+    );
     const [pinnedTipKey, setPinnedTipKey] = useState<string | null>(null);
     const [hoveredTipKey, setHoveredTipKey] = useState<string | null>(null);
     const sectionRef = useRef<HTMLElement | null>(null);
@@ -284,6 +310,24 @@ export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
       setPinnedTipKey((prev) => (prev === key ? null : key));
     };
 
+    const toggleCard = (id: string) => {
+      setCollapsedCardIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    };
+
+    const allCollapsed = NUMBER_GROUPS.every((g) => collapsedCardIds.has(g.id));
+    const handleToggleAllCards = () => {
+      if (allCollapsed) {
+        setCollapsedCardIds(new Set());
+      } else {
+        setCollapsedCardIds(new Set(NUMBER_GROUPS.map((g) => g.id)));
+      }
+    };
+
     const rowMap = new Map<string, CompareStatRow>();
     for (const r of rows) {
       rowMap.set(r.key, r);
@@ -301,13 +345,13 @@ export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
     const renderSideContextBar = () => (
       <div className="grid grid-cols-2 border-b-2 border-[#8B5E3C] text-[16px] font-heading font-bold uppercase">
         <div
-          className={`px-4 py-2 truncate border-r border-[#8B5E3C]/50 ${headerTintClass(tintA)}`}
+          className={`px-4 py-1.5 truncate border-r border-[#8B5E3C]/50 ${headerTintClass(tintA)}`}
           title={headerALabel}
         >
           {headerALabel}
         </div>
         <div
-          className={`px-4 py-2 truncate text-right ${headerTintClass(tintB)}`}
+          className={`px-4 py-1.5 truncate text-right ${headerTintClass(tintB)}`}
           title={headerBLabel}
         >
           {headerBLabel}
@@ -315,35 +359,64 @@ export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
       </div>
     );
 
-    const hiddenMissingCount = Math.max(0, rows.length - CORE_MISSING_KEYS.length);
+    const hiddenMissingCount = Math.max(
+      0,
+      rows.length - CORE_MISSING_KEYS.length
+    );
 
     return (
       <section
         ref={sectionRef}
         aria-label="Numbers comparison"
         data-testid="bt-compare-stats-table"
-        className="space-y-4"
+        className="space-y-3.5"
       >
-        {/* Olive Section Header Bar */}
+        {/* 48px Olive Section Header Bar + Collapse all / Expand all */}
         <div className="paper-sheet overflow-hidden">
-          <div className="px-5 py-3.5 bg-[#E8E0A9] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
+          <div className="min-h-[48px] px-4 py-2 bg-[#E8E0A9] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <BarChart3 className="w-5 h-5 text-[#5C3D2E] shrink-0" />
-              <h3 className="font-heading text-[20px] font-bold uppercase text-[#5C3D2E] m-0">
+              <h3 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0">
                 NUMBERS
               </h3>
+              <span className="text-[16px] font-bold text-[#5C3D2E] hidden md:inline">
+                Bars show side scale · Chips carry good/bad or neutral context
+              </span>
             </div>
-            <span className="text-[16px] font-bold text-[#5C3D2E]">
-              Bars show side scale · Chips carry good/bad or neutral context
-            </span>
+
+            {(!oneSideMissing || showAllMissingRows) && (
+              <button
+                type="button"
+                data-testid="bt-compare-numbers-collapse-all"
+                onClick={handleToggleAllCards}
+                aria-label={
+                  allCollapsed
+                    ? 'Expand all number cards'
+                    : 'Collapse all number cards'
+                }
+                className="no-scale-active touch-btn min-h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] hover:bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {allCollapsed ? (
+                  <>
+                    <ChevronDown className="w-4 h-4" />
+                    <span>Expand all</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="w-4 h-4" />
+                    <span>Collapse all</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Missing-Side Banner (when one side has 0 trades) */}
+        {/* Missing-Side Banner */}
         {oneSideMissing && (
           <div
             data-testid="bt-compare-missing-side-banner"
-            className="px-4 py-3 rounded-2xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3 text-[16px] font-extrabold text-[#5C3D2E]"
+            className="px-4 py-2.5 rounded-2xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3 text-[16px] font-extrabold text-[#5C3D2E]"
           >
             <span className="inline-flex items-center gap-2">
               <Info className="w-5 h-5 text-[#8B5E3C] shrink-0" />
@@ -357,12 +430,12 @@ export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
 
         {/* When one side has no trades & collapsed: show ONLY the 4 core rows + expand button */}
         {oneSideMissing && !showAllMissingRows ? (
-          <div className="space-y-4">
+          <div key={density} className="compare-density-fade space-y-3.5">
             <div
               style={{ contain: 'none' }}
               className="paper-sheet overflow-visible"
             >
-              <div className="px-4 py-2.5 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] font-heading text-[18px] font-bold uppercase text-[#5C3D2E] rounded-t-[14px]">
+              <div className="min-h-[44px] px-4 py-2 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] font-heading text-[18px] font-bold uppercase text-[#5C3D2E] rounded-t-[14px] flex items-center">
                 DAY SUMMARY
               </div>
               {renderSideContextBar()}
@@ -376,6 +449,7 @@ export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
                       row={row}
                       tintA={tintA}
                       tintB={tintB}
+                      density={density}
                       openTipKey={openTipKey}
                       onTogglePinTip={handleTogglePinTip}
                       onHoverTip={setHoveredTipKey}
@@ -400,40 +474,75 @@ export const CompareStatsTable: React.FC<CompareStatsTableProps> = React.memo(
             </div>
           </div>
         ) : (
-          /* Full 2x2 Grid of Cards (>= 1500px: 2 cols; below: 1 col) */
-          <div className="space-y-4">
-            <div className="compare-numbers-grid">
+          /* Full 2x2 Grid of Collapsible Cards */
+          <div key={density} className="compare-density-fade space-y-3.5">
+            <div className="compare-numbers-grid items-start">
               {NUMBER_GROUPS.map((group, gIdx) => {
                 const groupRows = group.keys
                   .map((k) => rowMap.get(k))
                   .filter((r): r is CompareStatRow => Boolean(r));
+                const isCollapsed = collapsedCardIds.has(group.id);
                 return (
                   <article
                     key={group.id}
                     data-testid={`bt-compare-numbers-card-${group.id}`}
+                    data-collapsed={isCollapsed ? 'true' : 'false'}
                     style={{
                       contain: 'none',
-                      animationDelay: `${gIdx * 50}ms`,
+                      animationDelay: `${gIdx * 45}ms`,
                     }}
                     className="compare-stagger-in paper-sheet flex flex-col overflow-visible"
                   >
-                    <div className="px-4 py-2.5 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] font-heading text-[18px] font-bold uppercase text-[#5C3D2E] rounded-t-[14px]">
-                      {group.title}
+                    <div
+                      className={`px-4 py-1.5 bg-[#FFFBF2] ${
+                        isCollapsed
+                          ? 'rounded-[14px]'
+                          : 'border-b-2 border-[#8B5E3C] rounded-t-[14px]'
+                      } flex items-center justify-between gap-2`}
+                    >
+                      <span className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E]">
+                        {group.title}
+                        {isCollapsed && (
+                          <span className="ml-2 text-[16px] font-sans font-bold normal-case text-[#8B5E3C]">
+                            ({groupRows.length} rows hidden)
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`bt-compare-numbers-toggle-${group.id}`}
+                        aria-expanded={!isCollapsed}
+                        aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${group.title} card`}
+                        onClick={() => toggleCard(group.id)}
+                        className="no-scale-active w-[44px] h-[44px] rounded-xl bg-[#FFFDF7] hover:bg-[#E2DCEB]/60 border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                      >
+                        {isCollapsed ? (
+                          <ChevronDown className="w-5 h-5" />
+                        ) : (
+                          <ChevronUp className="w-5 h-5" />
+                        )}
+                      </button>
                     </div>
-                    {renderSideContextBar()}
-                    <div className="divide-y-2 divide-[#8B5E3C]/25 flex-1">
-                      {groupRows.map((row) => (
-                        <NumberRowItem
-                          key={row.key}
-                          row={row}
-                          tintA={tintA}
-                          tintB={tintB}
-                          openTipKey={openTipKey}
-                          onTogglePinTip={handleTogglePinTip}
-                          onHoverTip={setHoveredTipKey}
-                        />
-                      ))}
-                    </div>
+
+                    {!isCollapsed && (
+                      <>
+                        {renderSideContextBar()}
+                        <div className="divide-y-2 divide-[#8B5E3C]/25 flex-1">
+                          {groupRows.map((row) => (
+                            <NumberRowItem
+                              key={row.key}
+                              row={row}
+                              tintA={tintA}
+                              tintB={tintB}
+                              density={density}
+                              openTipKey={openTipKey}
+                              onTogglePinTip={handleTogglePinTip}
+                              onHoverTip={setHoveredTipKey}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </article>
                 );
               })}
