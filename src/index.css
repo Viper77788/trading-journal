@@ -1374,7 +1374,8 @@ input[type='range'].touch-slider::-moz-range-thumb {
 }
 
 [data-layout='tablet'] .compare-right-rail,
-[data-layout='tablet'] [data-testid='bt-compare-pairs-panel'] .panel-scroll {
+[data-layout='tablet'] [data-testid='bt-compare-pairs-panel'] .panel-scroll,
+[data-layout='tablet'] [data-testid='bt-compare-period-view'] {
   overflow: visible !important;
   max-height: none !important;
   height: auto !important;

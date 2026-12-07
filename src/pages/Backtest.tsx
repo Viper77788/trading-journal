@@ -796,8 +796,8 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
         </div>
       </div>
 
-      {/* Prominent Error Banner (if cloud load/save failed — NEVER hidden) */}
-      {loadError && (
+      {/* Prominent Error Banner (if cloud load/save failed — NEVER hidden; Compare tab renders its own integrated retry banner) */}
+      {loadError && subTab !== 'compare' && (
         <div
           data-testid="backtest-load-error"
           className="shrink-0 px-3 py-2 rounded-xl bg-[#F5B8B0] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 text-[15px] font-extrabold text-[#9B2C20]"
@@ -819,7 +819,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
 
       {/* SUB-TAB BODY — show skeleton ONLY on very first load, NEVER on silent/manual refresh */}
       <div className="backtest-subtab-body flex-1 min-h-0 overflow-hidden">
-        {isLoadingBacktests && !hasLoadedBacktestsOnce ? (
+        {isLoadingBacktests && !hasLoadedBacktestsOnce && subTab !== 'compare' ? (
           subTab === 'days' ? (
             <div className="paper-sheet h-full flex flex-col overflow-hidden">
               <div className="h-[48px] shrink-0 bg-[#E2DCEB] border-b-2 border-[#8B5E3C]" />
@@ -908,6 +908,9 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
                 initialDate={selectedDate}
                 initialSymbol={selectedSymbol}
                 deletingAttemptIds={deletingAttemptIds}
+                isLoading={isLoadingBacktests && !hasLoadedBacktestsOnce}
+                loadError={loadError}
+                onRetryLoad={() => void handleManualSyncClick()}
                 onDeleteAttempt={onDeleteAttempt}
                 onAddAnotherAttempt={handleAddAnotherAttemptFromCompare}
                 onOpenViewerItems={handleOpenViewerItemsFromCompare}

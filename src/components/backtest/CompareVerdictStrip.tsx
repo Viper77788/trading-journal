@@ -64,6 +64,7 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
           <div className="min-w-0 space-y-0.5">
             <p
               data-testid="bt-compare-verdict-sentence"
+              aria-live="polite"
               className="text-[16px] font-extrabold text-[#5C3D2E] m-0 leading-snug"
             >
               {sentence}
@@ -91,13 +92,14 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
 
         {/* 3 Big Labelled Tiles with Tap & Keyboard Info Tooltips */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          {tiles.map((tile) => {
+          {tiles.map((tile, tileIdx) => {
             const isTipOpen = openTipKey === tile.key;
             return (
               <div
                 key={tile.key}
                 data-testid={`bt-compare-tile-${tile.key}`}
-                className={`relative p-2.5 rounded-xl border-2 flex flex-col justify-between gap-1 ${tileSurfaceClass(tile.tone)}`}
+                style={{ animationDelay: `${tileIdx * 40}ms` }}
+                className={`compare-stagger-in relative p-2.5 rounded-xl border-2 flex flex-col justify-between gap-1 ${tileSurfaceClass(tile.tone)}`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="font-heading text-[13.5px] font-bold uppercase text-[#5C3D2E]">

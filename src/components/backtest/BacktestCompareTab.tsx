@@ -518,18 +518,19 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
       >
         {loadError && (
           <div
+            role="alert"
             data-testid="bt-compare-error"
             className="shrink-0 px-3.5 py-2 rounded-xl bg-[#F5B8B0] border-2 border-[#9B2C20] flex items-center justify-between gap-2 text-[15px] font-extrabold text-[#9B2C20]"
           >
             <span className="inline-flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>Could not load comparison data</span>
+              <span>Could not load - Retry</span>
             </span>
             {onRetryLoad && (
               <button
                 type="button"
                 onClick={onRetryLoad}
-                className="no-scale-active h-[34px] px-3 rounded-lg bg-[#FFFDF7] border border-[#9B2C20] text-[14px] font-extrabold text-[#9B2C20] inline-flex items-center gap-1 cursor-pointer"
+                className="no-scale-active touch-btn h-[36px] px-3 rounded-lg bg-[#FFFDF7] border border-[#9B2C20] text-[14px] font-extrabold text-[#9B2C20] inline-flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Retry</span>
