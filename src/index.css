@@ -236,6 +236,7 @@ button:active:not(:disabled):not(.no-scale-active) {
 
   .phone-nav-scroll-track button {
     scroll-snap-align: start;
+    flex-shrink: 0;
   }
 }
 

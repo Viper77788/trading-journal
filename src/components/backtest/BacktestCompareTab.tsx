@@ -1118,7 +1118,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                     data-testid="bt-compare-select-a"
                     value={sideA.optionId}
                     onChange={(e) => setSideAId(e.target.value)}
-                    className="touch-input flex-1 min-w-[140px] h-[44px] py-0 leading-normal px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] truncate cursor-pointer"
+                    className="flex-1 min-w-[140px] h-[44px] min-h-[44px] py-0 leading-normal px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] truncate cursor-pointer"
                   >
                     {availableSides.map((s) => (
                       <option
@@ -1212,7 +1212,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                     data-testid="bt-compare-select-b"
                     value={sideB.optionId}
                     onChange={(e) => setSideBId(e.target.value)}
-                    className="touch-input flex-1 min-w-[140px] h-[44px] py-0 leading-normal px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] truncate cursor-pointer"
+                    className="flex-1 min-w-[140px] h-[44px] min-h-[44px] py-0 leading-normal px-3 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] truncate cursor-pointer"
                   >
                     {availableSides.map((s) => (
                       <option
