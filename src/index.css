@@ -1488,9 +1488,35 @@ input[type='range'].touch-slider::-moz-range-thumb {
   animation: compareStaggerIn 200ms ease-out both;
 }
 
+/* Trade Pair Chart Thumbnail Hover Lift + Magnifier Chip (transform & opacity only) */
+.compare-chart-slot {
+  transition: transform 160ms ease-out;
+}
+
+@media (hover: hover) {
+  .compare-chart-slot:hover {
+    transform: translateY(-2px);
+  }
+  .compare-chart-slot:hover .compare-chart-magnifier {
+    opacity: 1;
+  }
+}
+
+.compare-chart-slot:focus-visible .compare-chart-magnifier {
+  opacity: 1;
+}
+
+.compare-chart-magnifier {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .compare-mini-bar,
   .compare-card-lift,
+  .compare-chart-slot,
+  .compare-chart-magnifier,
+  .compare-sticky-shadow,
   .compare-swap-enter,
   .compare-stagger-in {
     transition: none !important;
