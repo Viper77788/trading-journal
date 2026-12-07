@@ -16,6 +16,31 @@
   --live-enter: 220ms;
 }
 
+/* Central AURORA strength tuning tokens (all in one place) */
+:root[data-live='on'][data-live-style='aurora'] {
+  --live-ribbon-opacity: 0.55;
+  --live-shell-alpha: 0.78;
+  --live-panel-alpha: 0.88;
+}
+
+:root[data-live='on'][data-live-style='aurora'][data-live-strength='soft'] {
+  --live-ribbon-opacity: 0.35;
+  --live-shell-alpha: 0.88;
+  --live-panel-alpha: 0.94;
+}
+
+:root[data-live='on'][data-live-style='aurora'][data-live-strength='medium'] {
+  --live-ribbon-opacity: 0.55;
+  --live-shell-alpha: 0.78;
+  --live-panel-alpha: 0.88;
+}
+
+:root[data-live='on'][data-live-style='aurora'][data-live-strength='rich'] {
+  --live-ribbon-opacity: 0.75;
+  --live-shell-alpha: 0.68;
+  --live-panel-alpha: 0.82;
+}
+
 /* ==========================================================================
    PHASE 2A: AMBIENT BACKGROUND (two soft radial blobs, translate-only drift)
    ========================================================================== */

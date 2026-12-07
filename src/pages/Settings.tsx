@@ -31,8 +31,18 @@ import { getAppBuildId } from '../utils/backtestDiagnostics';
 import { AccountProfileCard } from '../components/AccountProfileCard';
 import { BacktestDataAndBackupSection } from '../components/backtest/BacktestDataAndBackupSection';
 import { useLive } from '../contexts/LiveThemeContext';
-import { writeLiveThemeMirror } from '../utils/liveThemeStorage';
-import { isLiveThemeEnabled } from '../types/settings';
+import {
+  writeLiveStrengthMirror,
+  writeLiveStyleMirror,
+  writeLiveThemeMirror,
+} from '../utils/liveThemeStorage';
+import {
+  getLiveThemeStrength,
+  getLiveThemeStyle,
+  isLiveThemeEnabled,
+  LiveThemeStrength,
+  LiveThemeStyle,
+} from '../types/settings';
 
 interface SettingsPageProps {
   settings: AccountSettings;
@@ -125,10 +135,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
 
     const isPrintEnabled = Boolean(settings.showPrintButton);
     const isLiveThemeOn = isLiveThemeEnabled(settings);
+    const liveThemeStyle = getLiveThemeStyle(settings);
+    const liveThemeStrength = getLiveThemeStrength(settings);
     const { prefersReducedMotion } = useLive();
     const handleToggleLiveTheme = (next: boolean) => {
       writeLiveThemeMirror(next);
       onUpdateSettings({ ui: { liveTheme: next } });
+    };
+    const handleSelectLiveStyle = (next: LiveThemeStyle) => {
+      writeLiveStyleMirror(next);
+      onUpdateSettings({ ui: { liveStyle: next } });
+    };
+    const handleSelectLiveStrength = (next: LiveThemeStrength) => {
+      writeLiveStrengthMirror(next);
+      onUpdateSettings({ ui: { liveStrength: next } });
     };
     const currentTimeout: InactivityTimeoutOption =
       settings.inactivityTimeoutMinutes !== undefined
@@ -380,12 +400,92 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
                   </button>
                 </div>
               </div>
+              {isLiveThemeOn && (
+                <div
+                  data-testid="live-theme-subcontrols"
+                  className="pt-2 border-t border-[#8B5E3C]/30 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
+                      STYLE
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Live theme style"
+                      className="flex items-center gap-1.5 shrink-0"
+                    >
+                      {(
+                        [
+                          { value: 'calm', label: 'Calm' },
+                          { value: 'aurora', label: 'Aurora' },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = liveThemeStyle === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            data-testid={`live-style-${opt.value}`}
+                            aria-pressed={selected}
+                            onClick={() => handleSelectLiveStyle(opt.value)}
+                            className={`touch-btn h-[38px] px-3.5 rounded-full border-2 border-[#8B5E3C] text-[16px] font-extrabold transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                                : 'bg-[#FFFDF7] text-[#8B5E3C]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
+                      STRENGTH
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Live theme strength"
+                      className="flex items-center gap-1.5 shrink-0"
+                    >
+                      {(
+                        [
+                          { value: 'soft', label: 'Soft' },
+                          { value: 'medium', label: 'Medium' },
+                          { value: 'rich', label: 'Rich' },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = liveThemeStrength === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            data-testid={`live-strength-${opt.value}`}
+                            aria-pressed={selected}
+                            onClick={() => handleSelectLiveStrength(opt.value)}
+                            className={`touch-btn h-[38px] px-3.5 rounded-full border-2 border-[#8B5E3C] text-[16px] font-extrabold transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#BFE3C0] text-[#2F6B3A]'
+                                : 'bg-[#FFFDF7] text-[#8B5E3C]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
               {prefersReducedMotion && (
                 <p
                   data-testid="live-theme-reduced-motion-note"
                   className="text-[16px] font-bold text-[#5C3D2E] m-0 pt-1 border-t border-[#8B5E3C]/30"
                 >
-                  Your device asks for reduced motion. Live theme is paused.
+                  Your device asks for reduced motion. Live theme is paused
+                  (still colours only).
                 </p>
               )}
             </div>

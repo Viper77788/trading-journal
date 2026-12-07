@@ -400,6 +400,13 @@ export function useTrades(
           ...(rawLoadedSettings || {}),
           ui: {
             liveTheme: Boolean(rawLoadedSettings?.ui?.liveTheme),
+            liveStyle:
+              rawLoadedSettings?.ui?.liveStyle === 'calm' ? 'calm' : 'aurora',
+            liveStrength:
+              rawLoadedSettings?.ui?.liveStrength === 'soft' ||
+              rawLoadedSettings?.ui?.liveStrength === 'rich'
+                ? rawLoadedSettings.ui.liveStrength
+                : 'medium',
           },
         };
 

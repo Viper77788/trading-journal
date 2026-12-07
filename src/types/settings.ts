@@ -64,8 +64,13 @@ export interface AccountsConfig {
   };
 }
 
+export type LiveThemeStyle = 'calm' | 'aurora';
+export type LiveThemeStrength = 'soft' | 'medium' | 'rich';
+
 export interface UiSettings {
   liveTheme?: boolean; // default false (OFF = classic look)
+  liveStyle?: LiveThemeStyle; // default 'aurora'
+  liveStrength?: LiveThemeStrength; // default 'medium'
 }
 
 export interface AccountSettings {
@@ -92,6 +97,8 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   backtestSettings: DEFAULT_BACKTEST_SETTINGS,
   ui: {
     liveTheme: false,
+    liveStyle: 'aurora',
+    liveStrength: 'medium',
   },
 };
 
@@ -99,6 +106,20 @@ export function isLiveThemeEnabled(
   settings?: Partial<AccountSettings> | null
 ): boolean {
   return Boolean(settings?.ui?.liveTheme);
+}
+
+export function getLiveThemeStyle(
+  settings?: Partial<AccountSettings> | null
+): LiveThemeStyle {
+  return settings?.ui?.liveStyle === 'calm' ? 'calm' : 'aurora';
+}
+
+export function getLiveThemeStrength(
+  settings?: Partial<AccountSettings> | null
+): LiveThemeStrength {
+  const s = settings?.ui?.liveStrength;
+  if (s === 'soft' || s === 'rich' || s === 'medium') return s;
+  return 'medium';
 }
 
 export type ProjectionPeriod = '1m' | '3m' | '6m' | '1y' | 'custom';

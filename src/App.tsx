@@ -14,7 +14,11 @@ import { Overlay, OverlayHeader } from './components/Overlay';
 import { LiveThemeProvider } from './contexts/LiveThemeContext';
 import { LiveAmbientLayer } from './components/live/LiveAmbientLayer';
 import { writeLiveThemeMirror } from './utils/liveThemeStorage';
-import { isLiveThemeEnabled } from './types/settings';
+import {
+  getLiveThemeStrength,
+  getLiveThemeStyle,
+  isLiveThemeEnabled,
+} from './types/settings';
 import { DailyTracker } from './pages/DailyTracker';
 import { LoginPage } from './pages/LoginPage';
 
@@ -375,6 +379,8 @@ export default function App() {
   return (
     <LiveThemeProvider
       serverEnabled={isLiveThemeEnabled(settings)}
+      serverStyle={getLiveThemeStyle(settings)}
+      serverStrength={getLiveThemeStrength(settings)}
       hasLoadedFromServer={hasLoadedSettings}
     >
       <LiveAmbientLayer />

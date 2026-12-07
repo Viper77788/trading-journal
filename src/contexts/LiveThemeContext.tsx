@@ -6,8 +6,11 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { LiveThemeStrength, LiveThemeStyle } from '../types/settings';
 import {
-  readLiveThemeMirror,
+  readAllLiveMirrorState,
+  writeLiveStrengthMirror,
+  writeLiveStyleMirror,
   writeLiveThemeMirror,
 } from '../utils/liveThemeStorage';
 
@@ -16,6 +19,12 @@ export interface LiveThemeContextValue {
   isLive: boolean;
   /** Stored user preference (may be true even when paused by reduced motion) */
   livePreference: boolean;
+  /** Active style: 'calm' (classic live) | 'aurora' (flowing pastel silk ribbons + see-through paper) */
+  liveStyle: LiveThemeStyle;
+  /** Active Aurora strength: 'soft' | 'medium' | 'rich' */
+  liveStrength: LiveThemeStrength;
+  /** True when user enabled Live Theme + Aurora under prefers-reduced-motion (renders 1 frozen still wash) */
+  showStillAurora: boolean;
   /** Whether the user's device currently requests prefers-reduced-motion: reduce */
   prefersReducedMotion: boolean;
   /** Whether the browser tab is currently hidden (pauses CSS loops) */
@@ -25,6 +34,9 @@ export interface LiveThemeContextValue {
 const DEFAULT_CONTEXT: LiveThemeContextValue = {
   isLive: false,
   livePreference: false,
+  liveStyle: 'aurora',
+  liveStrength: 'medium',
+  showStillAurora: false,
   prefersReducedMotion: false,
   isTabHidden: false,
 };
@@ -33,6 +45,8 @@ const LiveThemeContext = createContext<LiveThemeContextValue>(DEFAULT_CONTEXT);
 
 interface LiveThemeProviderProps {
   serverEnabled: boolean;
+  serverStyle: LiveThemeStyle;
+  serverStrength: LiveThemeStrength;
   hasLoadedFromServer: boolean;
   children: React.ReactNode;
 }
@@ -46,10 +60,12 @@ function getInitialReducedMotion(): boolean {
 
 export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
   serverEnabled,
+  serverStyle,
+  serverStrength,
   hasLoadedFromServer,
   children,
 }) => {
-  const [mirrorPref] = useState<boolean>(() => readLiveThemeMirror());
+  const [mirrorInit] = useState(() => readAllLiveMirrorState());
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
     getInitialReducedMotion
   );
@@ -57,9 +73,20 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
   );
 
-  // Server value always wins once loaded; before load, use first-paint localStorage mirror
-  const livePreference = hasLoadedFromServer ? Boolean(serverEnabled) : mirrorPref;
+  // Server values ALWAYS win once loaded; before load, use first-paint localStorage mirror
+  const livePreference = hasLoadedFromServer
+    ? Boolean(serverEnabled)
+    : mirrorInit.enabled;
+  const liveStyle: LiveThemeStyle = hasLoadedFromServer
+    ? serverStyle
+    : mirrorInit.style;
+  const liveStrength: LiveThemeStrength = hasLoadedFromServer
+    ? serverStrength
+    : mirrorInit.strength;
+
   const isLive = livePreference && !prefersReducedMotion;
+  const showStillAurora =
+    livePreference && liveStyle === 'aurora' && prefersReducedMotion;
 
   // Listen to prefers-reduced-motion changes live
   useEffect(() => {
@@ -93,19 +120,30 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
   useEffect(() => {
     if (!hasLoadedFromServer) return;
     writeLiveThemeMirror(Boolean(serverEnabled));
-  }, [hasLoadedFromServer, serverEnabled]);
+    writeLiveStyleMirror(serverStyle);
+    writeLiveStrengthMirror(serverStrength);
+  }, [hasLoadedFromServer, serverEnabled, serverStyle, serverStrength]);
 
-  // Set data-live="on" | "off" and data-live-paused on <html> synchronously before paint
+  // Set data-live, data-live-style, data-live-strength, data-live-paused & data-live-reduced on <html>
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
-    root.dataset.live = isLive ? 'on' : 'off';
+    root.dataset.live = isLive || showStillAurora ? 'on' : 'off';
+    root.dataset.liveStyle = liveStyle;
+    root.dataset.liveStrength = liveStrength;
+
+    if (showStillAurora) {
+      root.dataset.liveReduced = 'true';
+    } else {
+      delete root.dataset.liveReduced;
+    }
+
     if (isLive && isTabHidden) {
       root.dataset.livePaused = 'true';
     } else {
       delete root.dataset.livePaused;
     }
-  }, [isLive, isTabHidden]);
+  }, [isLive, showStillAurora, liveStyle, liveStrength, isTabHidden]);
 
   // Assign subtle heading-bar shine slots (max 3-4 pastel heading bars at a time, never on pills/numbers)
   useEffect(() => {
@@ -147,18 +185,21 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
         if (el.classList.contains('rounded-full')) return false;
         if (el.closest('[data-live-no-shine="true"]')) return false;
         const box = el.getBoundingClientRect();
-        // Panel heading bars are wide header strips, not tall cards or tiny pills
         return box.width >= 200 && box.height >= 26 && box.height <= 64;
       });
 
-      // Keep total concurrent loops on screen strictly <= 8:
-      // 2 ambient + 1 synced dot + (optional ring/flame/empty) + up to 3-4 shine bars
+      // Keep total concurrent loops strictly within cap:
+      // CALM: <= 8 loops (2 ambient + 1 synced + extra + shine)
+      // AURORA: <= 10 loops (4 ribbons + 1 synced + up to 2 tier-1 sheens + extra + shine)
       const extraLoopCount = document.querySelectorAll(
         '.live-today-ring, .live-streak-flame, .live-empty-float'
       ).length;
-      const maxShineBars = Math.max(1, Math.min(4, 5 - extraLoopCount));
+      const baseRemaining = liveStyle === 'aurora' ? 3 : 5;
+      const maxShineBars = Math.max(
+        1,
+        Math.min(liveStyle === 'aurora' ? 2 : 4, baseRemaining - extraLoopCount)
+      );
 
-      // Keep already-assigned visible candidates stable so animations never jump
       const chosen = new Set<HTMLElement>();
       for (const el of allCandidates) {
         if (el.dataset.liveShineSlot && chosen.size < maxShineBars) {
@@ -214,19 +255,29 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
       window.removeEventListener('resize', scheduleAssign);
       clearShineSlots();
     };
-  }, [isLive]);
+  }, [isLive, liveStyle]);
 
   const value = useMemo<LiveThemeContextValue>(
     () => ({
       isLive,
       livePreference,
+      liveStyle,
+      liveStrength,
+      showStillAurora,
       prefersReducedMotion,
       isTabHidden,
     }),
-    [isLive, livePreference, prefersReducedMotion, isTabHidden]
+    [
+      isLive,
+      livePreference,
+      liveStyle,
+      liveStrength,
+      showStillAurora,
+      prefersReducedMotion,
+      isTabHidden,
+    ]
   );
 
-  // No extra DOM nodes when OFF (and none added here even when ON)
   return (
     <LiveThemeContext.Provider value={value}>
       {children}

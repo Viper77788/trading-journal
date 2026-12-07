@@ -323,7 +323,10 @@ export function mergeAccountSettingsForWrite(
 
   const mergedUi = dirtyPatch.ui
     ? {
-        ...(base.ui || { liveTheme: false }),
+        liveTheme: false,
+        liveStyle: 'aurora' as const,
+        liveStrength: 'medium' as const,
+        ...(base.ui || {}),
         ...dirtyPatch.ui,
       }
     : base.ui;
