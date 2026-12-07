@@ -23,11 +23,13 @@ import { AccountSettings } from '../../types/settings';
 import { TradeChartSlot } from '../../types/trade';
 import {
   CompareDisplayMode,
+  ComparePeriodMode,
   CompareSideModel,
   buildCompareSideFromAttempt,
   buildCompareSideFromRealDay,
   buildEmptyCompareSide,
   computeCompareModel,
+  computePeriodCompare,
 } from '../../utils/compareEngine';
 import { formatReadableDate } from '../../utils/formatters';
 import { Z_INDEX } from '../Overlay';
@@ -36,7 +38,99 @@ import { CompareVerdictStrip } from './CompareVerdictStrip';
 import { CompareStatsTable } from './CompareStatsTable';
 import { CompareTradePairs } from './CompareTradePairs';
 import { CompareChartSideBySideModal } from './CompareChartSideBySideModal';
+import { ComparePeriodView } from './ComparePeriodView';
 import type { DayChartViewerItem } from '../ChartViewerModal';
+
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const MONTH_FULL = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+function parseIsoUtc(dateIso: string): Date {
+  const [y, m, d] = dateIso.split('-').map((n) => Number(n));
+  return new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
+}
+
+function toIsoUtc(dt: Date): string {
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function shiftIsoDays(dateIso: string, deltaDays: number): string {
+  const dt = parseIsoUtc(dateIso);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return toIsoUtc(dt);
+}
+
+function shiftIsoMonths(dateIso: string, deltaMonths: number): string {
+  const dt = parseIsoUtc(dateIso);
+  const shifted = new Date(
+    Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + deltaMonths, 15)
+  );
+  return toIsoUtc(shifted);
+}
+
+function getWeekPeriodRange(dateIso: string): {
+  startDate: string;
+  endDate: string;
+  label: string;
+} {
+  const dt = parseIsoUtc(dateIso);
+  const day = dt.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMon = day === 0 ? -6 : 1 - day;
+  const mon = new Date(dt.getTime());
+  mon.setUTCDate(mon.getUTCDate() + diffToMon);
+  const sun = new Date(mon.getTime());
+  sun.setUTCDate(sun.getUTCDate() + 6);
+
+  const startDate = toIsoUtc(mon);
+  const endDate = toIsoUtc(sun);
+  const label = `${MONTH_SHORT[mon.getUTCMonth()]} ${mon.getUTCDate()} – ${MONTH_SHORT[sun.getUTCMonth()]} ${sun.getUTCDate()}, ${sun.getUTCFullYear()}`;
+  return { startDate, endDate, label };
+}
+
+function getMonthPeriodRange(dateIso: string): {
+  startDate: string;
+  endDate: string;
+  label: string;
+} {
+  const dt = parseIsoUtc(dateIso);
+  const y = dt.getUTCFullYear();
+  const m = dt.getUTCMonth();
+  const start = new Date(Date.UTC(y, m, 1));
+  const end = new Date(Date.UTC(y, m + 1, 0));
+  return {
+    startDate: toIsoUtc(start),
+    endDate: toIsoUtc(end),
+    label: `${MONTH_FULL[m]} ${y}`,
+  };
+}
 
 interface BacktestCompareTabProps {
   backtestsMap: Record<string, BacktestRecord>;
@@ -157,7 +251,12 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
       }
     }, [symbolsForDate, selectedSymbol]);
 
-    // Display Mode (R fair is default)
+    // Period Mode (DAY default | WEEK | MONTH) & Display Mode (R fair default)
+    const [periodMode, setPeriodMode] = useState<ComparePeriodMode>('day');
+    const [periodAnchorDate, setPeriodAnchorDate] = useState<string>(
+      () => selectedDate
+    );
+    const [periodSymbol, setPeriodSymbol] = useState<string>('ALL');
     const [displayMode, setDisplayMode] = useState<CompareDisplayMode>('r');
     const [swapNonce, setSwapNonce] = useState<number>(0);
     const [isDatePopoverOpen, setIsDatePopoverOpen] = useState<boolean>(false);
@@ -315,6 +414,68 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
       return computeCompareModel(sideA, sideB, displayMode);
     }, [sideA, sideB, displayMode]);
 
+    // All distinct symbols across backtests (for optional Period Compare pair filter)
+    const allBacktestSymbols = useMemo(() => {
+      const s = new Set<string>();
+      for (const rec of Object.values(backtestsMap || {})) {
+        if (rec.symbol) s.add(rec.symbol);
+      }
+      return Array.from(s).sort();
+    }, [backtestsMap]);
+
+    // Period Compare calculation (WEEK | MONTH)
+    const periodRange = useMemo(() => {
+      if (periodMode === 'week') return getWeekPeriodRange(periodAnchorDate);
+      return getMonthPeriodRange(periodAnchorDate);
+    }, [periodMode, periodAnchorDate]);
+
+    const periodResult = useMemo(() => {
+      if (periodMode === 'day') return null;
+      return computePeriodCompare({
+        period: periodMode,
+        startDate: periodRange.startDate,
+        endDate: periodRange.endDate,
+        label: periodRange.label,
+        symbol: periodSymbol,
+        backtestsMap,
+        daysMap,
+        settings,
+      });
+    }, [
+      periodMode,
+      periodRange,
+      periodSymbol,
+      backtestsMap,
+      daysMap,
+      settings,
+    ]);
+
+    const handlePeriodSwitch = useCallback(
+      (nextMode: ComparePeriodMode) => {
+        if (nextMode !== 'day' && periodMode === 'day') {
+          setPeriodAnchorDate(selectedDate);
+        }
+        setPeriodMode(nextMode);
+      },
+      [periodMode, selectedDate]
+    );
+
+    const handlePrevPeriod = useCallback(() => {
+      if (periodMode === 'week') {
+        setPeriodAnchorDate((d) => shiftIsoDays(d, -7));
+      } else if (periodMode === 'month') {
+        setPeriodAnchorDate((d) => shiftIsoMonths(d, -1));
+      }
+    }, [periodMode]);
+
+    const handleNextPeriod = useCallback(() => {
+      if (periodMode === 'week') {
+        setPeriodAnchorDate((d) => shiftIsoDays(d, 7));
+      } else if (periodMode === 'month') {
+        setPeriodAnchorDate((d) => shiftIsoMonths(d, 1));
+      }
+    }, [periodMode]);
+
     // Kind color tints: Practice=lavender, Live=peach, Practice vs Practice=lavender & blue
     const isPracticeVsPractice =
       sideA?.kind === 'attempt' && sideB?.kind === 'attempt';
@@ -377,15 +538,101 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
           </div>
         )}
 
-        {/* PHASE 2c HEADER: Date picker with Prev/Next & data dots + A/B selectors with kind & account chips + Display Mode */}
+        {/* PHASE 2c & 4 HEADER: Period switch (DAY|WEEK|MONTH) + Date/Period picker + Display Mode + A/B selectors */}
         <header
           data-testid="bt-compare-toolbar"
           className="paper-sheet shrink-0 p-2.5 space-y-2 overflow-visible"
         >
-          {/* Row 1: Date Picker (Prev/Next + Dots Popover) + Display Mode Segmented Control */}
+          {/* Row 1: Period Switch + Date/Period Picker + Display Mode (in DAY mode) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Date Picker with Prev / Next & Data Dots */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            {/* Left cluster: DAY | WEEK | MONTH + Date / Period Picker */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* DAY | WEEK | MONTH Segmented Switch */}
+              <div
+                role="group"
+                aria-label="Compare timeframe"
+                data-testid="bt-compare-period-control"
+                className="p-0.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] inline-flex items-center gap-0.5"
+              >
+                {(
+                  [
+                    { id: 'day', label: 'DAY' },
+                    { id: 'week', label: 'WEEK' },
+                    { id: 'month', label: 'MONTH' },
+                  ] as Array<{ id: ComparePeriodMode; label: string }>
+                ).map((opt) => {
+                  const active = periodMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`bt-compare-period-${opt.id}`}
+                      aria-pressed={active}
+                      onClick={() => handlePeriodSwitch(opt.id)}
+                      className={`no-scale-active h-[34px] px-2.5 rounded-lg font-heading text-[13px] font-bold uppercase cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#E2DCEB] border border-[#5C3D2E] text-[#5C3D2E]'
+                          : 'text-[#8B5E3C] hover:text-[#5C3D2E]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {periodMode !== 'day' ? (
+                /* Period Prev / Next + Range Label + Optional Pair Filter */
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="bt-compare-prev-period"
+                    onClick={handlePrevPeriod}
+                    aria-label={
+                      periodMode === 'week' ? 'Previous week' : 'Previous month'
+                    }
+                    className="no-scale-active touch-btn w-[38px] h-[38px] rounded-xl bg-[#FFFBF2] hover:bg-[#E2DCEB]/50 border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <div
+                    data-testid="bt-compare-period-label"
+                    className="h-[38px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-2 tabular-nums"
+                  >
+                    <Calendar className="w-4 h-4 text-[#8B5E3C] shrink-0" />
+                    <span>{periodRange.label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="bt-compare-next-period"
+                    onClick={handleNextPeriod}
+                    aria-label={
+                      periodMode === 'week' ? 'Next week' : 'Next month'
+                    }
+                    className="no-scale-active touch-btn w-[38px] h-[38px] rounded-xl bg-[#FFFBF2] hover:bg-[#E2DCEB]/50 border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+
+                  {allBacktestSymbols.length > 1 && (
+                    <select
+                      aria-label="Filter practice pair"
+                      value={periodSymbol}
+                      onChange={(e) => setPeriodSymbol(e.target.value)}
+                      className="touch-input h-[38px] px-2.5 rounded-xl bg-[#E2DCEB]/60 border-2 border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] cursor-pointer"
+                    >
+                      <option value="ALL">All pairs</option>
+                      {allBacktestSymbols.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ) : (
+                /* Date Picker with Prev / Next & Data Dots */
+                <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 data-testid="bt-compare-prev-date"
@@ -520,8 +767,11 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 </select>
               )}
             </div>
+              )}
+            </div>
 
-            {/* 3-Mode Segmented Control: R (fair) | $ own account | SCALED */}
+            {/* 3-Mode Segmented Control in DAY mode, or Period R-fair hint in WEEK/MONTH mode */}
+            {periodMode === 'day' ? (
             <div className="flex flex-col items-start lg:items-end gap-0.5">
               <div
                 role="group"
@@ -569,10 +819,15 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 </span>
               )}
             </div>
+            ) : (
+              <span className="px-3 py-1 rounded-full bg-[#E2DCEB]/70 border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E]">
+                Fair R comparison · Matched by calendar date
+              </span>
+            )}
           </div>
 
-          {/* Row 2: Side A selector + Swap + Side B selector, with Kind Chips & Account Chips */}
-          {sideA && sideB && (
+          {/* Row 2 (DAY mode only): Side A selector + Swap + Side B selector, with Kind Chips & Account Chips */}
+          {periodMode === 'day' && sideA && sideB && (
             <div
               key={swapNonce}
               className="compare-swap-enter grid grid-cols-1 lg:grid-cols-11 gap-2 items-center"
@@ -730,8 +985,10 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
           )}
         </header>
 
-        {/* BODY: Verdict Strip + Stats Table + Trade Summary */}
-        {!compareModel ? (
+        {/* BODY: Period Compare (WEEK | MONTH) OR Day Compare (Verdict + 62/38 Split) */}
+        {periodMode !== 'day' && periodResult ? (
+          <ComparePeriodView result={periodResult} />
+        ) : !compareModel ? (
           <div
             data-testid="bt-compare-empty"
             className="paper-sheet flex-1 flex flex-col items-center justify-center text-center p-8 gap-3"
