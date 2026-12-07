@@ -26,6 +26,7 @@ import {
 import { downloadBacktestChartsZip } from '../utils/chartStorage';
 import { Z_INDEX } from '../components/Overlay';
 import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
+import { useLive } from '../contexts/LiveThemeContext';
 import { BacktestRestoreModal } from '../components/backtest/BacktestRestoreModal';
 import {
   BacktestAttempt,
@@ -265,6 +266,9 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       behavior: prefersReduced ? 'auto' : 'smooth',
     });
   }, [subTab]);
+
+  const [syncClickCount, setSyncClickCount] = useState(0);
+  const { isLive } = useLive();
 
   const btSettings: BacktestSettings = useMemo(
     () => ({
@@ -707,17 +711,25 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
             type="button"
             data-testid="bt-sync-now-btn"
             disabled={isManualSyncing || isLoadingBacktests}
-            onClick={() => void handleManualSyncClick()}
+            onClick={() => {
+              if (isLive) setSyncClickCount((n) => n + 1);
+              void handleManualSyncClick();
+            }}
             title="Sync backtests with server now"
             aria-label="Sync backtests with server now"
             className="no-scale-active bt-sync-icon-btn w-[34px] h-[34px] min-w-[34px] min-h-[34px] rounded-xl bg-[#FFFBF2] hover:bg-[#E2DCEB] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0 transition-colors duration-150"
           >
             <RefreshCw
-              className={`w-4 h-4 ${
+              className={`w-4 h-4 live-refresh-icon ${
                 isManualSyncing || honestStatus === 'saving'
                   ? 'bt-sync-spin'
                   : ''
               }`}
+              style={
+                isLive && !isManualSyncing && honestStatus !== 'saving'
+                  ? { rotate: `${syncClickCount * 90}deg` }
+                  : undefined
+              }
             />
           </button>
 

@@ -276,6 +276,325 @@
 }
 
 /* ==========================================================================
+   PHASE 3A: BUTTONS (hover lift -2px + opacity shadow ::before, press 90ms)
+   - Uses individual CSS `translate` & `scale` (never `transform`) so it
+     never fights with Framer Motion.
+   - Bottom hit-area bridge via ::after eliminates bottom-edge hover flicker.
+   ========================================================================== */
+[data-live='on'] button:not(:disabled) {
+  position: relative;
+  transition:
+    translate var(--live-hover) var(--live-ease),
+    scale var(--live-press) var(--live-ease),
+    opacity var(--live-hover) var(--live-ease);
+}
+
+[data-live='on'] button:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 6px 14px rgba(92, 61, 46, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--live-hover) var(--live-ease);
+}
+
+/* Invisible 6px hit-area bridge below lifted buttons (prevents bottom-edge hover flicker) */
+[data-live='on'] button:not(:disabled):not(.overflow-hidden):not([data-live-shine-slot])::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 6px;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-live='on'] button:not(:disabled):not(.overflow-hidden):hover {
+    translate: 0 -2px;
+  }
+
+  [data-live='on'] button:not(:disabled):not(.overflow-hidden):hover::before {
+    opacity: 1;
+  }
+
+  /* Buttons with overflow-hidden use subtle outward scale instead of translate so bottom edge never retreats */
+  [data-live='on'] button.overflow-hidden:not(:disabled):hover {
+    scale: 1.012;
+  }
+}
+
+[data-live='on'] button:not(:disabled):active {
+  translate: 0 0;
+  scale: 0.97;
+  transition-duration: var(--live-press);
+}
+
+/* Override legacy transform: scale(0.97) so we don't double-scale */
+[data-live='on'] button:active:not(:disabled):not(.no-scale-active) {
+  transform: none;
+}
+
+[data-live='on'] button:disabled {
+  translate: none;
+  scale: none;
+}
+
+/* ==========================================================================
+   PHASE 3B & 3C: CHIPS, TAGS, ON/OFF & YES/NO PILLS
+   ========================================================================== */
+@keyframes liveChipPop {
+  0% {
+    opacity: 0.72;
+    scale: 0.94;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-live='on'] button.rounded-full:not(:disabled):hover,
+  [data-live='on'] [data-live-chip='true']:hover {
+    translate: 0 -1px;
+  }
+}
+
+[data-live='on'] button[aria-pressed='true']:not(:disabled),
+[data-live='on'] button[aria-selected='true']:not(:disabled),
+[data-live='on'] [data-live-selected='true'],
+[data-live='on'] .live-chip-pop {
+  animation: liveChipPop var(--live-pop) var(--live-ease) both;
+}
+
+/* Unselected ON/OFF & segmented pills gently soften (full opacity on hover/focus) */
+[data-live='on'] [role='group'] > button[aria-pressed='false']:not(:disabled) {
+  opacity: 0.82;
+}
+
+[data-live='on'] [role='group'] > button[aria-pressed='false']:not(:disabled):hover,
+[data-live='on'] [role='group'] > button[aria-pressed='false']:not(:disabled):focus-visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   PHASE 3D: DROPDOWNS & POPOVERS (6px fade-drop in 160ms; focus rings static)
+   ========================================================================== */
+@keyframes liveDropdownIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+[data-live='on'] [role='menu'],
+[data-live='on'] [role='listbox'],
+[data-live='on'] .overlay-popover-surface {
+  transform-origin: top center;
+  animation: liveDropdownIn var(--live-pop) var(--live-ease) both;
+}
+
+/* ==========================================================================
+   PHASE 3E: CLICKABLE CARDS & ROWS (anti-flicker inner lift or bridge)
+   - Static information panels NEVER move.
+   ========================================================================== */
+[data-live='on'] [data-testid^='bt-days-row-'] > [role='button'] {
+  position: relative;
+  transition:
+    translate var(--live-hover) var(--live-ease),
+    scale var(--live-press) var(--live-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Outer DAYS row stays stationary as the hit zone; inner row lifts smoothly with ZERO bottom-edge flicker */
+  [data-live='on'] [data-testid^='bt-days-row-']:hover > [role='button'] {
+    translate: 0 -2px;
+  }
+
+  [data-live='on'] .live-hover-card:hover,
+  [data-live='on'] .week-day-strip-row:hover {
+    translate: 0 -2px;
+  }
+
+  [data-live='on'] .live-hover-card:hover::before,
+  [data-live='on'] .week-day-strip-row:hover::before {
+    opacity: 1;
+  }
+}
+
+[data-live='on'] .live-hover-card,
+[data-live='on'] .week-day-strip-row {
+  position: relative;
+  transition:
+    translate var(--live-hover) var(--live-ease),
+    scale var(--live-press) var(--live-ease);
+}
+
+[data-live='on'] .live-hover-card::before,
+[data-live='on'] .week-day-strip-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 6px 16px rgba(92, 61, 46, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--live-hover) var(--live-ease);
+}
+
+[data-live='on'] .live-hover-card::after,
+[data-live='on'] .week-day-strip-row::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 6px;
+  pointer-events: auto;
+}
+
+[data-live='on'] .live-hover-card:active,
+[data-live='on'] .week-day-strip-row:active,
+[data-live='on'] [data-testid^='bt-days-row-'] > [role='button']:active {
+  translate: 0 0;
+  scale: 0.99;
+  transition-duration: var(--live-press);
+}
+
+/* ==========================================================================
+   PHASE 3F: THUMBNAILS (opacity fade-in on load, anti-flicker lift + magnifier)
+   ========================================================================== */
+[data-live='on'] img[data-live-loaded='false'] {
+  opacity: 0;
+}
+
+[data-live='on'] img[data-live-loaded='true'] {
+  opacity: 1;
+  transition: opacity 200ms var(--live-ease);
+}
+
+[data-live='on'] .live-thumb-card,
+[data-live='on'] .week-thumb-card,
+[data-live='on'] .compare-chart-slot {
+  transition:
+    scale var(--live-hover) var(--live-ease),
+    translate var(--live-hover) var(--live-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Scale 1.018 expands outward slightly from center so bottom-edge pointer NEVER flickers */
+  [data-live='on'] .live-thumb-card:hover,
+  [data-live='on'] .week-thumb-card:hover,
+  [data-live='on'] .compare-chart-slot:hover {
+    transform: none;
+    scale: 1.018;
+  }
+}
+
+/* ==========================================================================
+   PHASE 3G: SHARED OVERLAYS (dialog 0.98->1, sheet slide-up, scrim fade 160ms)
+   ========================================================================== */
+@keyframes liveSheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+[data-live='on'] .overlay-scrim-enter {
+  animation: overlayScrimIn var(--live-pop) var(--live-ease) forwards;
+}
+
+[data-live='on'] .overlay-dialog-enter {
+  animation: overlayDialogIn var(--live-pop) var(--live-ease) forwards;
+}
+
+[data-live='on'] [data-overlay-variant='sheet'] .overlay-dialog-enter {
+  animation: liveSheetSlideUp var(--live-pop) var(--live-ease) forwards;
+}
+
+/* ==========================================================================
+   PHASE 3H: STATUS CHIPS (Saved/Synced breathing dot; Error stays static)
+   ========================================================================== */
+@keyframes liveStatusBreath {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+[data-live='on'] [data-testid='topbar-sync-status-pill'][data-status='saved']::before,
+[data-live='on'] [data-testid='bt-honest-sync-chip'][data-status='saved']::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #2f6b3a;
+  flex-shrink: 0;
+  animation: liveStatusBreath 3s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   PHASE 3I: SKELETON PULSE & EMPTY-STATE ICON FLOAT (4px / 4s)
+   ========================================================================== */
+@keyframes liveEmptyFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+[data-live='on'] .live-empty-float {
+  display: inline-flex;
+  animation: liveEmptyFloat 4s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   PHASE 3J: LUCIDE ICON MICRO-NUDGES (hover 1px, flask 8deg, refresh 90deg, swap 180deg)
+   ========================================================================== */
+[data-live='on'] button:not(:disabled) svg,
+[data-live='on'] [data-testid='backtest-practice-chip'] svg {
+  transition:
+    translate var(--live-hover) var(--live-ease),
+    rotate 220ms var(--live-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-live='on'] button:not(:disabled):hover svg:not(.bt-sync-spin):not(.animate-spin) {
+    translate: 1px 0;
+  }
+
+  [data-live='on'] [data-testid='nav-tab-backtest']:hover svg,
+  [data-live='on'] [data-testid='backtest-practice-chip']:hover svg {
+    translate: 0 0;
+    rotate: 8deg;
+  }
+}
+
+[data-live='on'] .live-swap-icon,
+[data-live='on'] .live-refresh-icon {
+  transition: rotate 220ms var(--live-ease);
+}
+
+/* ==========================================================================
    PAUSE / REDUCED MOTION / PRINT SAFETY
    ========================================================================== */
 :root[data-live='on'][data-live-paused='true'] * {

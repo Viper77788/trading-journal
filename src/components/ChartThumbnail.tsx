@@ -227,6 +227,7 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
               key={params.imgKey}
               src={params.src}
               alt={alt}
+              data-live-loaded={isLoaded ? 'true' : 'false'}
               referrerPolicy={params.isTv ? 'no-referrer' : undefined}
               loading={variant === 'thumb' ? 'lazy' : 'eager'}
               decoding="async"
@@ -263,6 +264,7 @@ export const ChartImageSurface: React.FC<ChartImageSurfaceProps> = React.memo(
           }}
           src={params.src}
           alt={alt}
+          data-live-loaded={isLoaded ? 'true' : 'false'}
           referrerPolicy={params.isTv ? 'no-referrer' : undefined}
           loading={variant === 'thumb' ? 'lazy' : 'eager'}
           decoding="async"
@@ -484,7 +486,7 @@ export const ChartThumbnailCard: React.FC<ChartThumbnailCardProps> = React.memo(
           }
         }}
         title={`View ${displayLabel}`}
-        className={`group relative rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer p-0 transition-transform ${
+        className={`group live-thumb-card relative rounded-xl border-2 border-[#8B5E3C] bg-[#FFFBF2] overflow-hidden flex flex-col text-left cursor-pointer p-0 transition-transform ${
           compact ? 'w-[128px] sm:w-[144px]' : 'w-full'
         }`}
       >

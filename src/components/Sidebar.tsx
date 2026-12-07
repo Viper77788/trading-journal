@@ -129,6 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             {activePage !== 'backtest' && (
               <span
                 data-testid="topbar-sync-status-pill"
+                data-status={syncStatus}
                 title={
                   syncStatus === 'saved'
                     ? 'Saved to cloud'

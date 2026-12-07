@@ -43,6 +43,7 @@ import { CompareStatsTable } from './CompareStatsTable';
 import { CompareTradePairs } from './CompareTradePairs';
 import { CompareChartSideBySideModal } from './CompareChartSideBySideModal';
 import { ComparePeriodView } from './ComparePeriodView';
+import { useLive } from '../../contexts/LiveThemeContext';
 import type { DayChartViewerItem } from '../ChartViewerModal';
 
 const MONTH_SHORT = [
@@ -196,6 +197,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
     onOpenViewerItems,
     onNotify,
   }) => {
+    const { isLive } = useLive();
     // Collect ALL dates that have either Practice data or Live Journal data
     const availableDates = useMemo<CompareDateEntry[]>(() => {
       const map = new Map<string, CompareDateEntry>();
@@ -1192,7 +1194,12 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                   title="Swap Side A and Side B"
                   className="no-scale-active touch-btn w-[48px] h-[48px] rounded-2xl bg-[#FFFDF7] hover:bg-[#E2DCEB] border-2 border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <ArrowLeftRight className="w-5 h-5" />
+                  <ArrowLeftRight
+                    className="w-5 h-5 live-swap-icon"
+                    style={
+                      isLive ? { rotate: `${swapNonce * 180}deg` } : undefined
+                    }
+                  />
                 </button>
               </div>
 
