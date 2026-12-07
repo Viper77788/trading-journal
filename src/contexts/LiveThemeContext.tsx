@@ -155,6 +155,11 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
         .forEach((el) => {
           delete el.dataset.liveShineSlot;
         });
+      document
+        .querySelectorAll<HTMLElement>('[data-live-panel-sheen]')
+        .forEach((el) => {
+          delete el.dataset.livePanelSheen;
+        });
     };
 
     if (!isLive) {
@@ -190,15 +195,70 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
 
       // Keep total concurrent loops strictly within cap:
       // CALM: <= 8 loops (2 ambient + 1 synced + extra + shine)
-      // AURORA: <= 10 loops (4 ribbons + 1 synced + up to 2 tier-1 sheens + extra + shine)
+      // AURORA: <= 10 loops (4 ribbons + 1 lightband + 1 synced + <= 2 panel sheens + extra + shine)
       const extraLoopCount = document.querySelectorAll(
         '.live-today-ring, .live-streak-flame, .live-empty-float'
       ).length;
-      const baseRemaining = liveStyle === 'aurora' ? 3 : 5;
-      const maxShineBars = Math.max(
-        1,
-        Math.min(liveStyle === 'aurora' ? 2 : 4, baseRemaining - extraLoopCount)
-      );
+
+      // Assign up to 2 Tier-1 .paper-sheet panel sheens in AURORA mode (never on overflow-visible or dialogs)
+      let assignedPanelSheens = 0;
+      if (liveStyle === 'aurora') {
+        const panelCandidates = Array.from(
+          document.querySelectorAll<HTMLElement>('.paper-sheet')
+        ).filter((el) => {
+          if (el.closest('[role="dialog"]')) return false;
+          if (el.classList.contains('overflow-visible')) return false;
+          const box = el.getBoundingClientRect();
+          return box.width >= 320 && box.height >= 160;
+        });
+        const maxPanelSheens = extraLoopCount >= 2 ? 1 : 2;
+        const chosenPanels = new Set<HTMLElement>();
+        for (const el of panelCandidates) {
+          if (el.dataset.livePanelSheen && chosenPanels.size < maxPanelSheens) {
+            chosenPanels.add(el);
+          }
+        }
+        for (const el of panelCandidates) {
+          if (chosenPanels.size >= maxPanelSheens) break;
+          chosenPanels.add(el);
+        }
+        document
+          .querySelectorAll<HTMLElement>('[data-live-panel-sheen]')
+          .forEach((el) => {
+            if (!chosenPanels.has(el)) delete el.dataset.livePanelSheen;
+          });
+        let pSlot = 1;
+        for (const el of chosenPanels) {
+          if (!el.dataset.livePanelSheen) {
+            el.dataset.livePanelSheen = String(pSlot);
+          }
+          pSlot += 1;
+        }
+        assignedPanelSheens = chosenPanels.size;
+      } else {
+        document
+          .querySelectorAll<HTMLElement>('[data-live-panel-sheen]')
+          .forEach((el) => {
+            delete el.dataset.livePanelSheen;
+          });
+      }
+
+      const auroraRibbonLoops =
+        document
+          .querySelector('[data-live-aurora-layers]')
+          ?.getAttribute('data-live-aurora-layers') === '2'
+          ? 3
+          : 5;
+      const maxShineBars =
+        liveStyle === 'aurora'
+          ? Math.max(
+              0,
+              Math.min(
+                2,
+                10 - auroraRibbonLoops - 1 - assignedPanelSheens - extraLoopCount
+              )
+            )
+          : Math.max(1, Math.min(4, 5 - extraLoopCount));
 
       const chosen = new Set<HTMLElement>();
       for (const el of allCandidates) {

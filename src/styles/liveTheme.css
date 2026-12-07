@@ -244,6 +244,214 @@
 }
 
 /* ==========================================================================
+   AURORA PHASE 3: THREE-TIER SEE-THROUGH PAPER, LIGHT EDGE & PANEL SHEEN
+   - Strictly scoped under [data-live='on'][data-live-style='aurora']
+   - ZERO backdrop-filter, ZERO filter: blur, ZERO mix-blend-mode
+   - TIER 1: .paper-sheet outer frames -> --live-shell-alpha
+   - TIER 2: inner cream/pastel cards & bars -> --live-panel-alpha
+   - TIER 3: buttons, inputs, chips, status cells, result pills, charts,
+     popovers, dialogs, toasts -> 100% OPAQUE & unchanged
+   ========================================================================== */
+
+/* TIER 1: Outer paper frames */
+[data-live='on'][data-live-style='aurora'] .paper-sheet:not([role='dialog']) {
+  position: relative;
+  isolation: isolate;
+  background-color: rgba(255, 253, 247, 0.78);
+  background-color: color-mix(
+    in srgb,
+    var(--bg-paper) calc(var(--live-shell-alpha) * 100%),
+    transparent
+  );
+}
+
+/* Static 1px top & left white inner highlight on Tier 1 & Tier 2 frames */
+[data-live='on'][data-live-style='aurora'] .paper-sheet:not([role='dialog'])::before,
+[data-live='on'][data-live-style='aurora'] .app-header-bar::before,
+[data-live='on'][data-live-style='aurora'] .backtest-subtabs-sticky-row::before,
+[data-live='on'][data-live-style='aurora'] .compare-sticky-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border-top: 1px solid rgba(255, 255, 255, 0.55);
+  border-left: 1px solid rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Tier 1 soft diagonal light sweep UNDER panel content (max 2 panels at once, 14s, opacity <= 0.2) */
+[data-live='on'][data-live-style='aurora'] .paper-sheet[data-live-panel-sheen]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 44%;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(
+    114deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.2) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  opacity: 0;
+  transform: translate3d(-135%, 0, 0);
+  animation: livePanelSheen 14s var(--live-ease) infinite;
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet[data-live-panel-sheen='1']::after {
+  animation-delay: 1.4s;
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet[data-live-panel-sheen='2']::after {
+  animation-delay: 8.4s;
+}
+
+@keyframes livePanelSheen {
+  0% {
+    opacity: 0;
+    transform: translate3d(-135%, 0, 0);
+  }
+  1.4% {
+    opacity: 1;
+  }
+  9.2% {
+    opacity: 1;
+    transform: translate3d(265%, 0, 0);
+  }
+  10%,
+  100% {
+    opacity: 0;
+    transform: translate3d(265%, 0, 0);
+  }
+}
+
+/* TIER 2: Header bars & inner non-interactive cards/pastel bars at --live-panel-alpha */
+[data-live='on'][data-live-style='aurora'] .app-header-bar {
+  position: relative;
+}
+
+[data-live='on'][data-live-style='aurora'] .app-header-bar,
+[data-live='on'][data-live-style='aurora'] .backtest-subtabs-sticky-row,
+[data-live='on'][data-live-style='aurora'] .compare-sticky-bar {
+  background-color: rgba(255, 253, 247, 0.88);
+  background-color: color-mix(
+    in srgb,
+    var(--bg-paper) calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not(.overlay-popover-surface):not([data-status]):not([data-outcome]):not([data-tone]):not(.recharts-wrapper)[class~='bg-[#FFFDF7]'] {
+  background-color: rgba(255, 253, 247, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #fffdf7 calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not(.overlay-popover-surface):not([data-status]):not([data-outcome]):not([data-tone]):not(.recharts-wrapper)[class~='bg-[#FFFBF2]'] {
+  background-color: rgba(255, 251, 242, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #fffbf2 calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#DCEEF2]'] {
+  background-color: rgba(220, 238, 242, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #dceef2 calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#F2D29B]'] {
+  background-color: rgba(242, 210, 155, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #f2d29b calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#E2DCEB]'] {
+  background-color: rgba(226, 220, 235, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #e2dceb calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#E8E0A9]'] {
+  background-color: rgba(232, 224, 169, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #e8e0a9 calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#F8D0CC]'] {
+  background-color: rgba(248, 208, 204, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #f8d0cc calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+[data-live='on'][data-live-style='aurora'] .paper-sheet :is(div, section, header):not([role='dialog']):not([role='menu']):not([role='listbox']):not([role='button']):not(.rounded-full):not([data-status]):not([data-outcome]):not([data-tone])[class~='bg-[#F0DED4]'] {
+  background-color: rgba(240, 222, 212, 0.88);
+  background-color: color-mix(
+    in srgb,
+    #f0ded4 calc(var(--live-panel-alpha) * 100%),
+    transparent
+  );
+}
+
+/* TIER 3: Chart plot areas get an opaque cream backing so lines, bars, pies & axis labels stay crisp */
+[data-live='on'][data-live-style='aurora'] .recharts-responsive-container {
+  background-color: #fffdf7;
+  border-radius: 10px;
+}
+
+/* TIER 3: Popovers, menus, dialogs, tooltips & toasts stay 100% opaque */
+[data-live='on'][data-live-style='aurora'] .overlay-popover-surface,
+[data-live='on'][data-live-style='aurora'] [role='menu'],
+[data-live='on'][data-live-style='aurora'] [role='listbox'] {
+  background-color: #fffbf2;
+}
+
+/* COMPARE Practice (lavender) and Live (peach) side header bars stay distinct and high-contrast */
+[data-live='on'][data-live-style='aurora'] [data-testid^='bt-compare-pair-row-'] [class~='bg-[#E2DCEB]'] {
+  background-color: #e2dceb;
+}
+
+[data-live='on'][data-live-style='aurora'] [data-testid^='bt-compare-pair-row-'] [class~='bg-[#F2D29B]'] {
+  background-color: #f2d29b;
+}
+
+/* Print safety for AURORA: hide ribbons & restore 100% opaque paper backgrounds */
+@media print {
+  [data-live='on'][data-live-style='aurora'] .live-aurora-layer,
+  [data-live='on'][data-live-style='aurora'] .paper-sheet::before,
+  [data-live='on'][data-live-style='aurora'] .paper-sheet::after {
+    display: none !important;
+  }
+
+  [data-live='on'][data-live-style='aurora'] .paper-sheet,
+  [data-live='on'][data-live-style='aurora'] .app-header-bar,
+  [data-live='on'][data-live-style='aurora'] .paper-sheet * {
+    background-color: #ffffff !important;
+  }
+}
+
+/* ==========================================================================
    PHASE 2B: HEADING-BAR SHINE (soft white sheen every 14s, max 4 bars)
    ========================================================================== */
 [data-live='on'] [data-live-shine-slot] {
