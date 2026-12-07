@@ -105,21 +105,43 @@
 }
 
 [data-live='on'] .live-galaxy-curtain-1 {
-  opacity: 0.88;
+  opacity: 0.62;
   animation: liveGalaxyWave1 15s ease-in-out -3s infinite alternate;
 }
 
 [data-live='on'] .live-galaxy-curtain-2 {
-  opacity: 0.78;
+  opacity: 0.54;
   animation: liveGalaxyWave2 21s ease-in-out -9s infinite alternate;
 }
 
+[data-live='on'] .live-galaxy-bg-calendar .live-galaxy-curtain-1 {
+  opacity: 0.78;
+}
+
+[data-live='on'] .live-galaxy-bg-calendar .live-galaxy-curtain-2 {
+  opacity: 0.68;
+}
+
 [data-live='on'] .live-galaxy-bg-header .live-galaxy-curtain-1 {
-  opacity: 0.8;
+  opacity: 0.56;
 }
 
 [data-live='on'] .live-galaxy-bg-header .live-galaxy-curtain-2 {
-  opacity: 0.7;
+  opacity: 0.48;
+}
+
+/* Subtle midnight readability vignette on cards & headers so deep black space dominates & text pops */
+[data-live='on'] .live-galaxy-bg-card::after,
+[data-live='on'] .live-galaxy-bg-header::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 110% 110% at 50% 50%,
+    rgba(6, 9, 17, 0.24) 0%,
+    rgba(6, 9, 17, 0.54) 100%
+  );
 }
 
 [data-live='on'] .live-galaxy-stars {
@@ -237,47 +259,48 @@
   color: #fde68a !important;
 }
 
-/* Inner pastel/cream boxes inside galaxy cards become sleek translucent midnight glass */
-[data-live='on'] .live-galaxy-card [class~='bg-[#FFFDF7]']:not(button):not(input):not([role='tooltip']),
-[data-live='on'] .live-galaxy-card [class~='bg-[#FFFBF2]']:not(button):not(input):not([role='tooltip']),
-[data-live='on'] .live-galaxy-card [class~='bg-[#FAF3E3]']:not(button):not(input):not([role='tooltip']),
-[data-live='on'] .live-galaxy-card [class~='bg-[#F8F3E6]']:not(button):not(input):not([role='tooltip']) {
-  background-color: rgba(15, 23, 42, 0.58) !important;
+/* Inner pastel/cream boxes inside galaxy cards become sleek translucent midnight glass
+   (uses [class*=...] so Tailwind opacity modifiers like /60, /65, /70, /75, /85 also match!) */
+[data-live='on'] .live-galaxy-card [class*='bg-[#FFFDF7]']:not(button):not(input):not([role='tooltip']),
+[data-live='on'] .live-galaxy-card [class*='bg-[#FFFBF2]']:not(button):not(input):not([role='tooltip']),
+[data-live='on'] .live-galaxy-card [class*='bg-[#FAF3E3]']:not(button):not(input):not([role='tooltip']),
+[data-live='on'] .live-galaxy-card [class*='bg-[#F8F3E6]']:not(button):not(input):not([role='tooltip']) {
+  background-color: rgba(15, 23, 42, 0.64) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
-[data-live='on'] .live-galaxy-card [class~='bg-[#DCEEF2]']:not(button),
-[data-live='on'] .live-galaxy-card [class~='bg-[#E2DCEB]']:not(button),
-[data-live='on'] .live-galaxy-card [class~='bg-[#F2D29B]']:not(button),
-[data-live='on'] .live-galaxy-card [class~='bg-[#E8E0A9]']:not(button),
-[data-live='on'] .live-galaxy-card [class~='bg-[#F0DED4]']:not(button),
-[data-live='on'] .live-galaxy-card [class~='bg-[#F8D0CC]']:not(button) {
-  background-color: rgba(15, 23, 42, 0.64) !important;
+[data-live='on'] .live-galaxy-card [class*='bg-[#DCEEF2]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#E2DCEB]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#F2D29B]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#E8E0A9]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#F0DED4]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#F8D0CC]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#ece9f2]']:not(button) {
+  background-color: rgba(15, 23, 42, 0.66) !important;
   border-color: rgba(148, 163, 184, 0.34) !important;
 }
 
-[data-live='on'] .live-galaxy-card [class~='bg-[#BFE3C0]']:not(button) {
-  background-color: rgba(16, 185, 129, 0.24) !important;
-  border-color: rgba(52, 211, 153, 0.6) !important;
+[data-live='on'] .live-galaxy-card [class*='bg-[#BFE3C0]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#dcfce7]']:not(button) {
+  background-color: rgba(6, 78, 59, 0.56) !important;
+  border-color: rgba(52, 211, 153, 0.68) !important;
 }
 
-[data-live='on'] .live-galaxy-card [class~='bg-[#F5B8B0]']:not(button) {
-  background-color: rgba(239, 68, 68, 0.24) !important;
-  border-color: rgba(248, 113, 113, 0.6) !important;
+[data-live='on'] .live-galaxy-card [class*='bg-[#F5B8B0]']:not(button),
+[data-live='on'] .live-galaxy-card [class*='bg-[#fee2e2]']:not(button) {
+  background-color: rgba(127, 29, 29, 0.52) !important;
+  border-color: rgba(248, 113, 113, 0.68) !important;
 }
 
-[data-live='on'] .live-galaxy-card [class~='bg-[#F7E2A0]']:not(button) {
-  background-color: rgba(245, 158, 11, 0.24) !important;
-  border-color: rgba(251, 191, 36, 0.6) !important;
+[data-live='on'] .live-galaxy-card [class*='bg-[#F7E2A0]']:not(button) {
+  background-color: rgba(120, 53, 15, 0.52) !important;
+  border-color: rgba(251, 191, 36, 0.68) !important;
 }
 
 /* Borders inside galaxy cards switch from warm brown to crisp starry slate */
-[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]'],
-[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/30'],
-[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/40'],
-[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/50'],
-[data-live='on'] .live-galaxy-card [class~='border-[#8B5E3C]/20'] {
-  border-color: rgba(255, 255, 255, 0.18) !important;
+[data-live='on'] .live-galaxy-card [class*='border-[#8B5E3C]'],
+[data-live='on'] .live-galaxy-card [class*='border-[#7c748a]'] {
+  border-color: rgba(255, 255, 255, 0.2) !important;
 }
 
 /* Interactive buttons inside galaxy cards: crisp high-contrast midnight / emerald / rose pills */
@@ -285,32 +308,45 @@
   border-color: rgba(255, 255, 255, 0.28) !important;
 }
 
-[data-live='on'] .live-galaxy-card button[class~='bg-[#FFFDF7]']:not(.live-galaxy-day-cell),
-[data-live='on'] .live-galaxy-card button[class~='bg-[#FFFBF2]']:not(.live-galaxy-day-cell),
-[data-live='on'] .live-galaxy-card button[class~='bg-[#FAF3E3]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(15, 23, 42, 0.72) !important;
+[data-live='on'] .live-galaxy-card button[class*='bg-[#FFFDF7]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#FFFBF2]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#FAF3E3]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(15, 23, 42, 0.76) !important;
   color: #f8fafc !important;
 }
 
-[data-live='on'] .live-galaxy-card button[class~='bg-[#BFE3C0]']:not(.live-galaxy-day-cell) {
+[data-live='on'] .live-galaxy-card button[class*='bg-[#BFE3C0]']:not(.live-galaxy-day-cell) {
   background-color: rgba(16, 185, 129, 0.34) !important;
   border-color: rgba(52, 211, 153, 0.82) !important;
   color: #ecfdf5 !important;
 }
 
-[data-live='on'] .live-galaxy-card button[class~='bg-[#F5B8B0]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(239, 68, 68, 0.34) !important;
+[data-live='on'] .live-galaxy-card button[class*='bg-[#F5B8B0]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#F8D0CC]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(153, 27, 27, 0.54) !important;
   border-color: rgba(248, 113, 113, 0.82) !important;
-  color: #fef2f2 !important;
+  color: #fecaca !important;
 }
 
-[data-live='on'] .live-galaxy-card button[class~='bg-[#DCEEF2]']:not(.live-galaxy-day-cell),
-[data-live='on'] .live-galaxy-card button[class~='bg-[#F2D29B]']:not(.live-galaxy-day-cell),
-[data-live='on'] .live-galaxy-card button[class~='bg-[#E2DCEB]']:not(.live-galaxy-day-cell),
-[data-live='on'] .live-galaxy-card button[class~='bg-[#E8E0A9]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(30, 41, 59, 0.78) !important;
-  border-color: rgba(148, 163, 184, 0.45) !important;
+[data-live='on'] .live-galaxy-card button[class*='bg-[#DCEEF2]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#F2D29B]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#E2DCEB]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#E8E0A9]']:not(.live-galaxy-day-cell),
+[data-live='on'] .live-galaxy-card button[class*='bg-[#ece9f2]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(30, 41, 59, 0.82) !important;
+  border-color: rgba(148, 163, 184, 0.5) !important;
   color: #f8fafc !important;
+}
+
+/* Selected weekday button in TODAY Habit Row inside galaxy card */
+[data-live='on'] .live-galaxy-card button[data-live-selected='true'] {
+  background-color: rgba(45, 212, 191, 0.22) !important;
+  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.72) !important;
+}
+
+/* Journal indicator dot in dark galaxy calendars stays bright starlight instead of dark brown */
+[data-live='on'] .live-galaxy-calendar [class~='bg-[#5C3D2E]'] {
+  background-color: #e2e8f0 !important;
 }
 
 /* Keep SVG icons crisp inside dark galaxy buttons */
