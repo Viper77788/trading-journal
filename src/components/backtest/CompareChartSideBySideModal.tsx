@@ -24,6 +24,7 @@ import {
 import { TradeChartSlot } from '../../types/trade';
 import { ChartImageSurface } from '../ChartThumbnail';
 import { Overlay, OverlayHeader } from '../Overlay';
+import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 
 interface CompareChartSideBySideModalProps {
   isOpen: boolean;
@@ -167,8 +168,9 @@ const ZoomableChartPane: React.FC<ZoomableChartPaneProps> = ({
     >
       {/* Pane Header: Side role + Trade # + Active Mode R & $ */}
       <div
-        className={`px-3.5 py-2.5 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0 ${headerBgForTint(tint)}`}
+        className={`live-galaxy-card live-galaxy-header px-3.5 py-2.5 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0 ${headerBgForTint(tint)}`}
       >
+        <GalaxyAuroraBg variant="header" />
         <div className="flex items-center gap-2 min-w-0">
           <span className="px-2.5 py-0.5 rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] shrink-0">
             {sideLetter} · {side.shortRole}
@@ -585,7 +587,8 @@ export const CompareChartSideBySideModal: React.FC<
       </div>
 
       {/* Footer: Pair navigation & keyboard shortcuts */}
-      <footer className="shrink-0 px-4 py-2.5 bg-[#FFFBF2] border-t-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+      <footer className="live-galaxy-card live-galaxy-header shrink-0 px-4 py-2.5 bg-[#FFFBF2] border-t-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2">
+        <GalaxyAuroraBg variant="header" />
         <div className="flex items-center gap-2">
           <button
             type="button"

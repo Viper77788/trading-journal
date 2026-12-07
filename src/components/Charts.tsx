@@ -532,6 +532,9 @@ function formatAxisDollars(val: number): string {
 
 export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
   ({ data, isAnimationActive = true }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
+
     if (data.length === 0) {
       return (
         <div className="flex-1 h-[190px] flex items-center justify-center text-[16px] font-bold text-[#8B5E3C] text-center px-3">
@@ -540,9 +543,40 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
       );
     }
 
+    const gridStroke = darkChart
+      ? 'rgba(255, 255, 255, 0.12)'
+      : 'rgba(139, 94, 60, 0.25)';
+    const axisStroke = darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E';
+    const tickFill = darkChart ? '#E2E8F0' : '#5C3D2E';
+    const tooltipContentStyle = darkChart
+      ? {
+          backgroundColor: 'rgba(10, 15, 20, 0.92)',
+          borderColor: 'rgba(52, 211, 153, 0.55)',
+          borderWidth: '1.5px',
+          borderRadius: '12px',
+          fontSize: '16px',
+          fontWeight: 700,
+          color: '#F8FAFC',
+        }
+      : {
+          backgroundColor: '#FFFDF7',
+          borderColor: '#8B5E3C',
+          borderWidth: '2px',
+          borderRadius: '12px',
+          fontSize: '16px',
+          fontWeight: 700,
+          color: '#5C3D2E',
+        };
+
     if (data.length === 1) {
       const singleDay = data[0];
-      const barFill = singleDay.cumulativePnl >= 0 ? '#BFE3C0' : '#F5B8B0';
+      const barFill = darkChart
+        ? singleDay.cumulativePnl >= 0
+          ? '#34D399'
+          : '#F87171'
+        : singleDay.cumulativePnl >= 0
+          ? '#BFE3C0'
+          : '#F5B8B0';
       const barData = [
         {
           label: singleDay.date.slice(5),
@@ -557,32 +591,22 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
               data={barData}
               margin={{ top: 24, right: 24, left: 16, bottom: 8 }}
             >
-              <CartesianGrid
-                strokeDasharray="4 4"
-                stroke="rgba(139, 94, 60, 0.25)"
-              />
+              <CartesianGrid strokeDasharray="4 4" stroke={gridStroke} />
               <XAxis
                 dataKey="label"
-                stroke="#5C3D2E"
-                tick={{ fill: '#5C3D2E', fontSize: 15, fontWeight: 700 }}
+                stroke={axisStroke}
+                tick={{ fill: tickFill, fontSize: 15, fontWeight: 700 }}
                 tickMargin={8}
               />
               <YAxis
                 tickFormatter={formatAxisDollars}
-                stroke="#5C3D2E"
-                tick={{ fill: '#5C3D2E', fontSize: 14, fontWeight: 700 }}
+                stroke={axisStroke}
+                tick={{ fill: tickFill, fontSize: 14, fontWeight: 700 }}
                 width={72}
               />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: '#FFFDF7',
-                  borderColor: '#8B5E3C',
-                  borderWidth: '2px',
-                  borderRadius: '12px',
-                  fontSize: '16px',
-                  fontWeight: 700,
-                  color: '#5C3D2E',
-                }}
+                contentStyle={tooltipContentStyle}
+                itemStyle={darkChart ? { color: '#6EE7B7' } : undefined}
                 formatter={(value: number) => [
                   formatCurrency(value, true),
                   'Total Profit',
@@ -592,7 +616,7 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
                 dataKey="cumulativePnl"
                 name="Total Profit"
                 fill={barFill}
-                stroke="#8B5E3C"
+                stroke={darkChart ? 'rgba(255,255,255,0.3)' : '#8B5E3C'}
                 strokeWidth={2}
                 barSize={72}
                 radius={[10, 10, 0, 0]}
@@ -604,7 +628,11 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
                   dataKey="cumulativePnl"
                   position="top"
                   formatter={(v: number) => formatCurrency(v, true)}
-                  style={{ fill: '#5C3D2E', fontSize: 15, fontWeight: 800 }}
+                  style={{
+                    fill: darkChart ? '#F8FAFC' : '#5C3D2E',
+                    fontSize: 15,
+                    fontWeight: 800,
+                  }}
                 />
               </Bar>
             </BarChart>
@@ -631,35 +659,25 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
             data={chartDataWithZeroStart}
             margin={{ top: 12, right: 20, left: 12, bottom: 8 }}
           >
-            <CartesianGrid
-              strokeDasharray="4 4"
-              stroke="rgba(139, 94, 60, 0.25)"
-            />
+            <CartesianGrid strokeDasharray="4 4" stroke={gridStroke} />
             <XAxis
               dataKey="date"
               tickFormatter={(v) =>
                 v === 'Start' ? 'Start' : String(v).slice(5)
               }
-              stroke="#5C3D2E"
-              tick={{ fill: '#5C3D2E', fontSize: 14, fontWeight: 700 }}
+              stroke={axisStroke}
+              tick={{ fill: tickFill, fontSize: 14, fontWeight: 700 }}
               tickMargin={6}
             />
             <YAxis
               tickFormatter={formatAxisDollars}
-              stroke="#5C3D2E"
-              tick={{ fill: '#5C3D2E', fontSize: 14, fontWeight: 700 }}
+              stroke={axisStroke}
+              tick={{ fill: tickFill, fontSize: 14, fontWeight: 700 }}
               width={72}
             />
             <Tooltip
-              contentStyle={{
-                backgroundColor: '#FFFDF7',
-                borderColor: '#8B5E3C',
-                borderWidth: '2px',
-                borderRadius: '12px',
-                fontSize: '16px',
-                fontWeight: 700,
-                color: '#5C3D2E',
-              }}
+              contentStyle={tooltipContentStyle}
+              itemStyle={darkChart ? { color: '#6EE7B7' } : undefined}
               formatter={(value: number) => [
                 formatCurrency(value, true),
                 'Total Profit',
@@ -668,9 +686,18 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
             <Line
               type="monotone"
               dataKey="cumulativePnl"
-              stroke="#2F6B3A"
+              stroke={darkChart ? '#34D399' : '#2F6B3A'}
               strokeWidth={3.5}
-              dot={{ r: 5, fill: '#BFE3C0', stroke: '#8B5E3C', strokeWidth: 2 }}
+              dot={
+                darkChart
+                  ? { r: 5, fill: '#02040a', stroke: '#34D399', strokeWidth: 2.5 }
+                  : { r: 5, fill: '#BFE3C0', stroke: '#8B5E3C', strokeWidth: 2 }
+              }
+              activeDot={
+                darkChart
+                  ? { r: 6.5, fill: '#00ff9d', stroke: '#ffffff', strokeWidth: 2 }
+                  : undefined
+              }
               isAnimationActive={isAnimationActive}
               animationBegin={0}
               animationDuration={350}

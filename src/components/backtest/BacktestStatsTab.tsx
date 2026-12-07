@@ -44,6 +44,7 @@ import {
   formatBacktestWLB,
 } from '../../utils/backtestCalculations';
 import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
+import { useLive } from '../../contexts/LiveThemeContext';
 import { Overlay, OverlayHeader } from '../Overlay';
 import { ChartThumb } from '../ChartThumbnail';
 import type { DayChartViewerItem } from '../ChartViewerModal';
@@ -164,6 +165,8 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
   onGoToLog,
   onOpenViewerItems,
 }) => {
+  const { isLive, showStillAurora } = useLive();
+  const darkChart = isLive || showStillAurora;
   const [rangePreset, setRangePreset] =
     useState<BacktestDateRangePreset>('all');
   const [customStart, setCustomStart] = useState<string>('');
@@ -632,7 +635,8 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
           {/* 2x2 CHARTS GRID */}
           <div className="backtest-stats-charts-grid shrink-0">
             {/* CHART 1: EQUITY CURVE IN R (straight linear lines) */}
-            <section className="paper-sheet flex flex-col h-[268px] overflow-hidden">
+            <section className="live-galaxy-card live-galaxy-chart-card paper-sheet flex flex-col h-[268px] overflow-hidden">
+              <GalaxyAuroraBg variant="card" />
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
                   EQUITY CURVE (R)
@@ -654,28 +658,57 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                     >
                       <CartesianGrid
                         strokeDasharray="3 3"
-                        stroke="rgba(139,94,60,0.22)"
+                        stroke={
+                          darkChart
+                            ? 'rgba(255, 255, 255, 0.12)'
+                            : 'rgba(139,94,60,0.22)'
+                        }
                       />
                       <XAxis
                         dataKey="tradeIdx"
-                        tick={{ fill: '#5C3D2E', fontSize: 13, fontWeight: 700 }}
+                        stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#5C3D2E'}
+                        tick={{
+                          fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
                         tickFormatter={(v) => `#${v}`}
                       />
                       <YAxis
                         domain={equityDomain}
-                        tick={{ fill: '#5C3D2E', fontSize: 13, fontWeight: 700 }}
+                        stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#5C3D2E'}
+                        tick={{
+                          fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
                         tickFormatter={(v) => `${v}R`}
                         width={46}
                       />
-                      <ReferenceLine y={0} stroke="#8B5E3C" strokeWidth={1.5} />
+                      <ReferenceLine
+                        y={0}
+                        stroke={darkChart ? 'rgba(255,255,255,0.34)' : '#8B5E3C'}
+                        strokeWidth={1.5}
+                      />
                       <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#FFFDF7',
-                          border: '2px solid #8B5E3C',
-                          borderRadius: '12px',
-                          fontWeight: 700,
-                          color: '#5C3D2E',
-                        }}
+                        contentStyle={
+                          darkChart
+                            ? {
+                                backgroundColor: 'rgba(10, 15, 20, 0.92)',
+                                border: '1.5px solid rgba(52, 211, 153, 0.55)',
+                                borderRadius: '12px',
+                                fontWeight: 700,
+                                color: '#F8FAFC',
+                              }
+                            : {
+                                backgroundColor: '#FFFDF7',
+                                border: '2px solid #8B5E3C',
+                                borderRadius: '12px',
+                                fontWeight: 700,
+                                color: '#5C3D2E',
+                              }
+                        }
+                        itemStyle={darkChart ? { color: '#6EE7B7' } : undefined}
                         formatter={(value: number) => [
                           formatBacktestSignedR(value),
                           'Cumulative R',
@@ -690,14 +723,33 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                       <Line
                         type="linear"
                         dataKey="cumulativeR"
-                        stroke="#5C3D2E"
+                        stroke={darkChart ? '#34D399' : '#5C3D2E'}
                         strokeWidth={2.5}
-                        dot={{
-                          r: 4,
-                          fill: '#E2DCEB',
-                          stroke: '#5C3D2E',
-                          strokeWidth: 2,
-                        }}
+                        dot={
+                          darkChart
+                            ? {
+                                r: 4,
+                                fill: '#02040a',
+                                stroke: '#34D399',
+                                strokeWidth: 2,
+                              }
+                            : {
+                                r: 4,
+                                fill: '#E2DCEB',
+                                stroke: '#5C3D2E',
+                                strokeWidth: 2,
+                              }
+                        }
+                        activeDot={
+                          darkChart
+                            ? {
+                                r: 6,
+                                fill: '#00ff9d',
+                                stroke: '#ffffff',
+                                strokeWidth: 2,
+                              }
+                            : undefined
+                        }
                         isAnimationActive={false}
                       />
                     </LineChart>

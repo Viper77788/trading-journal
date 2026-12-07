@@ -290,7 +290,8 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
             {/* 2-Column Charts Grid */}
             <div className="history-charts-grid shrink-0">
               {/* 1. Profit Over Time */}
-              <section className="chart-card flex flex-col min-h-[210px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] overflow-hidden">
+              <section className="live-galaxy-card live-galaxy-chart-card chart-card flex flex-col min-h-[210px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] overflow-hidden">
+                <GalaxyAuroraBg variant="card" />
                 <div className="px-3.5 py-1.5 bg-[#BFE3C0] border-b-2 border-[#8B5E3C] shrink-0">
                   <h2 className="font-heading text-[18px] font-bold uppercase text-[#2F6B3A] m-0">
                     PROFIT OVER TIME

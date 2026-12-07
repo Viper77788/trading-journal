@@ -25,6 +25,7 @@ import {
 import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { AnimatedNumber } from '../components/animations/AnimatedNumber';
 import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
+import { useLive } from '../contexts/LiveThemeContext';
 
 interface FutureCalculatorProps {
   effectiveLayout?: EffectiveLayout;
@@ -71,6 +72,8 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
   }) => {
     const [showMoreOptions, setShowMoreOptions] = useState(false);
     const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
     const [statsSourceBadge, setStatsSourceBadge] = useState<
       'none' | 'real' | 'backtest'
     >('none');
@@ -556,7 +559,8 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
           </div>
 
           {/* Growth Chart (Fixed height to prevent layout shift — §4) */}
-          <section className="rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] overflow-hidden">
+          <section className="live-galaxy-card live-galaxy-chart-card rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] overflow-hidden">
+            <GalaxyAuroraBg variant="card" />
             <div className="px-4 py-2 bg-[#DCEEF2] border-b-2 border-[#8B5E3C]">
               <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
                 GROWTH CHART (BEST / EXPECTED / WORST)
@@ -571,28 +575,52 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
                 >
                   <CartesianGrid
                     strokeDasharray="4 4"
-                    stroke="rgba(139, 94, 60, 0.25)"
+                    stroke={
+                      darkChart
+                        ? 'rgba(255, 255, 255, 0.12)'
+                        : 'rgba(139, 94, 60, 0.25)'
+                    }
                   />
                   <XAxis
                     dataKey="period"
-                    stroke="#5C3D2E"
-                    tick={{ fill: '#5C3D2E', fontSize: 15, fontWeight: 700 }}
+                    stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
+                    tick={{
+                      fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                      fontSize: 15,
+                      fontWeight: 700,
+                    }}
                   />
                   <YAxis
                     tickFormatter={(v) => formatCompactCurrency(v)}
-                    stroke="#5C3D2E"
-                    tick={{ fill: '#5C3D2E', fontSize: 15, fontWeight: 700 }}
+                    stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
+                    tick={{
+                      fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                      fontSize: 15,
+                      fontWeight: 700,
+                    }}
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FFFDF7',
-                      borderColor: '#8B5E3C',
-                      borderWidth: '2px',
-                      borderRadius: '14px',
-                      fontSize: '16px',
-                      fontWeight: 700,
-                      color: '#5C3D2E',
-                    }}
+                    contentStyle={
+                      darkChart
+                        ? {
+                            backgroundColor: 'rgba(10, 15, 20, 0.92)',
+                            borderColor: 'rgba(52, 211, 153, 0.55)',
+                            borderWidth: '1.5px',
+                            borderRadius: '14px',
+                            fontSize: '16px',
+                            fontWeight: 700,
+                            color: '#F8FAFC',
+                          }
+                        : {
+                            backgroundColor: '#FFFDF7',
+                            borderColor: '#8B5E3C',
+                            borderWidth: '2px',
+                            borderRadius: '14px',
+                            fontSize: '16px',
+                            fontWeight: 700,
+                            color: '#5C3D2E',
+                          }
+                    }
                     formatter={(val: number) => formatCurrency(val)}
                   />
                   <Legend
@@ -600,13 +628,14 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
                       fontSize: '15px',
                       fontWeight: 700,
                       paddingTop: '4px',
+                      color: darkChart ? '#F1F5F9' : undefined,
                     }}
                   />
                   <Line
                     type="monotone"
                     dataKey="bestCase"
                     name="Best Case"
-                    stroke="#3B7A8C"
+                    stroke={darkChart ? '#38BDF8' : '#3B7A8C'}
                     strokeWidth={3}
                     strokeDasharray="6 4"
                     isAnimationActive={chartAnimActive}
@@ -615,7 +644,7 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
                     type="monotone"
                     dataKey="expected"
                     name="Expected"
-                    stroke="#2F6B3A"
+                    stroke={darkChart ? '#34D399' : '#2F6B3A'}
                     strokeWidth={4}
                     isAnimationActive={chartAnimActive}
                   />
@@ -623,7 +652,7 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
                     type="monotone"
                     dataKey="worstCase"
                     name="Worst Case"
-                    stroke="#9B2C20"
+                    stroke={darkChart ? '#F87171' : '#9B2C20'}
                     strokeWidth={3}
                     strokeDasharray="6 4"
                     isAnimationActive={chartAnimActive}

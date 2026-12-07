@@ -377,9 +377,17 @@
   border-color: rgba(251, 191, 36, 0.58) !important;
 }
 
-/* Ensure crisp white/mint readability on BACKTEST > LOG Session Split emerald chips */
-[data-live='on'] .live-galaxy-card [data-testid^='bt-session-chip-'] {
+/* Ensure crisp high-contrast readability on BACKTEST > LOG Session Split chips */
+[data-live='on'] .live-galaxy-card [data-testid^='bt-session-chip-'][class*='bg-[#BFE3C0]'] {
+  background-color: rgba(6, 54, 42, 0.76) !important;
+  border-color: rgba(52, 211, 153, 0.72) !important;
   color: #ecfdf5 !important;
+}
+
+[data-live='on'] .live-galaxy-card [data-testid^='bt-session-chip-'][class*='bg-[#F5B8B0]'] {
+  background-color: rgba(95, 22, 22, 0.76) !important;
+  border-color: rgba(248, 113, 113, 0.72) !important;
+  color: #fef2f2 !important;
 }
 
 /* Thin glass hairline borders inside galaxy cards */
@@ -587,6 +595,95 @@
 [data-live='on'] .live-galaxy-header {
   border-bottom-color: rgba(255, 255, 255, 0.14) !important;
   box-shadow: none;
+}
+
+/* App Top Navigation Header Bar (Sidebar.tsx) */
+[data-live='on'] .live-galaxy-topbar .app-page-title {
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-galaxy-topbar .nav-tab-btn {
+  background-color: rgba(10, 15, 20, 0.56) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #cbd5e1 !important;
+}
+
+[data-live='on'] .live-galaxy-topbar .nav-tab-btn[data-active='true'] {
+  background-color: rgba(0, 255, 157, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.78) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(0, 255, 157, 0.16);
+}
+
+[data-live='on'] .live-galaxy-topbar .live-nav-marker {
+  background-color: #34d399;
+}
+
+[data-live='on'] .live-galaxy-topbar [data-testid='topbar-sync-status-pill'][data-status='saved']::before {
+  background-color: #34d399;
+}
+
+[data-live='on'] .live-galaxy-topbar .nav-logout-btn {
+  background-color: rgba(153, 27, 27, 0.45) !important;
+  border-color: rgba(248, 113, 113, 0.62) !important;
+  color: #fecaca !important;
+}
+
+/* WEEK -> DAY REVIEW top day-selector bar */
+[data-live='on'] .live-galaxy-day-bar button[role='tab'] {
+  background-color: rgba(10, 15, 20, 0.56) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-galaxy-day-bar button[role='tab'][aria-selected='true'] {
+  background-color: rgba(0, 255, 157, 0.16) !important;
+  border: 1.5px solid rgba(52, 211, 153, 0.85) !important;
+  box-shadow: 0 0 0 1px rgba(0, 255, 157, 0.35) !important;
+}
+
+/* ChartViewerModal top bar & side panel dark-glass polish */
+[data-live='on'] .live-galaxy-viewer-bar [data-testid='viewer-slot-switch'] {
+  background-color: rgba(10, 15, 20, 0.65) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-live='on'] .live-galaxy-viewer-bar [data-testid='viewer-slot-switch'] button[aria-pressed='true'] {
+  background-color: rgba(0, 255, 157, 0.22) !important;
+  border-color: rgba(52, 211, 153, 0.8) !important;
+  color: #ffffff !important;
+}
+
+[data-live='on'] .live-galaxy-viewer-bar button:not([aria-pressed='true']),
+[data-live='on'] .live-galaxy-viewer-strip [data-testid^='viewer-strip-day-sep-'] {
+  background-color: rgba(10, 15, 20, 0.58) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-galaxy-viewer-strip [data-testid^='viewer-strip-thumb-'][aria-current='true'] {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.55) !important;
+}
+
+/* Animated dark-galaxy chart cards: transparent plot wrapper so stars & aurora shine behind Recharts SVG */
+[data-live='on'] .live-galaxy-chart-card .recharts-responsive-container {
+  background-color: transparent !important;
+}
+
+[data-live='on'] .live-galaxy-chart-card .recharts-legend-item-text {
+  color: #e2e8f0 !important;
+}
+
+[data-live='on'] .live-galaxy-chart-card .live-galaxy-chart-plot-box {
+  background-color: rgba(10, 15, 20, 0.42) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 /* Reduced motion: freeze aurora curtains to calm still northern lights (zero movement) */

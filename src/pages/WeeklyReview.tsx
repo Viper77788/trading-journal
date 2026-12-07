@@ -1143,7 +1143,8 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
         className="week-subtab-body flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden"
       >
         {/* Top Day Strip (Mon-Fri, plus Sat/Sun only if they have trades) + Desktop "Charts only" & "Open on TODAY" buttons */}
-        <div className="paper-sheet p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shrink-0">
+        <div className="live-galaxy-card live-galaxy-day-bar paper-sheet p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shrink-0">
+          <GalaxyAuroraBg variant="header" />
           <div
             role="tablist"
             aria-label="Choose day to review"
@@ -1712,6 +1713,8 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
     onOpenWeekChartViewer,
   }) => {
     const [expandedTag, setExpandedTag] = useState<string | null>(null);
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
 
     useEffect(() => {
       setExpandedTag(null);
@@ -2012,8 +2015,9 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
         <section
           aria-label="Mistake count and cost chart"
           data-testid="week-chart-mistakes-merged"
-          className="paper-sheet p-3.5 flex flex-col min-h-0 h-full overflow-hidden space-y-3"
+          className="live-galaxy-card live-galaxy-chart-card paper-sheet p-3.5 flex flex-col min-h-0 h-full overflow-hidden space-y-3"
         >
+          <GalaxyAuroraBg variant="card" />
           <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
               LOST MONEY &amp; BREAKDOWN BY MISTAKE
@@ -2030,7 +2034,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
             </div>
           </div>
 
-          <div className="flex-1 min-h-[320px] rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-3 flex flex-col">
+          <div className="live-galaxy-chart-plot-box flex-1 min-h-[320px] rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-3 flex flex-col">
             {mergedChartData.length === 0 ? (
               <div className="flex-1 flex items-center justify-center text-center text-[17px] font-bold text-[#8B5E3C]">
                 No mistake data for this week.
@@ -2045,7 +2049,11 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
-                      stroke="rgba(139, 94, 60, 0.25)"
+                      stroke={
+                        darkChart
+                          ? 'rgba(255, 255, 255, 0.12)'
+                          : 'rgba(139, 94, 60, 0.25)'
+                      }
                     />
                     <XAxis
                       type="number"
@@ -2054,9 +2062,9 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                       tickFormatter={(v: number) =>
                         `$${Math.round(v).toLocaleString('en-US')}`
                       }
-                      stroke="#5C3D2E"
+                      stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
                       tick={{
-                        fill: '#5C3D2E',
+                        fill: darkChart ? '#E2E8F0' : '#5C3D2E',
                         fontSize: 15.5,
                         fontWeight: 800,
                       }}
@@ -2066,23 +2074,36 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                       dataKey="yLabel"
                       interval={0}
                       width={176}
-                      stroke="#5C3D2E"
+                      stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
                       tick={{
-                        fill: '#5C3D2E',
+                        fill: darkChart ? '#F8FAFC' : '#5C3D2E',
                         fontSize: 16,
                         fontWeight: 800,
                       }}
                     />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFDF7',
-                        borderColor: '#8B5E3C',
-                        borderWidth: '2px',
-                        borderRadius: '12px',
-                        fontSize: '16px',
-                        fontWeight: 700,
-                        color: '#5C3D2E',
-                      }}
+                      contentStyle={
+                        darkChart
+                          ? {
+                              backgroundColor: 'rgba(10, 15, 20, 0.92)',
+                              borderColor: 'rgba(248, 113, 113, 0.55)',
+                              borderWidth: '1.5px',
+                              borderRadius: '12px',
+                              fontSize: '16px',
+                              fontWeight: 700,
+                              color: '#F8FAFC',
+                            }
+                          : {
+                              backgroundColor: '#FFFDF7',
+                              borderColor: '#8B5E3C',
+                              borderWidth: '2px',
+                              borderRadius: '12px',
+                              fontSize: '16px',
+                              fontWeight: 700,
+                              color: '#5C3D2E',
+                            }
+                      }
+                      itemStyle={darkChart ? { color: '#FCA5A5' } : undefined}
                       formatter={(
                         _val: number,
                         _name: string,
@@ -2099,7 +2120,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                     <Bar
                       dataKey="barLostMag"
                       name="Lost Money"
-                      stroke="#8B5E3C"
+                      stroke={darkChart ? 'rgba(255, 255, 255, 0.35)' : '#8B5E3C'}
                       strokeWidth={2}
                       barSize={34}
                       minPointSize={10}
@@ -2109,7 +2130,15 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                       {mergedChartData.map((entry) => (
                         <Cell
                           key={entry.tag}
-                          fill={entry.isMinor ? '#F7E2A0' : '#F5B8B0'}
+                          fill={
+                            darkChart
+                              ? entry.isMinor
+                                ? 'rgba(251, 191, 36, 0.85)'
+                                : 'rgba(248, 113, 113, 0.82)'
+                              : entry.isMinor
+                                ? '#F7E2A0'
+                                : '#F5B8B0'
+                          }
                         />
                       ))}
                       <LabelList
@@ -2130,7 +2159,7 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
                               x={x + w + 10}
                               y={y + h / 2 + 5}
                               textAnchor="start"
-                              fill="#5C3D2E"
+                              fill={darkChart ? '#F8FAFC' : '#5C3D2E'}
                               fontSize={15.5}
                               fontWeight={800}
                             >

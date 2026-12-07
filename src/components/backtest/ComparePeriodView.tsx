@@ -19,6 +19,8 @@ import {
   formatBacktestSignedR,
   round2,
 } from '../../utils/backtestCalculations';
+import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
+import { useLive } from '../../contexts/LiveThemeContext';
 
 interface ComparePeriodViewProps {
   result: PeriodCompareResult;
@@ -141,6 +143,7 @@ interface CustomDotProps {
   payload?: PeriodCumulativePoint;
   color: string;
   dataFlagKey: 'hasPracticeData' | 'hasLiveData';
+  darkChart?: boolean;
 }
 
 const PeriodStatusDot: React.FC<CustomDotProps> = ({
@@ -149,11 +152,13 @@ const PeriodStatusDot: React.FC<CustomDotProps> = ({
   payload,
   color,
   dataFlagKey,
+  darkChart = false,
 }) => {
   if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) {
     return null;
   }
   const hasRealData = Boolean(payload[dataFlagKey]);
+  const hollowBg = darkChart ? '#02040a' : '#FFFDF7';
   if (hasRealData) {
     return (
       <circle
@@ -161,7 +166,7 @@ const PeriodStatusDot: React.FC<CustomDotProps> = ({
         cy={cy}
         r={5}
         fill={color}
-        stroke="#FFFDF7"
+        stroke={hollowBg}
         strokeWidth={2}
       />
     );
@@ -171,7 +176,7 @@ const PeriodStatusDot: React.FC<CustomDotProps> = ({
       cx={cx}
       cy={cy}
       r={4.5}
-      fill="#FFFDF7"
+      fill={hollowBg}
       stroke={color}
       strokeWidth={2.5}
     />
@@ -180,6 +185,11 @@ const PeriodStatusDot: React.FC<CustomDotProps> = ({
 
 export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
   ({ result }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
+    const practiceStroke = darkChart ? '#38BDF8' : '#7C5FA6';
+    const liveStroke = darkChart ? '#FBBF24' : '#D48A2C';
+
     const rGap = round2(result.live.netR - result.practice.netR);
     const gapPillClass =
       rGap > 0
@@ -239,8 +249,9 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
         <section
           aria-label="Cumulative R comparison chart"
           data-testid="bt-compare-period-chart-card"
-          className="paper-sheet flex flex-col overflow-hidden"
+          className="live-galaxy-card live-galaxy-chart-card paper-sheet flex flex-col overflow-hidden"
         >
+          <GalaxyAuroraBg variant="card" />
           <div className="px-5 py-3.5 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-[#5C3D2E] shrink-0" />
@@ -253,19 +264,37 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
               {/* Legend: Practice, Live Journal, Filled = traded, Hollow = no data this day */}
               <div className="flex flex-wrap items-center gap-4 text-[16px] font-extrabold text-[#5C3D2E]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-4 h-1.5 rounded-full bg-[#7C5FA6]" />
+                  <span
+                    className="w-4 h-1.5 rounded-full"
+                    style={{ backgroundColor: practiceStroke }}
+                  />
                   <span>Practice</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-4 h-1.5 rounded-full bg-[#D48A2C]" />
+                  <span
+                    className="w-4 h-1.5 rounded-full"
+                    style={{ backgroundColor: liveStroke }}
+                  />
                   <span>Live Journal</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[#8B5E3C]">
-                  <span className="w-3.5 h-3.5 rounded-full bg-[#5C3D2E] border-2 border-[#FFFDF7] ring-1 ring-[#5C3D2E]" />
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full border-2 ${
+                      darkChart
+                        ? 'bg-[#E2E8F0] border-[#02040a] ring-1 ring-[#E2E8F0]'
+                        : 'bg-[#5C3D2E] border-[#FFFDF7] ring-1 ring-[#5C3D2E]'
+                    }`}
+                  />
                   <span>traded</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[#8B5E3C]">
-                  <span className="w-3.5 h-3.5 rounded-full bg-[#FFFDF7] border-2 border-[#5C3D2E]" />
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full border-2 ${
+                      darkChart
+                        ? 'bg-[#02040a] border-[#E2E8F0]'
+                        : 'bg-[#FFFDF7] border-[#5C3D2E]'
+                    }`}
+                  />
                   <span>no data this day</span>
                 </span>
               </div>
@@ -301,33 +330,33 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                     margin={{ top: 16, right: 24, left: 8, bottom: 12 }}
                   >
                     <CartesianGrid
-                      stroke="#8B5E3C"
-                      strokeOpacity={0.18}
+                      stroke={darkChart ? '#ffffff' : '#8B5E3C'}
+                      strokeOpacity={darkChart ? 0.12 : 0.18}
                       strokeDasharray="3 3"
                     />
                     <XAxis
                       dataKey="shortDate"
                       tick={{
-                        fill: '#5C3D2E',
+                        fill: darkChart ? '#E2E8F0' : '#5C3D2E',
                         fontSize: 15,
                         fontWeight: 700,
                       }}
-                      stroke="#8B5E3C"
+                      stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#8B5E3C'}
                       tickMargin={8}
                     />
                     <YAxis
                       tick={{
-                        fill: '#5C3D2E',
+                        fill: darkChart ? '#E2E8F0' : '#5C3D2E',
                         fontSize: 15,
                         fontWeight: 700,
                       }}
-                      stroke="#8B5E3C"
+                      stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#8B5E3C'}
                       tickFormatter={(v: number) => `${v > 0 ? '+' : ''}${v}R`}
                       width={64}
                     />
                     <ReferenceLine
                       y={0}
-                      stroke="#8B5E3C"
+                      stroke={darkChart ? 'rgba(255,255,255,0.36)' : '#8B5E3C'}
                       strokeDasharray="4 4"
                       strokeWidth={1.5}
                     />
@@ -341,18 +370,34 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                           | undefined;
                         if (!pt) return null;
                         return (
-                          <div className="p-3 rounded-xl bg-[#FFFBF2] border-2 border-[#5C3D2E] shadow-md text-[16px] font-bold text-[#5C3D2E] space-y-1.5 tabular-nums">
-                            <div className="font-heading text-[16px] font-bold uppercase border-b border-[#8B5E3C]/30 pb-1">
+                          <div
+                            className={`p-3 rounded-xl border-2 shadow-md text-[16px] font-bold space-y-1.5 tabular-nums ${
+                              darkChart
+                                ? 'bg-[#0a0f14]/95 border-[#34d399]/60 text-[#F8FAFC]'
+                                : 'bg-[#FFFBF2] border-[#5C3D2E] text-[#5C3D2E]'
+                            }`}
+                          >
+                            <div
+                              className={`font-heading text-[16px] font-bold uppercase border-b pb-1 ${
+                                darkChart
+                                  ? 'border-white/15'
+                                  : 'border-[#8B5E3C]/30'
+                              }`}
+                            >
                               {pt.date}
                             </div>
                             <div className="flex items-center justify-between gap-4">
                               <span className="inline-flex items-center gap-1.5">
                                 <span
-                                  className={`w-3 h-3 rounded-full border-2 border-[#7C5FA6] ${
-                                    pt.hasPracticeData
-                                      ? 'bg-[#7C5FA6]'
-                                      : 'bg-[#FFFDF7]'
-                                  }`}
+                                  className="w-3 h-3 rounded-full border-2"
+                                  style={{
+                                    borderColor: practiceStroke,
+                                    backgroundColor: pt.hasPracticeData
+                                      ? practiceStroke
+                                      : darkChart
+                                        ? '#02040a'
+                                        : '#FFFDF7',
+                                  }}
                                 />
                                 <span>Practice:</span>
                               </span>
@@ -367,11 +412,15 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                             <div className="flex items-center justify-between gap-4">
                               <span className="inline-flex items-center gap-1.5">
                                 <span
-                                  className={`w-3 h-3 rounded-full border-2 border-[#D48A2C] ${
-                                    pt.hasLiveData
-                                      ? 'bg-[#D48A2C]'
-                                      : 'bg-[#FFFDF7]'
-                                  }`}
+                                  className="w-3 h-3 rounded-full border-2"
+                                  style={{
+                                    borderColor: liveStroke,
+                                    backgroundColor: pt.hasLiveData
+                                      ? liveStroke
+                                      : darkChart
+                                        ? '#02040a'
+                                        : '#FFFDF7',
+                                  }}
                                 />
                                 <span>Live:</span>
                               </span>
@@ -391,7 +440,7 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                       type="linear"
                       dataKey="practiceCumR"
                       name="Practice"
-                      stroke="#7C5FA6"
+                      stroke={practiceStroke}
                       strokeWidth={3}
                       dot={(props) => (
                         <PeriodStatusDot
@@ -399,14 +448,15 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                           cx={props.cx}
                           cy={props.cy}
                           payload={props.payload}
-                          color="#7C5FA6"
+                          color={practiceStroke}
                           dataFlagKey="hasPracticeData"
+                          darkChart={darkChart}
                         />
                       )}
                       activeDot={{
                         r: 7,
-                        fill: '#7C5FA6',
-                        stroke: '#5C3D2E',
+                        fill: practiceStroke,
+                        stroke: darkChart ? '#ffffff' : '#5C3D2E',
                         strokeWidth: 2,
                       }}
                       isAnimationActive={false}
@@ -415,7 +465,7 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                       type="linear"
                       dataKey="liveCumR"
                       name="Live Journal"
-                      stroke="#D48A2C"
+                      stroke={liveStroke}
                       strokeWidth={3}
                       dot={(props) => (
                         <PeriodStatusDot
@@ -423,14 +473,15 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
                           cx={props.cx}
                           cy={props.cy}
                           payload={props.payload}
-                          color="#D48A2C"
+                          color={liveStroke}
                           dataFlagKey="hasLiveData"
+                          darkChart={darkChart}
                         />
                       )}
                       activeDot={{
                         r: 7,
-                        fill: '#D48A2C',
-                        stroke: '#5C3D2E',
+                        fill: liveStroke,
+                        stroke: darkChart ? '#ffffff' : '#5C3D2E',
                         strokeWidth: 2,
                       }}
                       isAnimationActive={false}
