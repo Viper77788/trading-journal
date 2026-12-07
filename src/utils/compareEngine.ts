@@ -156,6 +156,8 @@ export interface CompareSideModel {
   account: ResolvedAccount;
   date: string;
   symbol: string;
+  marketDate?: string; // Market day replayed (practice attempt)
+  doneOn?: string; // Calendar day when replay was logged
   dayKnown: boolean;
   learnedSince: string;
   noTrade: boolean;
@@ -246,10 +248,12 @@ export interface CompareModel {
   modeDescription: string;
   scaling: CompareScalingInfo;
   verdictSentence: string;
+  perTradeLine: string | null;
   verdictTiles: CompareVerdictTile[];
   rows: CompareStatRow[];
   pairs: CompareTradePair[];
   whyGapBullets: string[];
+  whyGapFootnote: string | null;
   rVsUsdExplainer: string | null;
 }
 
@@ -438,6 +442,8 @@ export function buildCompareSideFromAttempt(params: {
     account,
     date,
     symbol,
+    marketDate: date,
+    doneOn: attempt.doneOn || undefined,
     dayKnown: Boolean(attempt.dayKnown || attempt.number >= 2),
     learnedSince: attempt.learnedSince || '',
     noTrade: markedNoTrade,
@@ -1392,20 +1398,47 @@ export function computeCompareModel(
 
   const sideAHasNoTrades = sideA.tradesCount === 0 && !sideA.noTrade;
   const sideBHasNoTrades = sideB.tradesCount === 0 && !sideB.noTrade;
+  const oneSideDidNotTrade =
+    (sideBHasNoTrades && sideA.tradesCount > 0) ||
+    (sideAHasNoTrades && sideB.tradesCount > 0);
+
+  const fmtUsdForHeadline = (val: number, isScaledSide: boolean): string => {
+    const base = formatBacktestSignedWholeDollar(val);
+    return isScaledSide ? `${base} scaled` : base;
+  };
 
   const formatDidNotTradeOutcome = (
     silentName: string,
     activeName: string,
-    activeR: number
+    activeSide: CompareSideModel,
+    activeLetter: 'A' | 'B'
   ): string => {
-    if (activeR > 0) {
-      return `${silentName} did not trade. ${activeName} made ${formatBacktestSignedR(activeR)}.`;
+    if (mode === 'r') {
+      if (activeSide.totalR > 0) {
+        return `${silentName} did not trade. ${activeName} made ${formatBacktestSignedR(activeSide.totalR)}.`;
+      }
+      if (activeSide.totalR < 0) {
+        return `${silentName} did not trade. ${activeName} lost ${Math.abs(activeSide.totalR).toFixed(2)}R (${formatBacktestSignedR(activeSide.totalR)}).`;
+      }
+      return `${silentName} did not trade. ${activeName} finished flat (0.00R).`;
     }
-    if (activeR < 0) {
-      return `${silentName} did not trade. ${activeName} lost ${Math.abs(activeR).toFixed(2)}R (${formatBacktestSignedR(activeR)}).`;
+    const activeUsd = activeLetter === 'A' ? effUsdA : effUsdB;
+    const isScaled =
+      mode === 'scaled' && scaling.canScale && scaling.scaledSide === activeLetter;
+    const valStr = fmtUsdForHeadline(activeUsd, isScaled);
+    if (activeUsd > 0) {
+      return `${silentName} did not trade. ${activeName} made ${valStr}.`;
     }
-    return `${silentName} did not trade. ${activeName} finished flat (0.00R).`;
+    if (activeUsd < 0) {
+      return `${silentName} did not trade. ${activeName} lost $${Math.abs(activeUsd).toLocaleString('en-US')}${isScaled ? ' scaled' : ''}.`;
+    }
+    return `${silentName} did not trade. ${activeName} finished flat ($0).`;
   };
+
+  const isScaledA =
+    mode === 'scaled' && scaling.canScale && scaling.scaledSide === 'A';
+  const isScaledB =
+    mode === 'scaled' && scaling.canScale && scaling.scaledSide === 'B';
 
   let verdictSentence = '';
   if (sideA.noTrade && sideB.tradesCount > 0) {
@@ -1417,15 +1450,46 @@ export function computeCompareModel(
   } else if (sideAHasNoTrades && sideBHasNoTrades) {
     verdictSentence = `Neither ${nameA} nor ${nameB} traded on this day.`;
   } else if (sideBHasNoTrades && sideA.tradesCount > 0) {
-    verdictSentence = formatDidNotTradeOutcome(nameB, nameA, sideA.totalR);
+    verdictSentence = formatDidNotTradeOutcome(nameB, nameA, sideA, 'A');
   } else if (sideAHasNoTrades && sideB.tradesCount > 0) {
-    verdictSentence = formatDidNotTradeOutcome(nameA, nameB, sideB.totalR);
-  } else if (Math.abs(rDiff) < 0.01) {
-    verdictSentence = `${nameB} and ${nameA} finished tied at ${formatBacktestSignedR(sideB.totalR)} (${mistakeDiff === 0 ? 'same mistake count' : `${Math.abs(mistakeDiff)} ${mistakeDiff > 0 ? 'more' : 'fewer'} mistake tags on ${nameB}`}).`;
-  } else if (rDiff > 0) {
-    verdictSentence = `${nameB} finished ${Math.abs(rDiff).toFixed(2)}R ahead of ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
+    verdictSentence = formatDidNotTradeOutcome(nameA, nameB, sideB, 'B');
+  } else if (mode === 'r') {
+    if (Math.abs(rDiff) < 0.01) {
+      verdictSentence = `${nameB} and ${nameA} finished tied at ${formatBacktestSignedR(sideB.totalR)} (${mistakeDiff === 0 ? 'same mistake count' : `${Math.abs(mistakeDiff)} ${mistakeDiff > 0 ? 'more' : 'fewer'} mistake tags on ${nameB}`}).`;
+    } else if (rDiff > 0) {
+      verdictSentence = `${nameB} finished ${Math.abs(rDiff).toFixed(2)}R ahead of ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
+    } else {
+      verdictSentence = `${nameB} finished ${Math.abs(rDiff).toFixed(2)}R behind ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
+    }
   } else {
-    verdictSentence = `${nameB} finished ${Math.abs(rDiff).toFixed(2)}R behind ${nameA} (${formatBacktestSignedR(sideB.totalR)} vs ${formatBacktestSignedR(sideA.totalR)}).`;
+    // $ own account or SCALED mode headline
+    const absUsdGap = `$${Math.abs(Math.round(usdDiff)).toLocaleString('en-US')}`;
+    const bVal = fmtUsdForHeadline(effUsdB, isScaledB);
+    const aVal = fmtUsdForHeadline(effUsdA, isScaledA);
+    if (Math.abs(usdDiff) < 1) {
+      verdictSentence = `${nameB} and ${nameA} finished tied at ${bVal}.`;
+    } else if (usdDiff > 0) {
+      verdictSentence = `${nameB} finished ${absUsdGap} ahead of ${nameA} (${bVal} vs ${aVal}).`;
+    } else {
+      verdictSentence = `${nameB} finished ${absUsdGap} behind ${nameA} (${bVal} vs ${aVal}).`;
+    }
+  }
+
+  // PHASE 2b: Per-trade line when both sides traded and trade counts differ
+  let perTradeLine: string | null = null;
+  let oppositeDirectionBullet: string | null = null;
+  if (
+    sideA.tradesCount > 0 &&
+    sideB.tradesCount > 0 &&
+    sideA.tradesCount !== sideB.tradesCount
+  ) {
+    perTradeLine = `Per trade: ${nameB} ${formatBacktestSignedR(sideB.avgR)} vs ${nameA} ${formatBacktestSignedR(sideA.avgR)} (${nameB} took ${sideB.tradesCount} ${sideB.tradesCount === 1 ? 'trade' : 'trades'}, ${nameA} took ${sideA.tradesCount})`;
+    const avgRDiff = round2(sideB.avgR - sideA.avgR);
+    if (avgRDiff > 0.01 && rDiff < -0.01) {
+      oppositeDirectionBullet = `${nameB} made more per trade (${formatBacktestSignedR(sideB.avgR)} vs ${formatBacktestSignedR(sideA.avgR)}) but took fewer trades.`;
+    } else if (avgRDiff < -0.01 && rDiff > 0.01) {
+      oppositeDirectionBullet = `${nameA} made more per trade (${formatBacktestSignedR(sideA.avgR)} vs ${formatBacktestSignedR(sideB.avgR)}) but took fewer trades.`;
+    }
   }
 
   // Honest major-mistake sentence for Tile 3
@@ -1444,33 +1508,47 @@ export function computeCompareModel(
         ? `${focusMistakeSide.mistakeTagsCount} minor mistake ${focusMistakeSide.mistakeTagsCount === 1 ? 'tag' : 'tags'} on ${focusMistakeSide.shortRole} (0 major)`
         : `0 major mistakes (${sideA.mistakeTagsCount} vs ${sideB.mistakeTagsCount} tags)`;
 
-  const verdictTiles: CompareVerdictTile[] = [
-    {
+  // PHASE 2c: First tile becomes neutral beige "DAY RESULT" when one side did not trade
+  let firstTile: CompareVerdictTile;
+  if (oneSideDidNotTrade) {
+    const activeIsA = sideBHasNoTrades;
+    const activeName = activeIsA ? nameA : nameB;
+    const silentName = activeIsA ? nameB : nameA;
+    const activeSide = activeIsA ? sideA : sideB;
+    const activeVal =
+      mode === 'r'
+        ? formatBacktestSignedR(activeSide.totalR)
+        : formatBacktestSignedWholeDollar(activeIsA ? effUsdA : effUsdB);
+    const silentVal = mode === 'r' ? '0R' : '$0';
+    firstTile = {
+      key: 'r-gap',
+      label: 'Day result',
+      value: `${activeName} ${activeVal} - ${silentName} ${silentVal}`,
+      detail: `${silentName} did not trade`,
+      tone: 'neutral',
+      tooltip: `${silentName} had no trades on this day, so ${activeName}’s day result is shown neutrally instead of a red gap.`,
+    };
+  } else {
+    firstTile = {
       key: 'r-gap',
       label: mode === 'r' ? 'R gap' : mode === 'scaled' ? 'Scaled $ gap' : '$ gap',
       value: primaryGapValue,
-      detail: sideBHasNoTrades && sideA.tradesCount > 0
-        ? `${nameB} did not trade`
-        : sideAHasNoTrades && sideB.tradesCount > 0
-          ? `${nameA} did not trade`
-          : Math.abs(rDiff) < 0.01
-            ? `${nameB} and ${nameA} tied`
-            : `${nameB} is ${Math.abs(rDiff).toFixed(2)}R ${rDiff > 0 ? 'better' : 'worse'}`,
-      tone:
-        sideAHasNoTrades || sideBHasNoTrades
-          ? 'neutral'
-          : rDiff > 0.005
-            ? 'good'
-            : rDiff < -0.005
-              ? 'bad'
-              : 'equal',
+      detail:
+        Math.abs(rDiff) < 0.01
+          ? `${nameB} and ${nameA} tied`
+          : `${nameB} is ${Math.abs(rDiff).toFixed(2)}R ${rDiff > 0 ? 'better' : 'worse'}`,
+      tone: rDiff > 0.005 ? 'good' : rDiff < -0.005 ? 'bad' : 'equal',
       tooltip:
         mode === 'r'
           ? 'Difference in Total R (Side B minus Side A). Using R keeps accounts of different sizes fair.'
           : mode === 'scaled'
             ? `Shows Side B minus Side A with Practice scaled to Live 1R (${scaling.formulaText}).`
             : 'Raw dollar difference (Side B minus Side A) on each side’s own account size.',
-    },
+    };
+  }
+
+  const verdictTiles: CompareVerdictTile[] = [
+    firstTile,
     {
       key: 'trade-gap',
       label: 'Trade count gap',
@@ -1530,7 +1608,31 @@ export function computeCompareModel(
     };
   });
 
-  const whyGapBullets = buildWhyGapBullets(sideA, sideB);
+  let whyGapBullets: string[];
+  let whyGapFootnote: string | null = null;
+  if (oneSideDidNotTrade) {
+    const activeIsA = sideBHasNoTrades;
+    const activeName = activeIsA ? nameA : nameB;
+    const silentName = activeIsA ? nameB : nameA;
+    const activeSide = activeIsA ? sideA : sideB;
+    whyGapBullets = [
+      `${silentName} did not trade, so there is no gap to explain. ${activeName} took ${activeSide.tradesCount} ${activeSide.tradesCount === 1 ? 'trade' : 'trades'} (${formatBacktestSignedR(activeSide.totalR)}).`,
+    ];
+    if (
+      activeSide.kind === 'attempt' &&
+      activeSide.marketDate &&
+      activeSide.doneOn &&
+      activeSide.doneOn !== activeSide.marketDate
+    ) {
+      whyGapFootnote =
+        'Practice replays older market days, so this is not a missed-profit number.';
+    }
+  } else {
+    const baseBullets = buildWhyGapBullets(sideA, sideB);
+    whyGapBullets = oppositeDirectionBullet
+      ? [oppositeDirectionBullet, ...baseBullets].slice(0, 4)
+      : baseBullets;
+  }
 
   return {
     sideA,
@@ -1539,10 +1641,12 @@ export function computeCompareModel(
     modeDescription,
     scaling,
     verdictSentence,
+    perTradeLine,
     verdictTiles,
     rows,
     pairs,
     whyGapBullets,
+    whyGapFootnote,
     rVsUsdExplainer,
   };
 }

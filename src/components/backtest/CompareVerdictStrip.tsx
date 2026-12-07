@@ -5,8 +5,10 @@ import { Z_INDEX } from '../Overlay';
 
 interface CompareVerdictStripProps {
   sentence: string;
+  perTradeLine?: string | null;
   tiles: CompareVerdictTile[];
   whyGapBullets?: string[];
+  whyGapFootnote?: string | null;
   learnedSince?: string;
   showDayKnownBadge?: boolean;
 }
@@ -25,7 +27,15 @@ function tileValueClass(tone: CompareTone): string {
 
 export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
   React.memo(
-    ({ sentence, tiles, whyGapBullets = [], learnedSince, showDayKnownBadge }) => {
+    ({
+      sentence,
+      perTradeLine,
+      tiles,
+      whyGapBullets = [],
+      whyGapFootnote,
+      learnedSince,
+      showDayKnownBadge,
+    }) => {
       const [pinnedTipKey, setPinnedTipKey] = useState<string | null>(null);
       const [hoveredTipKey, setHoveredTipKey] = useState<string | null>(null);
       const stripRef = useRef<HTMLDivElement | null>(null);
@@ -151,7 +161,9 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
                     </div>
 
                     <div
-                      className={`font-heading text-[32px] font-bold tabular-nums leading-none ${tileValueClass(tile.tone)}`}
+                      className={`font-heading font-bold tabular-nums leading-tight ${
+                        tile.value.length > 14 ? 'text-[22px]' : 'text-[32px] leading-none'
+                      } ${tileValueClass(tile.tone)}`}
                     >
                       {tile.value}
                     </div>
@@ -175,6 +187,16 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
                 );
               })}
             </div>
+
+            {/* PHASE 2b: Neutral 16px per-trade line when both sides traded and counts differ */}
+            {perTradeLine && (
+              <p
+                data-testid="bt-compare-per-trade-line"
+                className="px-3 py-1.5 rounded-xl bg-[#F0DED4]/75 border border-[#8B5E3C]/60 text-[16px] font-bold text-[#5C3D2E] m-0 leading-snug"
+              >
+                {perTradeLine}
+              </p>
+            )}
           </div>
 
           {/* RIGHT (~40% on >= 1280px): WHY THE GAP card (olive header, max 4 bullets, 16px, up to 2 lines each) */}
@@ -189,7 +211,7 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
                 WHY THE GAP
               </h3>
             </div>
-            <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="px-4 py-3 flex-1 flex flex-col justify-center gap-2">
               {whyGapBullets.length > 0 ? (
                 <ul className="m-0 p-0 space-y-1.5 list-none">
                   {whyGapBullets.slice(0, 4).map((bullet, i) => (
@@ -208,7 +230,16 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
                 </ul>
               ) : (
                 <p className="text-[16px] font-bold text-[#8B5E3C] m-0">
-                  Log trades on both sides to see the main drivers behind the gap.
+                  Neither side has trades to compare on this day.
+                </p>
+              )}
+
+              {whyGapFootnote && (
+                <p
+                  data-testid="bt-compare-why-gap-footnote"
+                  className="text-[16px] font-semibold text-[#8B5E3C] m-0 leading-snug pt-0.5"
+                >
+                  {whyGapFootnote}
                 </p>
               )}
             </div>

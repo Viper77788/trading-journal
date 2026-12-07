@@ -119,6 +119,12 @@ function getWeekPeriodRange(dateIso: string): {
   return { startDate, endDate, label };
 }
 
+function formatShortMonthDay(dateIso?: string): string {
+  if (!dateIso) return '';
+  const dt = parseIsoUtc(dateIso);
+  return `${MONTH_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+}
+
 function getMonthPeriodRange(dateIso: string): {
   startDate: string;
   endDate: string;
@@ -1136,12 +1142,22 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    data-testid="bt-compare-account-chip-a"
-                    className={`px-3 py-1 rounded-full border text-[16px] font-extrabold tabular-nums ${kindChipClass(tintA)}`}
-                  >
-                    {sideA.accountChipText}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      data-testid="bt-compare-account-chip-a"
+                      className={`px-3 py-0.5 rounded-full border text-[16px] font-extrabold tabular-nums ${kindChipClass(tintA)}`}
+                    >
+                      {sideA.accountChipText}
+                    </span>
+                    {sideA.kind === 'attempt' && sideA.marketDate && (
+                      <span
+                        data-testid="bt-compare-market-day-chip-a"
+                        className="px-2.5 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E]"
+                      >
+                        Market day: {formatShortMonthDay(sideA.marketDate)}
+                      </span>
+                    )}
+                  </div>
                   {sideA.noTrade && (
                     <span className="px-2.5 py-1 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5">
                       <SkipForward className="w-4 h-4" />
@@ -1220,12 +1236,22 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    data-testid="bt-compare-account-chip-b"
-                    className={`px-3 py-1 rounded-full border text-[16px] font-extrabold tabular-nums ${kindChipClass(tintB)}`}
-                  >
-                    {sideB.accountChipText}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      data-testid="bt-compare-account-chip-b"
+                      className={`px-3 py-0.5 rounded-full border text-[16px] font-extrabold tabular-nums ${kindChipClass(tintB)}`}
+                    >
+                      {sideB.accountChipText}
+                    </span>
+                    {sideB.kind === 'attempt' && sideB.marketDate && (
+                      <span
+                        data-testid="bt-compare-market-day-chip-b"
+                        className="px-2.5 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E]"
+                      >
+                        Market day: {formatShortMonthDay(sideB.marketDate)}
+                      </span>
+                    )}
+                  </div>
                   {sideB.noTrade && (
                     <span className="px-2.5 py-1 rounded-full bg-[#ece9f2] border border-[#7c748a] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5">
                       <SkipForward className="w-4 h-4" />
@@ -1264,11 +1290,13 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
           </div>
         ) : (
           <div className="flex flex-col gap-3.5">
-            {/* PHASE 1d: VERDICT BAND (60% Left: Headline + 3 Tiles | 40% Right: WHY THE GAP) */}
+            {/* PHASE 1d + 2: VERDICT BAND (60% Left: Headline + 3 Tiles + Per-Trade | 40% Right: WHY THE GAP) */}
             <CompareVerdictStrip
               sentence={compareModel.verdictSentence}
+              perTradeLine={compareModel.perTradeLine}
               tiles={compareModel.verdictTiles}
               whyGapBullets={compareModel.whyGapBullets}
+              whyGapFootnote={compareModel.whyGapFootnote}
               learnedSince={compareModel.sideB.learnedSince}
               showDayKnownBadge={
                 compareModel.sideA.dayKnown || compareModel.sideB.dayKnown

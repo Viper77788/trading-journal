@@ -7,7 +7,10 @@ import {
   buildLiveRvsUsdExplainer,
   computeCompareModel,
   computePeriodCompare,
+  formatPairNavigatorChipText,
+  resolveCompareDensity,
 } from '../compareEngine';
+import { formatManagementTagDisplayLabel } from '../../types/backtest';
 import {
   AccountSettings,
   DEFAULT_ACCOUNT_SETTINGS,
@@ -364,4 +367,141 @@ test('R-vs-$ explainer text and above-cap flag built strictly from trade data', 
   const riskRow = overCapModel.rows.find((r) => r.key === 'avgRiskUsd')!;
   assert.equal(riskRow.aboveCapA, false);
   assert.equal(riskRow.aboveCapB, true);
+});
+
+test('Phase 0-2: display labels, pts chips, mode headlines, Dec 3 per-trade bullet, Nov 2 DAY RESULT, navigator & density auto', () => {
+  // 1. Display label helper fixes "Mange Risk" -> "Manage Risk" without changing stored ids
+  assert.equal(formatManagementTagDisplayLabel('Mange Risk'), 'Manage Risk');
+  assert.equal(formatManagementTagDisplayLabel('mange risk'), 'Manage Risk');
+  assert.equal(formatManagementTagDisplayLabel('partial booking'), 'Partial booking');
+
+  // 2. Dec 1 headlines across R, $, SCALED + pts wording + Manage Risk in WHY THE GAP
+  const baseAtt = makePracticeAttempt();
+  const dec1PracticeAttempt: BacktestAttempt = {
+    ...baseAtt,
+    doneOn: '2026-12-03',
+    trades: [
+      {
+        ...baseAtt.trades[0],
+        id: 'p1',
+        n: 1,
+        rResult: -0.77,
+        usdResult: -77,
+        management: ['Mange Risk', 'Partial booking'],
+        tags: [],
+        followedPlan: true,
+      },
+      {
+        ...baseAtt.trades[1],
+        id: 'p2',
+        n: 2,
+        rResult: -0.74,
+        usdResult: -74,
+        management: ['Mange Risk', 'Partial booking'],
+        tags: [],
+        followedPlan: true,
+      },
+    ],
+  };
+  const baseDay = makeRealDay();
+  const dec1LiveDay: DayRecord = {
+    ...baseDay,
+    date: '2026-12-01',
+    trades: [
+      { ...baseDay.trades[0], id: 'l1', tradeNumber: 1, riskAmount: 280, outcome: -280, mistakes: ['Revenge Trade', 'FOMO', 'Overleveraged'] },
+      { ...baseDay.trades[0], id: 'l2', tradeNumber: 2, riskAmount: 250, outcome: -250, mistakes: ['Revenge Trade', 'FOMO', 'Overleveraged'] },
+      { ...baseDay.trades[0], id: 'l3', tradeNumber: 3, riskAmount: 130, outcome: -130, mistakes: ['Revenge Trade', 'FOMO', 'Overleveraged'] },
+    ],
+  };
+  const pDec1 = buildCompareSideFromAttempt({ date: '2026-12-01', symbol: 'XAUUSD', attempt: dec1PracticeAttempt, settings: baseSettings });
+  const lDec1 = buildCompareSideFromRealDay({ day: dec1LiveDay, settings: baseSettings });
+
+  const mR = computeCompareModel(pDec1, lDec1, 'r');
+  const mUsd = computeCompareModel(pDec1, lDec1, 'dollars');
+  const mScaled = computeCompareModel(pDec1, lDec1, 'scaled');
+
+  assert.equal(mR.verdictSentence, 'Live finished 1.49R behind Practice (-3.00R vs -1.51R).');
+  assert.equal(mUsd.verdictSentence, 'Live finished $509 behind Practice (-$660 vs -$151).');
+  assert.equal(mScaled.verdictSentence, 'Live finished $283 behind Practice (-$660 vs -$377 scaled).');
+
+  // Manage Risk display label used in WHY THE GAP bullet (never "mange risk")
+  const mgmtBullet = mR.whyGapBullets.find((b) => b.includes('managed'))!;
+  assert.ok(mgmtBullet.includes('Manage Risk, Partial booking'), mgmtBullet);
+  assert.ok(!mgmtBullet.toLowerCase().includes('mange risk'));
+
+  // Plan followed % diff chip uses pts, not %
+  const planRow = mR.rows.find((r) => r.key === 'followedPlan')!;
+  assert.equal(planRow.diffChipText, '↓ 100 pts · Live is worse');
+
+  // Navigator chip text in R, $, SCALED, and Unpaired
+  assert.equal(formatPairNavigatorChipText(mR.pairs[0], 'r', mR.scaling), '#1 ↓ 0.23R worse');
+  assert.equal(formatPairNavigatorChipText(mUsd.pairs[0], 'dollars', mUsd.scaling), '#1 ↓ 0.23R worse · -$203');
+  assert.equal(formatPairNavigatorChipText(mR.pairs[2], 'r', mR.scaling), '#3 Unpaired');
+
+  // 3. Dec 3 fixture: per-trade line + opposite-direction first WHY THE GAP bullet
+  const dec3PracticeAttempt: BacktestAttempt = {
+    ...baseAtt,
+    trades: [
+      { ...baseAtt.trades[0], id: 'p31', n: 1, rResult: 1.55, usdResult: 155, tags: [] },
+      { ...baseAtt.trades[0], id: 'p32', n: 2, rResult: 1.28, usdResult: 128, tags: [] },
+      { ...baseAtt.trades[0], id: 'p33', n: 3, rResult: 0.86, usdResult: 86, tags: [] },
+    ],
+  };
+  const dec3LiveDay: DayRecord = {
+    ...baseDay,
+    date: '2026-12-03',
+    trades: [
+      { ...baseDay.trades[0], id: 'l31', tradeNumber: 1, riskAmount: 250, outcome: 500, mistakes: [] },
+    ],
+  };
+  const pDec3 = buildCompareSideFromAttempt({ date: '2026-12-03', symbol: 'XAUUSD', attempt: dec3PracticeAttempt, settings: baseSettings });
+  const lDec3 = buildCompareSideFromRealDay({ day: dec3LiveDay, settings: baseSettings });
+  const mDec3 = computeCompareModel(pDec3, lDec3, 'r');
+  assert.equal(
+    mDec3.perTradeLine,
+    'Per trade: Live +2.00R vs Practice +1.23R (Live took 1 trade, Practice took 3)'
+  );
+  assert.equal(
+    mDec3.whyGapBullets[0],
+    'Live made more per trade (+2.00R vs +1.23R) but took fewer trades.'
+  );
+
+  // 4. Nov 2 fixture: Live did not trade -> neutral DAY RESULT tile + WHY THE GAP + conditional footnote
+  const nov2PracticeAttempt: BacktestAttempt = {
+    ...baseAtt,
+    doneOn: '2026-12-02',
+    trades: [{ ...baseAtt.trades[0], id: 'n21', n: 1, rResult: 1.8, usdResult: 180, tags: [] }],
+  };
+  const pNov2 = buildCompareSideFromAttempt({ date: '2026-11-02', symbol: 'XAUUSD', attempt: nov2PracticeAttempt, settings: baseSettings });
+  const emptyLiveNov2 = buildEmptyCompareSide({ kind: 'real', date: '2026-11-02', symbol: 'XAUUSD', settings: baseSettings });
+  const mNov2 = computeCompareModel(pNov2, emptyLiveNov2, 'r');
+  assert.equal(mNov2.verdictSentence, 'Live did not trade. Practice made +1.80R.');
+  assert.equal(mNov2.verdictTiles[0].label, 'Day result');
+  assert.equal(mNov2.verdictTiles[0].value, 'Practice +1.80R - Live 0R');
+  assert.equal(mNov2.verdictTiles[0].tone, 'neutral');
+  assert.equal(
+    mNov2.whyGapBullets[0],
+    'Live did not trade, so there is no gap to explain. Practice took 1 trade (+1.80R).'
+  );
+  assert.equal(
+    mNov2.whyGapFootnote,
+    'Practice replays older market days, so this is not a missed-profit number.'
+  );
+
+  // When doneOn === marketDate, skip the older-market-days footnote
+  const sameDayPractice = buildCompareSideFromAttempt({
+    date: '2026-11-02',
+    symbol: 'XAUUSD',
+    attempt: { ...nov2PracticeAttempt, doneOn: '2026-11-02' },
+    settings: baseSettings,
+  });
+  assert.equal(computeCompareModel(sameDayPractice, emptyLiveNov2, 'r').whyGapFootnote, null);
+
+  // 5. Density auto rule (<= 3 pairs Comfortable, 4+ pairs Compact, user choice overrides)
+  assert.equal(resolveCompareDensity(null, 1), 'comfortable');
+  assert.equal(resolveCompareDensity(null, 3), 'comfortable');
+  assert.equal(resolveCompareDensity(null, 4), 'compact');
+  assert.equal(resolveCompareDensity(null, 8), 'compact');
+  assert.equal(resolveCompareDensity('compact', 2), 'compact');
+  assert.equal(resolveCompareDensity('comfortable', 7), 'comfortable');
 });
