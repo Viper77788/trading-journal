@@ -21,7 +21,6 @@ import {
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
 import {
-  getMaxRiskDollar,
   isTradeRiskViolated,
   isMinorMistake,
   getDayMaxTradesLimit,
@@ -31,6 +30,7 @@ import {
   getRecentTradedPairs,
   calculateTradeR,
 } from '../utils/calculations';
+import { getAccountForDay } from '../utils/accountProfiles';
 import { formatCurrency, formatRMultiple } from '../utils/formatters';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { AnimatedNumber } from './animations/AnimatedNumber';
@@ -97,7 +97,7 @@ const TradeRowCard: React.FC<TradeRowCardProps> = React.memo(
     onOpenChartViewer,
     onOpenAddChartModal,
   }) => {
-    const violated = isTradeRiskViolated(trade, settings);
+    const violated = isTradeRiskViolated(trade, settings, day);
     const overLimit = isTradeOverLimit(tradeIndex, day, settings);
     const effectiveMistakes = getEffectiveTradeMistakes(
       trade,
@@ -380,7 +380,8 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       };
     }, [isModalOpen, isOverLimitConfirmOpen]);
 
-    const maxRiskDollar = getMaxRiskDollar(settings);
+    const dayAccount = getAccountForDay(day, settings);
+    const maxRiskDollar = dayAccount.capDollars;
     const maxTradesLimit = getDayMaxTradesLimit(day, settings);
     const overTradesCount = getDayOverTradesCount(day, settings);
     const isAtOrOverLimit = trades.length >= maxTradesLimit;
@@ -606,8 +607,8 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
     };
 
     const calculatedRiskPctInModal =
-      settings.accountSize > 0
-        ? (((Number(riskDollar) || 0) / settings.accountSize) * 100).toFixed(1)
+      dayAccount.size > 0
+        ? (((Number(riskDollar) || 0) / dayAccount.size) * 100).toFixed(1)
         : '0.0';
 
     const modalsPortal = (
@@ -1111,7 +1112,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
               >
                 {trades.length} of {maxTradesLimit} trades
               </strong>{' '}
-              • Limit {formatCurrency(maxRiskDollar)} ({settings.maxRiskPercent}
+              • Limit {formatCurrency(maxRiskDollar)} ({dayAccount.riskPct}
               %)
             </span>
           </div>

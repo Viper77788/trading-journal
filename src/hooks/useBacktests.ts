@@ -8,6 +8,7 @@ import {
   makeBacktestKey,
   normalizeBacktestSymbol,
 } from '../types/backtest';
+import { AccountSnapshot } from '../types/settings';
 import { TradeChartAttachment, TradeChartSlot } from '../types/trade';
 import { getTodayDateISO } from '../utils/formatters';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
@@ -1046,7 +1047,8 @@ export function useBacktests(
       dateIso: string,
       rawSymbol: string,
       attemptId: string | null,
-      tradeInput: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string }
+      tradeInput: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string },
+      accountSnapshot?: AccountSnapshot
     ): {
       attemptId: string;
       trade: BacktestTrade;
@@ -1106,11 +1108,18 @@ export function useBacktests(
           updatedAt: nowIso,
         };
         createdTrade = newTrade;
+        const nextSnapshot =
+          att.accountSnapshot && att.accountSnapshot.size > 0
+            ? att.accountSnapshot
+            : (att.trades?.length || 0) === 0 && accountSnapshot
+              ? accountSnapshot
+              : att.accountSnapshot;
         return {
           ...att,
           noTrade: undefined,
           noTradeReason: undefined,
           noTradeNote: undefined,
+          accountSnapshot: nextSnapshot,
           updatedAt: nowIso,
           trades: [...(att.trades || []), newTrade],
         };

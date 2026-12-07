@@ -32,9 +32,12 @@ import {
 import { shiftDateISO } from '../../utils/formatters';
 import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import {
+  AccountSettings,
   BacktestSettings,
+  DEFAULT_ACCOUNT_SETTINGS,
   DEFAULT_BACKTEST_SETTINGS,
 } from '../../types/settings';
+import { getAccountForBacktest } from '../../utils/accountProfiles';
 import {
   MistakeTag,
   TradeChartAttachment,
@@ -89,6 +92,7 @@ export interface BacktestQuickAddModalProps {
   backtestsMap?: Record<string, BacktestRecord>;
   editingTrade: BacktestTrade | null;
   initialChartAttachment?: TradeChartAttachment | null;
+  settings?: AccountSettings;
   backtestSettings: BacktestSettings;
   onClose: () => void;
   onRememberSession: (session: BacktestSession) => void;
@@ -117,6 +121,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
   backtestsMap = {},
   editingTrade,
   initialChartAttachment = null,
+  settings,
   backtestSettings,
   onClose,
   onRememberSession,
@@ -359,7 +364,19 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     nextTradeNumber,
   ]);
 
-  // Risk calculation (uses backtest default risk %, or preserves existing trade's riskPct when editing)
+  // Risk calculation routed through shared getAccountForBacktest helper
+  const resolvedBtAccount = useMemo(
+    () =>
+      getAccountForBacktest(
+        resolvedTargetAttempt,
+        settings || {
+          ...DEFAULT_ACCOUNT_SETTINGS,
+          backtestSettings: btSettings,
+        }
+      ),
+    [resolvedTargetAttempt, settings, btSettings]
+  );
+
   const effectiveRiskPct = useMemo(() => {
     if (
       editingTrade &&
@@ -368,8 +385,8 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     ) {
       return editingTrade.riskPct;
     }
-    return btSettings.defaultRiskPct || 1;
-  }, [editingTrade, btSettings.defaultRiskPct]);
+    return resolvedBtAccount.riskPct;
+  }, [editingTrade, resolvedBtAccount.riskPct]);
 
   const effectiveRiskUsd = useMemo(() => {
     if (
@@ -379,8 +396,8 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     ) {
       return editingTrade.riskUsd;
     }
-    return round2(((btSettings.accountSize || 25000) * effectiveRiskPct) / 100);
-  }, [editingTrade, btSettings.accountSize, effectiveRiskPct]);
+    return round2((resolvedBtAccount.size * effectiveRiskPct) / 100);
+  }, [editingTrade, resolvedBtAccount.size, effectiveRiskPct]);
 
   const parsedResult = useMemo(() => {
     const trimmed = resultInput.trim();

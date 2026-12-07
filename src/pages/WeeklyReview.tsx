@@ -64,6 +64,7 @@ import {
   isMinorMistake,
   isTradeOverLimit,
 } from '../utils/calculations';
+import { getAccountForDay } from '../utils/accountProfiles';
 import {
   formatCurrency,
   formatRMultiple,
@@ -1569,7 +1570,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
                     ok: effectiveAudit.stuckToMaxTrades,
                   },
                   {
-                    label: `Respected ${settings.maxRiskPercent}% risk cap`,
+                    label: `Respected ${getAccountForDay(dayRecord, settings).riskPct}% risk cap`,
                     ok: effectiveAudit.respectedRiskCap,
                   },
                   {

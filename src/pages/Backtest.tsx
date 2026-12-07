@@ -36,6 +36,7 @@ import {
 import { DayRecord } from '../types/day';
 import {
   AccountSettings,
+  AccountSnapshot,
   BacktestSettings,
   DEFAULT_BACKTEST_SETTINGS,
 } from '../types/settings';
@@ -127,7 +128,8 @@ export interface BacktestPageProps {
     dateIso: string,
     symbol: string,
     attemptId: string | null,
-    payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string }
+    payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string },
+    accountSnapshot?: AccountSnapshot
   ) => {
     attemptId: string;
     trade: BacktestTrade;

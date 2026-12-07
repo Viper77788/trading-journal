@@ -2,14 +2,17 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { DayRecord, SessionChecklistState, DailyAuditState } from '../types/day';
 import {
   AccountSettings,
+  AccountSnapshot,
   DEFAULT_ACCOUNT_SETTINGS,
   WeeklyReflectionEntry,
 } from '../types/settings';
 import { TradeEntry } from '../types/trade';
+import { computeDashboardAnalytics } from '../utils/calculations';
 import {
-  computeDashboardAnalytics,
-  getMaxRiskDollar,
-} from '../utils/calculations';
+  getAccountForDay,
+  getActiveAccountProfile,
+  makeSnapshotFromProfile,
+} from '../utils/accountProfiles';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { mergeAccountSettingsForWrite } from '../utils/backtestMerge';
@@ -631,16 +634,17 @@ export function useTrades(
       customPayload?: Partial<TradeEntry>
     ): { ok: boolean; reason?: string } => {
       const current = daysMapRef.current[dateIso] || createEmptyDay(dateIso);
+      const dayAcc = getAccountForDay(current, settings);
 
-      const defaultRiskDollar = getMaxRiskDollar(settings);
+      const defaultRiskDollar = dayAcc.capDollars;
       const riskAmt =
         customPayload?.riskAmount !== undefined
           ? Number(customPayload.riskAmount)
           : defaultRiskDollar;
       const riskPct =
-        settings.accountSize > 0
-          ? Math.round(((riskAmt / settings.accountSize) * 100) * 100) / 100
-          : settings.maxRiskPercent;
+        dayAcc.size > 0
+          ? Math.round(((riskAmt / dayAcc.size) * 100) * 100) / 100
+          : dayAcc.riskPct;
 
       const sanitizedMistakes = (customPayload?.mistakes || ['None']).filter(
         (m) => m !== 'Over Trading'
@@ -676,6 +680,16 @@ export function useTrades(
           existing.trades.length === 0 || existing.maxTradesSnapshot === undefined
             ? settings.maxTradesPerDay
             : existing.maxTradesSnapshot;
+        const accountSnapshot: AccountSnapshot =
+          existing.accountSnapshot && existing.accountSnapshot.size > 0
+            ? existing.accountSnapshot
+            : existing.trades.length === 0
+              ? makeSnapshotFromProfile(getActiveAccountProfile(settings, 'live'))
+              : {
+                  label: dayAcc.label,
+                  size: dayAcc.size,
+                  riskPct: dayAcc.riskPct,
+                };
         const currentChecksCount = [
           existing.checklist?.checkedEconomicCalendar,
           existing.checklist?.confirmedAllowedWindows,
@@ -693,6 +707,7 @@ export function useTrades(
             ...existing,
             maxTradesSnapshot: snapshot,
             checklistSnapshotAtFirstTrade: checklistSnapshot,
+            accountSnapshot,
             trades: [...existing.trades, nextTradeWithNum],
             updatedAt: new Date().toISOString(),
           },
@@ -713,6 +728,7 @@ export function useTrades(
     (dateIso: string, tradeId: string, patch: Partial<TradeEntry>) => {
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
+        const dayAcc = getAccountForDay(current, settings);
         const nextTrades = current.trades.map((t) => {
           if (t.id !== tradeId) return t;
           const sanitizedPatch =
@@ -737,17 +753,16 @@ export function useTrades(
           ) {
             updated.riskAmount =
               Math.round(
-                ((settings.accountSize * Number(patch.riskPercent)) / 100) * 100
+                ((dayAcc.size * Number(patch.riskPercent)) / 100) * 100
               ) / 100;
           } else if (
             patch.riskAmount !== undefined &&
             patch.riskPercent === undefined
           ) {
             updated.riskPercent =
-              settings.accountSize > 0
+              dayAcc.size > 0
                 ? Math.round(
-                    ((Number(patch.riskAmount) / settings.accountSize) * 100) *
-                      100
+                    ((Number(patch.riskAmount) / dayAcc.size) * 100) * 100
                   ) / 100
                 : 0;
           }
@@ -770,7 +785,7 @@ export function useTrades(
       dirtyDaysRef.current.add(dateIso);
       scheduleSave();
     },
-    [settings.accountSize, scheduleSave]
+    [settings, scheduleSave]
   );
 
   const deleteTrade = useCallback(
@@ -797,6 +812,8 @@ export function useTrades(
             ...current,
             maxTradesSnapshot:
               filtered.length === 0 ? undefined : current.maxTradesSnapshot,
+            accountSnapshot:
+              filtered.length === 0 ? undefined : current.accountSnapshot,
             trades: filtered,
             updatedAt: new Date().toISOString(),
           },
@@ -805,6 +822,42 @@ export function useTrades(
         return nextMap;
       });
 
+      dirtyDaysRef.current.add(dateIso);
+      scheduleSave();
+    },
+    [scheduleSave]
+  );
+
+  const updateDayAccountSnapshot = useCallback(
+    (dateIso: string, snapshot: AccountSnapshot) => {
+      setDaysMap((prev) => {
+        const current = prev[dateIso] || createEmptyDay(dateIso);
+        const nextSize = snapshot.size > 0 ? snapshot.size : 25000;
+        const recalculatedTrades = (current.trades || []).map((t) => ({
+          ...t,
+          riskPercent:
+            nextSize > 0
+              ? Math.round(((Number(t.riskAmount) / nextSize) * 100) * 100) /
+                100
+              : t.riskPercent,
+        }));
+        const nextMap = {
+          ...prev,
+          [dateIso]: {
+            ...current,
+            accountSnapshot: {
+              profileId: snapshot.profileId,
+              label: (snapshot.label || '').trim(),
+              size: nextSize,
+              riskPct: snapshot.riskPct,
+            },
+            trades: recalculatedTrades,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+        daysMapRef.current = nextMap;
+        return nextMap;
+      });
       dirtyDaysRef.current.add(dateIso);
       scheduleSave();
     },
@@ -1006,6 +1059,7 @@ export function useTrades(
     addTrade,
     updateTrade,
     deleteTrade,
+    updateDayAccountSnapshot,
     updateAudit,
     updateAccountSettings,
     updateWeeklyReview,

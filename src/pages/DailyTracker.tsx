@@ -1,17 +1,19 @@
-import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Printer,
   Check,
   X,
+  Wallet,
+  Lock,
 } from 'lucide-react';
 import {
   DayRecord,
   SessionChecklistState,
   DailyAuditState,
 } from '../types/day';
-import { AccountSettings } from '../types/settings';
+import { AccountSettings, AccountSnapshot } from '../types/settings';
 import {
   TradeEntry,
   TradeChartSlot,
@@ -24,6 +26,15 @@ import {
   getLatestEarlierLesson,
   getThisWeeksFocusFromPrevWeek,
 } from '../utils/calculations';
+import {
+  computeOneR,
+  ensureAccountsConfig,
+  formatAccountChipLabel,
+  formatAccountDollarsCompact,
+  formatAccountSizeShort,
+  getAccountForDay,
+} from '../utils/accountProfiles';
+import { Z_INDEX } from '../components/Overlay';
 import {
   formatReadableDate,
   getTodayDateISO,
@@ -65,6 +76,7 @@ interface DailyTrackerProps {
   };
   onUpdateTrade: (tradeId: string, patch: Partial<TradeEntry>) => void;
   onDeleteTrade: (tradeId: string) => void;
+  onUpdateDayAccount?: (snapshot: AccountSnapshot) => void;
   onUpdateAudit: (patch: Partial<DailyAuditState>) => void;
   onNotify: (
     title: string,
@@ -105,6 +117,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
     onAddTrade,
     onUpdateTrade,
     onDeleteTrade,
+    onUpdateDayAccount,
     onUpdateAudit,
     onNotify,
   }) => {
@@ -223,6 +236,88 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
     }, [addChartModalState.open, viewerState.open]);
 
     const todayIso = getTodayDateISO();
+    const dayAccount = getAccountForDay(day, settings);
+    const liveProfiles = ensureAccountsConfig(settings).live.profiles;
+
+    const [isAccountPopoverOpen, setIsAccountPopoverOpen] = useState(false);
+    const [draftAccSize, setDraftAccSize] = useState<string>(
+      String(dayAccount.size)
+    );
+    const [draftAccRiskPct, setDraftAccRiskPct] = useState<string>(
+      String(dayAccount.riskPct)
+    );
+    const [draftAccLabel, setDraftAccLabel] = useState<string>(
+      dayAccount.label
+    );
+    const [draftAccProfileId, setDraftAccProfileId] = useState<
+      string | undefined
+    >(dayAccount.profileId);
+    const accountPopoverWrapRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+      setIsAccountPopoverOpen(false);
+    }, [selectedDate]);
+
+    useEffect(() => {
+      if (!isAccountPopoverOpen) return;
+      setDraftAccSize(String(dayAccount.size));
+      setDraftAccRiskPct(String(dayAccount.riskPct));
+      setDraftAccLabel(dayAccount.label);
+      setDraftAccProfileId(dayAccount.profileId);
+    }, [
+      isAccountPopoverOpen,
+      dayAccount.size,
+      dayAccount.riskPct,
+      dayAccount.label,
+      dayAccount.profileId,
+    ]);
+
+    useEffect(() => {
+      if (!isAccountPopoverOpen) return;
+      const onMouseDown = (e: MouseEvent) => {
+        if (
+          accountPopoverWrapRef.current &&
+          e.target instanceof Node &&
+          !accountPopoverWrapRef.current.contains(e.target)
+        ) {
+          setIsAccountPopoverOpen(false);
+        }
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          setIsAccountPopoverOpen(false);
+        }
+      };
+      document.addEventListener('mousedown', onMouseDown);
+      window.addEventListener('keydown', onKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', onMouseDown);
+        window.removeEventListener('keydown', onKeyDown);
+      };
+    }, [isAccountPopoverOpen]);
+
+    const handleConfirmDayAccountChange = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!onUpdateDayAccount) return;
+      const nextSize = Math.max(100, Number(draftAccSize) || dayAccount.size);
+      const nextRiskPct = Math.max(
+        0.1,
+        Math.min(20, Number(draftAccRiskPct) || dayAccount.riskPct)
+      );
+      onUpdateDayAccount({
+        profileId: draftAccProfileId,
+        label: draftAccLabel.trim(),
+        size: nextSize,
+        riskPct: nextRiskPct,
+      });
+      setIsAccountPopoverOpen(false);
+      onNotify(
+        `Updated account for ${shortSelectedDate} to ${formatAccountSizeShort(nextSize)} (${nextRiskPct}%)`,
+        'info'
+      );
+    };
+
     const dayEval = evaluateDayDiscipline(day, settings);
     const { totalPnl, totalR } = calculateDayTotals(day);
     const latestEarlierLesson = getLatestEarlierLesson(daysMap, selectedDate);
@@ -374,6 +469,167 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
               </button>
             )}
           </div>
+        </div>
+
+        {/* Account Chip for This Day + Override Popover (Phase 1e) */}
+        <div
+          ref={accountPopoverWrapRef}
+          className="relative flex items-center justify-between gap-2"
+        >
+          <button
+            type="button"
+            data-testid="today-account-chip"
+            aria-expanded={isAccountPopoverOpen}
+            aria-haspopup="dialog"
+            onClick={() => setIsAccountPopoverOpen((v) => !v)}
+            title={
+              dayAccount.isLocked
+                ? 'Locked to this day (tap to change for this day only)'
+                : 'Follows your active live account (tap to override for this day)'
+            }
+            className="no-scale-active touch-btn w-full min-h-[38px] px-3 py-1 rounded-xl bg-[#DCEEF2]/80 hover:bg-[#DCEEF2] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 text-[14px] font-extrabold text-[#5C3D2E] cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0 truncate tabular-nums">
+              <Wallet className="w-4 h-4 text-[#5C3D2E] shrink-0" />
+              <span className="truncate">
+                {formatAccountChipLabel(dayAccount)}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[12.5px] font-extrabold text-[#8B5E3C] shrink-0">
+              {dayAccount.isLocked && <Lock className="w-3.5 h-3.5 shrink-0" />}
+              <span>{dayAccount.isLocked ? 'Locked · Change' : 'Change'}</span>
+            </span>
+          </button>
+
+          {isAccountPopoverOpen && (
+            <div
+              role="dialog"
+              aria-label="Change account for this day"
+              data-testid="today-account-popover"
+              style={{ zIndex: Z_INDEX.popover }}
+              className="overlay-popover-surface absolute left-0 top-full mt-2 w-[340px] sm:w-[370px] max-w-[calc(100vw-24px)] p-3.5 space-y-2.5 text-left"
+            >
+              <form
+                onSubmit={handleConfirmDayAccountChange}
+                className="space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-heading text-[15.5px] font-bold text-[#5C3D2E] leading-snug">
+                    This day uses {formatAccountSizeShort(dayAccount.size)}.
+                    Change for this day only?
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsAccountPopoverOpen(false)}
+                    aria-label="Close account popover"
+                    className="no-scale-active w-[30px] h-[30px] rounded-lg bg-[#FFFDF7] border border-[#8B5E3C] text-[#5C3D2E] flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Quick saved profile buttons */}
+                <div className="flex flex-wrap gap-1.5">
+                  {liveProfiles.map((prof) => {
+                    const isPicked =
+                      Number(draftAccSize) === prof.size &&
+                      Number(draftAccRiskPct) === prof.riskPct &&
+                      draftAccLabel === prof.label;
+                    return (
+                      <button
+                        key={prof.id}
+                        type="button"
+                        onClick={() => {
+                          setDraftAccProfileId(prof.id);
+                          setDraftAccLabel(prof.label);
+                          setDraftAccSize(String(prof.size));
+                          setDraftAccRiskPct(String(prof.riskPct));
+                        }}
+                        className={`no-scale-active px-2.5 py-1 rounded-full border text-[13px] font-extrabold tabular-nums cursor-pointer ${
+                          isPicked
+                            ? 'bg-[#BFE3C0] border-[#2F6B3A] text-[#14532d]'
+                            : 'bg-[#FFFDF7] border-[#8B5E3C] text-[#5C3D2E]'
+                        }`}
+                      >
+                        {prof.label
+                          ? `${prof.label} (${formatAccountSizeShort(prof.size)})`
+                          : formatAccountSizeShort(prof.size)}{' '}
+                        · {prof.riskPct}%
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[12px] font-extrabold uppercase text-[#8B5E3C] mb-0.5">
+                      Account Size ($)
+                    </label>
+                    <input
+                      type="number"
+                      min={100}
+                      step={500}
+                      aria-label="This day account size"
+                      value={draftAccSize}
+                      onChange={(e) => {
+                        setDraftAccProfileId(undefined);
+                        setDraftAccSize(e.target.value);
+                      }}
+                      className="w-full h-[38px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] tabular-nums outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-extrabold uppercase text-[#8B5E3C] mb-0.5">
+                      Max Risk %
+                    </label>
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={20}
+                      step={0.1}
+                      aria-label="This day max risk percent"
+                      value={draftAccRiskPct}
+                      onChange={(e) => {
+                        setDraftAccProfileId(undefined);
+                        setDraftAccRiskPct(e.target.value);
+                      }}
+                      className="w-full h-[38px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] tabular-nums outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-[13px] font-bold text-[#8B5E3C] tabular-nums">
+                  New cap for {shortSelectedDate}:{' '}
+                  <strong className="text-[#5C3D2E]">
+                    {formatAccountDollarsCompact(
+                      computeOneR(
+                        Number(draftAccSize) || dayAccount.size,
+                        Number(draftAccRiskPct) || dayAccount.riskPct
+                      )
+                    )}
+                  </strong>{' '}
+                  · Recalculates this day only.
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsAccountPopoverOpen(false)}
+                    className="no-scale-active h-[38px] px-3.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[14px] font-extrabold text-[#5C3D2E] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="today-account-confirm-btn"
+                    className="no-scale-active h-[38px] px-4 rounded-xl bg-[#BFE3C0] hover:bg-[#add9af] border-2 border-[#2F6B3A] font-heading text-[14.5px] font-bold uppercase text-[#14532d] cursor-pointer transition-colors"
+                  >
+                    Confirm
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </div>
 
         {/* Slim This Week's Habit Row (M T W T F S S) */}

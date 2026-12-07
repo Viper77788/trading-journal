@@ -36,15 +36,44 @@ export const DEFAULT_BACKTEST_SETTINGS: BacktestSettings = {
   lastRiskPct: 1,
 };
 
+export interface AccountProfile {
+  id: string;
+  label: string;
+  size: number;
+  riskPct: number;
+}
+
+export interface AccountSnapshot {
+  profileId?: string;
+  label: string;
+  size: number;
+  riskPct: number;
+}
+
+export interface AccountProfilesBucket {
+  profiles: AccountProfile[];
+  activeId: string;
+}
+
+export interface AccountsConfig {
+  live: AccountProfilesBucket;
+  backtest: AccountProfilesBucket;
+  baseline: {
+    live: { size: number; riskPct: number };
+    backtest: { size: number; riskPct: number };
+  };
+}
+
 export interface AccountSettings {
-  accountSize: number; // default $25,000
-  maxRiskPercent: number; // default 1.0%
+  accountSize: number; // default $25,000 (mirrored to active live profile)
+  maxRiskPercent: number; // default 1.0% (mirrored to active live profile)
   maxTradesPerDay: number; // default 3
   theme: 'dark' | 'light';
   showPrintButton?: boolean; // default false (OFF)
   inactivityTimeoutMinutes?: InactivityTimeoutOption; // default 30 (minutes; 0 = Off)
   weeklyReviews?: Record<string, WeeklyReflectionEntry>;
   backtestSettings?: BacktestSettings;
+  accounts?: AccountsConfig;
 }
 
 export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {

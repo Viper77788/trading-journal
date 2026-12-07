@@ -2,6 +2,10 @@ import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
 import { TradeEntry, MistakeTag, TradeChartAttachment } from '../types/trade';
 import {
+  ensureAccountsConfig,
+  getAccountForDay,
+} from './accountProfiles';
+import {
   getTodayDateISO,
   shiftDateISO,
   getWeekStartMondayISO,
@@ -38,21 +42,22 @@ export function isMinorMistake(tag: MistakeTag): boolean {
   return MINOR_MISTAKE_TAGS.includes(tag);
 }
 
-export function getMaxRiskDollar(settings: AccountSettings): number {
-  return (
-    Math.round(((settings.accountSize * settings.maxRiskPercent) / 100) * 100) /
-    100
-  );
+export function getMaxRiskDollar(
+  settings: AccountSettings,
+  day?: DayRecord
+): number {
+  return getAccountForDay(day, settings).capDollars;
 }
 
 export function isTradeRiskViolated(
   trade: TradeEntry,
-  settings: AccountSettings
+  settings: AccountSettings,
+  day?: DayRecord
 ): boolean {
-  const maxRiskDollar = getMaxRiskDollar(settings);
+  const acc = getAccountForDay(day, settings);
   return (
-    trade.riskPercent > settings.maxRiskPercent + 0.001 ||
-    trade.riskAmount > maxRiskDollar + 0.01
+    trade.riskPercent > acc.riskPct + 0.001 ||
+    trade.riskAmount > acc.capDollars + 0.01
   );
 }
 
@@ -141,7 +146,7 @@ export function getAutoSuggestedAudit(
   const maxLimit = getDayMaxTradesLimit(day, settings);
   const stuckToMaxTrades = trades.length <= maxLimit;
   const respectedRiskCap = trades.every(
-    (t) => !isTradeRiskViolated(t, settings)
+    (t) => !isTradeRiskViolated(t, settings, day)
   );
   const executedInAllowedWindows = trades.every(
     (t) => t.session === 'London' || t.session === 'NY'
@@ -300,8 +305,10 @@ export function evaluateDayDiscipline(
   let riskCapBrokenTradesCount = 0;
   let outsideSessionTradesCount = 0;
 
+  const dayAccount = getAccountForDay(day, settings);
+
   trades.forEach((t) => {
-    if (isTradeRiskViolated(t, settings)) {
+    if (isTradeRiskViolated(t, settings, day)) {
       riskCapBrokenTradesCount += 1;
     }
     if (t.session === 'Outside') {
@@ -532,7 +539,7 @@ export function evaluateDayDiscipline(
       count: riskCapBrokenTradesCount,
       detail:
         riskCapBrokenTradesCount === 0
-          ? `All trades respected ${settings.maxRiskPercent}% risk limit`
+          ? `All trades respected ${dayAccount.riskPct}% risk limit`
           : `${riskCapBrokenTradesCount} trade(s) exceeded max risk limit (-25 each)`,
     },
     {
@@ -672,7 +679,7 @@ export function classifyTradeCompliance(
     day,
     settings
   );
-  const riskViolated = isTradeRiskViolated(trade, settings);
+  const riskViolated = isTradeRiskViolated(trade, settings, day);
   const overLimit = isTradeOverLimit(tradeIndexZeroBased, day, settings);
   const hasMajorTag = effectiveTags.some((tag) => isMajorMistake(tag));
 
@@ -1101,11 +1108,12 @@ export function computeDashboardAnalytics(
         if (currentStreak > bestStreak) bestStreak = currentStreak;
       }
 
+      const baselineStartBalance = ensureAccountsConfig(settings).baseline.live.size;
       equityCurve.push({
         date,
         dailyPnl: Math.round(totalPnl * 100) / 100,
         cumulativePnl: Math.round(runningPnl * 100) / 100,
-        balance: Math.round((settings.accountSize + runningPnl) * 100) / 100,
+        balance: Math.round((baselineStartBalance + runningPnl) * 100) / 100,
         disciplineScore: evalResult.score,
       });
 

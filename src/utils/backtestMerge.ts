@@ -225,6 +225,8 @@ export function mergeBacktestRecords(
         noTrade: effectiveNoTrade ? true : undefined,
         noTradeReason: effectiveNoTrade ? winnerAtt.noTradeReason : undefined,
         noTradeNote: effectiveNoTrade ? winnerAtt.noTradeNote : undefined,
+        accountSnapshot:
+          winnerAtt.accountSnapshot || loserAtt.accountSnapshot || undefined,
         trades: numberedTrades,
         updatedAt: new Date(
           Math.max(sAttTs, lAttTs, Date.now())
@@ -302,15 +304,26 @@ export function mergeAccountSettingsForWrite(
   const {
     weeklyReviews: _wr,
     backtestSettings: _bt,
+    accounts: _acc,
     ...scalarPatch
   } = dirtyPatch;
   void _wr;
   void _bt;
+  void _acc;
+
+  // Preserve server baseline ONCE it exists (baseline is immutable once saved)
+  const mergedAccounts = dirtyPatch.accounts
+    ? {
+        ...dirtyPatch.accounts,
+        baseline: base.accounts?.baseline || dirtyPatch.accounts.baseline,
+      }
+    : base.accounts;
 
   return {
     ...base,
     ...scalarPatch,
     weeklyReviews: mergedWeeklyReviews,
     backtestSettings: mergedBacktestSettings,
+    accounts: mergedAccounts,
   };
 }

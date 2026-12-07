@@ -1,4 +1,5 @@
 import { TradeEntry } from './trade';
+import { AccountSnapshot } from './settings';
 
 export type EmotionTag =
   | 'Patient'
@@ -44,5 +45,6 @@ export interface DayRecord {
   audit: DailyAuditState;
   maxTradesSnapshot?: number;
   checklistSnapshotAtFirstTrade?: number;
+  accountSnapshot?: AccountSnapshot;
   updatedAt: string;
 }

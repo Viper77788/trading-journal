@@ -164,6 +164,7 @@ export default function App() {
     addTrade,
     updateTrade,
     deleteTrade,
+    updateDayAccountSnapshot,
     updateAudit,
     updateAccountSettings,
     updateWeeklyReview,
@@ -422,6 +423,9 @@ export default function App() {
                   updateTrade(selectedDate, tradeId, patch)
                 }
                 onDeleteTrade={(tradeId) => deleteTrade(selectedDate, tradeId)}
+                onUpdateDayAccount={(snapshot) =>
+                  updateDayAccountSnapshot(selectedDate, snapshot)
+                }
                 onUpdateAudit={(patch) => updateAudit(selectedDate, patch)}
                 onNotify={addToast}
               />

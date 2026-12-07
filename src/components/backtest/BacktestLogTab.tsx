@@ -37,9 +37,14 @@ import {
 } from '../../types/backtest';
 import {
   AccountSettings,
+  AccountSnapshot,
   BacktestSettings,
   DEFAULT_BACKTEST_SETTINGS,
 } from '../../types/settings';
+import {
+  getActiveAccountProfile,
+  makeSnapshotFromProfile,
+} from '../../utils/accountProfiles';
 import { TradeChartAttachment, TradeChartSlot } from '../../types/trade';
 import { isMinorMistake } from '../../utils/calculations';
 import {
@@ -102,7 +107,8 @@ interface BacktestLogTabProps {
     dateIso: string,
     symbol: string,
     attemptId: string | null,
-    payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string }
+    payload: Omit<BacktestTrade, 'id' | 'n' | 'createdAt'> & { id?: string },
+    accountSnapshot?: AccountSnapshot
   ) => {
     attemptId: string;
     trade: BacktestTrade;
@@ -851,11 +857,15 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
         return { savedNumber: editingTrade.n };
       }
 
+      const activeBtSnapshot = makeSnapshotFromProfile(
+        getActiveAccountProfile(settings, 'backtest')
+      );
       const res = onAddTrade(
         targetDate,
         selectedSymbol,
         targetAttemptId,
-        payload
+        payload,
+        activeBtSnapshot
       );
 
       if (res.clearedNoTrade && onMarkAttemptNoTrade) {
@@ -1745,6 +1755,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
             nextTradeNumber={nextTradeNumber}
             backtestsMap={backtestsMap}
             editingTrade={editingTrade}
+            settings={settings}
             backtestSettings={btSettings}
             onClose={() => {
               setIsQuickAddOpen(false);

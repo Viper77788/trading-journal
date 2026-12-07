@@ -3,6 +3,7 @@ import {
   TradeChartAttachment,
   TradingSession,
 } from './trade';
+import { AccountSnapshot } from './settings';
 
 export type BacktestDirection = 'long' | 'short';
 export type BacktestSession = 'London' | 'NY' | 'Asia';
@@ -119,6 +120,7 @@ export interface BacktestAttempt {
   noTrade?: boolean;
   noTradeReason?: string;
   noTradeNote?: string;
+  accountSnapshot?: AccountSnapshot;
   updatedAt?: string;
 }
 

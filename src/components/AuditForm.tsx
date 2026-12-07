@@ -7,9 +7,9 @@ import {
 import { AccountSettings } from '../types/settings';
 import {
   getEffectiveAuditAnswers,
-  getMaxRiskDollar,
   getDayMaxTradesLimit,
 } from '../utils/calculations';
+import { getAccountForDay } from '../utils/accountProfiles';
 import { formatCurrency } from '../utils/formatters';
 
 interface AuditFormProps {
@@ -40,7 +40,8 @@ const EMOTION_CHIP_META: Array<{
 export const AuditForm: React.FC<AuditFormProps> = React.memo(
   ({ day, settings, onUpdateAudit }) => {
     const effective = getEffectiveAuditAnswers(day, settings);
-    const maxRiskDollar = getMaxRiskDollar(settings);
+    const dayAccount = getAccountForDay(day, settings);
+    const maxRiskDollar = dayAccount.capDollars;
     const maxTradesLimit = getDayMaxTradesLimit(day, settings);
 
     const questions: Array<{
@@ -62,7 +63,7 @@ export const AuditForm: React.FC<AuditFormProps> = React.memo(
       },
       {
         key: 'respectedRiskCap',
-        label: `Did I respect the ${settings.maxRiskPercent}% (${formatCurrency(
+        label: `Did I respect the ${dayAccount.riskPct}% (${formatCurrency(
           maxRiskDollar
         )}) risk limit?`,
         pastelBg: '#F2D29B',
