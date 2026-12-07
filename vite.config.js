@@ -10,7 +10,7 @@ function resolveBuildId() {
       .toString()
       .trim();
   } catch {
-    return 'local';
+    return 'dev';
   }
 }
 

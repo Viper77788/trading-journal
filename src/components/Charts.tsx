@@ -566,7 +566,8 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
                 barSize={72}
                 radius={[10, 10, 0, 0]}
                 isAnimationActive={isAnimationActive}
-                animationDuration={400}
+                animationBegin={0}
+                animationDuration={350}
               >
                 <LabelList
                   dataKey="cumulativePnl"
@@ -640,7 +641,8 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = React.memo(
               strokeWidth={3.5}
               dot={{ r: 5, fill: '#BFE3C0', stroke: '#8B5E3C', strokeWidth: 2 }}
               isAnimationActive={isAnimationActive}
-              animationDuration={400}
+              animationBegin={0}
+              animationDuration={350}
             />
           </LineChart>
         </ResponsiveContainer>
@@ -725,7 +727,8 @@ export const MistakeBarChart: React.FC<MistakeBarChartProps> = React.memo(
                 barSize={20}
                 radius={[0, 8, 8, 0]}
                 isAnimationActive={isAnimationActive}
-                animationDuration={400}
+                animationBegin={0}
+                animationDuration={350}
               >
                 {data.map((entry) => (
                   <Cell
@@ -785,7 +788,8 @@ export const EmotionDonutChart: React.FC<EmotionDonutChartProps> = React.memo(
                   paddingAngle={data.length > 1 ? 4 : 0}
                   stroke="none"
                   isAnimationActive={isAnimationActive}
-                  animationDuration={400}
+                  animationBegin={0}
+                  animationDuration={350}
                 >
                   {data.map((entry, idx) => (
                     <Cell
@@ -910,7 +914,8 @@ export const WinLossChart: React.FC<WinLossChartProps> = React.memo(
               barSize={64}
               radius={[8, 8, 0, 0]}
               isAnimationActive={isAnimationActive}
-              animationDuration={400}
+              animationBegin={0}
+              animationDuration={350}
             >
               {data.map((entry) => (
                 <Cell key={entry.name} fill={entry.fill} />

@@ -1,4 +1,4 @@
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
 import { TradeEntry } from '../types/trade';
@@ -42,10 +42,26 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
     onUpdateTradeForDate,
   }) => {
     const [viewerDateIso, setViewerDateIso] = useState<string | null>(null);
+    const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
+      () =>
+        typeof window !== 'undefined' &&
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    );
+
+    useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const onChange = (e: MediaQueryListEvent) =>
+        setPrefersReducedMotion(e.matches);
+      setPrefersReducedMotion(mq.matches);
+      mq.addEventListener?.('change', onChange);
+      return () => mq.removeEventListener?.('change', onChange);
+    }, []);
+
     const totalTradingDays = analytics.activeTradingDaysCount;
     const cleanDays = analytics.cleanDaysCount;
     const isTablet = effectiveLayout === 'tablet';
-    const chartAnimActive = !isTablet;
+    const chartAnimActive = !isTablet && !prefersReducedMotion;
 
     const handleViewDayCharts = (dateIso: string) => {
       const targetDay = daysMap[dateIso];

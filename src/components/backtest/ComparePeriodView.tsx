@@ -146,10 +146,10 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
       result.practice.daysTraded === 0 && result.live.daysTraded === 0
         ? 'No trades in period'
         : rGap === 0
-          ? 'Even (0.00R)'
+          ? 'Level'
           : rGap > 0
-            ? `↑ Live ahead by ${formatBacktestSignedR(rGap)}`
-            : `↓ Live behind by ${formatBacktestSignedR(rGap)}`;
+            ? `↑ Live is ${Math.abs(rGap).toFixed(2)}R ahead`
+            : `↓ Live is ${Math.abs(rGap).toFixed(2)}R behind`;
 
     return (
       <div
