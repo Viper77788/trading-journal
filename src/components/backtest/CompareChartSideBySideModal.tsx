@@ -215,7 +215,7 @@ const ZoomableChartPane: React.FC<ZoomableChartPaneProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative flex-1 min-h-[240px] bg-[#F0DED4] overflow-hidden flex items-center justify-center select-none ${
+        className={`relative flex-1 min-h-[240px] bg-[#F3E7D6] overflow-hidden flex items-center justify-center select-none ${
           chart && transform.zoom > 1
             ? isDragging
               ? 'cursor-grabbing'
@@ -235,8 +235,9 @@ const ZoomableChartPane: React.FC<ZoomableChartPaneProps> = ({
               chart={chart}
               variant="viewer"
               alt={`${side.title} trade #${trade?.orderNumber ?? ''} ${slot} chart`}
-              imgClassName="w-full h-full object-contain pointer-events-none"
-              surfaceBgClass="bg-[#F0DED4]"
+              applySafeTrim={true}
+              imgClassName="w-full h-full object-contain bg-[#F3E7D6] pointer-events-none"
+              surfaceBgClass="bg-[#F3E7D6]"
             />
           </div>
         ) : (
