@@ -1511,6 +1511,14 @@ input[type='range'].touch-slider::-moz-range-thumb {
   transition: opacity 160ms ease-out;
 }
 
+/* Visible focus rings across all interactive Compare controls */
+.compare-root button:focus-visible,
+.compare-root select:focus-visible,
+.compare-root [role='button']:focus-visible {
+  outline: 2px solid #5C3D2E;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .compare-mini-bar,
   .compare-card-lift,
@@ -1522,6 +1530,9 @@ input[type='range'].touch-slider::-moz-range-thumb {
     transition: none !important;
     animation: none !important;
     transform: none !important;
+  }
+  .compare-root .animate-pulse {
+    animation: none !important;
   }
 }
 
