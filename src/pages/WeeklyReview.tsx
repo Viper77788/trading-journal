@@ -449,6 +449,8 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
     onJumpToImprove,
   }) => {
     const [equityMode, setEquityMode] = useState<'trade' | 'day'>('trade');
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
     const { summary, prevSummary, hasPrevWeekData } = analytics;
 
     // 1. Net P&L
@@ -897,8 +899,9 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           <section
             aria-label="Equity curve this week"
             data-testid="week-equity-curve-card"
-            className="paper-sheet p-3 flex flex-col min-h-0 h-full overflow-hidden"
+            className="live-galaxy-card live-galaxy-chart-card paper-sheet p-3 flex flex-col min-h-0 h-full overflow-hidden"
           >
+            <GalaxyAuroraBg variant="card" />
             <div className="px-3.5 py-2 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <h2 className="font-heading text-[18px] font-bold uppercase text-[#2F6B3A] m-0">
                 WEEK EQUITY CURVE
@@ -908,6 +911,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                 <button
                   type="button"
                   data-testid="week-equity-mode-trade"
+                  data-week-eq-active={equityMode === 'trade' ? 'true' : 'false'}
                   onClick={() => setEquityMode('trade')}
                   className={`px-3 py-1 rounded-lg text-[14px] font-extrabold cursor-pointer ${
                     equityMode === 'trade'
@@ -920,6 +924,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                 <button
                   type="button"
                   data-testid="week-equity-mode-day"
+                  data-week-eq-active={equityMode === 'day' ? 'true' : 'false'}
                   onClick={() => setEquityMode('day')}
                   className={`px-3 py-1 rounded-lg text-[14px] font-extrabold cursor-pointer ${
                     equityMode === 'day'
@@ -932,7 +937,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
               </div>
             </div>
 
-            <div className="mt-2.5 flex-1 min-h-[260px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-3 flex flex-col">
+            <div className="live-galaxy-chart-plot-box mt-2.5 flex-1 min-h-[260px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] p-3 flex flex-col">
               {equityChartPoints.length === 0 ? (
                 <div className="flex-1 flex items-center justify-center text-[17px] font-bold text-[#8B5E3C] text-center">
                   No trades logged for this week yet.
@@ -946,13 +951,17 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                     >
                       <CartesianGrid
                         strokeDasharray="4 4"
-                        stroke="rgba(139, 94, 60, 0.25)"
+                        stroke={
+                          darkChart
+                            ? 'rgba(255, 255, 255, 0.12)'
+                            : 'rgba(139, 94, 60, 0.25)'
+                        }
                       />
                       <XAxis
                         dataKey="label"
-                        stroke="#5C3D2E"
+                        stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
                         tick={{
-                          fill: '#5C3D2E',
+                          fill: darkChart ? '#E2E8F0' : '#5C3D2E',
                           fontSize: 15,
                           fontWeight: 700,
                         }}
@@ -961,9 +970,9 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                         tickFormatter={(v: number) =>
                           formatWholeDollarsSigned(v)
                         }
-                        stroke="#5C3D2E"
+                        stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
                         tick={{
-                          fill: '#5C3D2E',
+                          fill: darkChart ? '#E2E8F0' : '#5C3D2E',
                           fontSize: 15,
                           fontWeight: 700,
                         }}
@@ -971,7 +980,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                       />
                       <ReferenceLine
                         y={0}
-                        stroke="#8B5E3C"
+                        stroke={darkChart ? 'rgba(255, 255, 255, 0.38)' : '#8B5E3C'}
                         strokeDasharray="4 4"
                         strokeWidth={2}
                       />
@@ -980,28 +989,45 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                         <ReferenceLine
                           key={`day-div-${pt.date}-${pt.label}`}
                           x={pt.label}
-                          stroke="rgba(139, 94, 60, 0.38)"
+                          stroke={
+                            darkChart
+                              ? 'rgba(255, 255, 255, 0.22)'
+                              : 'rgba(139, 94, 60, 0.38)'
+                          }
                           strokeDasharray="3 3"
                           strokeWidth={1.5}
                           label={{
                             value: pt.weekdayShort,
                             position: 'top',
-                            fill: '#8B5E3C',
+                            fill: darkChart ? '#CBD5E1' : '#8B5E3C',
                             fontSize: 13,
                             fontWeight: 800,
                           }}
                         />
                       ))}
                       <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#FFFDF7',
-                          borderColor: '#8B5E3C',
-                          borderWidth: '2px',
-                          borderRadius: '12px',
-                          fontSize: '16px',
-                          fontWeight: 700,
-                          color: '#5C3D2E',
-                        }}
+                        contentStyle={
+                          darkChart
+                            ? {
+                                backgroundColor: 'rgba(10, 15, 20, 0.92)',
+                                borderColor: 'rgba(52, 211, 153, 0.55)',
+                                borderWidth: '1.5px',
+                                borderRadius: '12px',
+                                fontSize: '16px',
+                                fontWeight: 700,
+                                color: '#F8FAFC',
+                              }
+                            : {
+                                backgroundColor: '#FFFDF7',
+                                borderColor: '#8B5E3C',
+                                borderWidth: '2px',
+                                borderRadius: '12px',
+                                fontSize: '16px',
+                                fontWeight: 700,
+                                color: '#5C3D2E',
+                              }
+                        }
+                        itemStyle={darkChart ? { color: '#6EE7B7' } : undefined}
                         formatter={(val: number) => [
                           formatWholeDollarsSigned(val),
                           'Cumulative P&L',
@@ -1010,14 +1036,33 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                       <Line
                         type="linear"
                         dataKey="cumulativePnl"
-                        stroke="#2F6B3A"
+                        stroke={darkChart ? '#34D399' : '#2F6B3A'}
                         strokeWidth={3.5}
-                        dot={{
-                          r: 5.5,
-                          fill: '#BFE3C0',
-                          stroke: '#8B5E3C',
-                          strokeWidth: 2,
-                        }}
+                        dot={
+                          darkChart
+                            ? {
+                                r: 5.5,
+                                fill: '#02040a',
+                                stroke: '#34D399',
+                                strokeWidth: 2.5,
+                              }
+                            : {
+                                r: 5.5,
+                                fill: '#BFE3C0',
+                                stroke: '#8B5E3C',
+                                strokeWidth: 2,
+                              }
+                        }
+                        activeDot={
+                          darkChart
+                            ? {
+                                r: 7,
+                                fill: '#00ff9d',
+                                stroke: '#ffffff',
+                                strokeWidth: 2,
+                              }
+                            : undefined
+                        }
                         isAnimationActive={false}
                       />
                     </LineChart>

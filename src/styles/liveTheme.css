@@ -174,7 +174,7 @@
   z-index: 1;
 }
 
-/* Pure black space vignette at edges */
+/* Pure black space vignette at edges (lighter on calendars so full grid glows like charts) */
 .galaxy-edge-vignette {
   position: absolute;
   inset: 0;
@@ -186,6 +186,22 @@
     rgba(2, 4, 10, 0.48) 78%,
     rgba(2, 4, 10, 0.86) 100%
   );
+}
+
+.galaxy-bg-variant-calendar .galaxy-edge-vignette {
+  background: radial-gradient(
+    ellipse 94% 92% at 50% 48%,
+    rgba(2, 4, 10, 0) 58%,
+    rgba(2, 4, 10, 0.22) 84%,
+    rgba(2, 4, 10, 0.48) 100%
+  );
+}
+
+.galaxy-bg-variant-calendar .galaxy-aurora-curtain-1,
+.galaxy-bg-variant-calendar .galaxy-aurora-curtain-2,
+.galaxy-bg-variant-calendar .galaxy-aurora-curtain-3,
+.galaxy-bg-variant-calendar .galaxy-aurora-curtain-4 {
+  opacity: 1;
 }
 
 @keyframes galaxyAuroraWave1 {
@@ -495,76 +511,101 @@
 
 /* --------------------------------------------------------------------------
    CALENDAR DARK-GLASS GRID (HISTORY CalendarHeatmap & BACKTEST > DAYS Calendar)
-   Semi-transparent dark glass cells (rgba(10,15,20,0.55) + blur(12px) +
-   1px rgba(255,255,255,0.08)) letting the blurred green aurora & stars shine through!
+   Crystal-clear translucent cells (NO heavy blur over the grid) so twinkling
+   stars, shooting stars, and flowing emerald/teal aurora show vividly through
+   every cell — matching the dark-galaxy charts — with crisp starlight text!
    -------------------------------------------------------------------------- */
 [data-live='on'] .live-galaxy-calendar.bt-days-cal-panel {
   padding: 10px;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 [data-live='on'] .live-galaxy-calendar .shared-cal-box {
   background-color: transparent !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
-[data-live='on'] .live-galaxy-calendar .shared-cal-header {
-  background-color: rgba(10, 15, 20, 0.55) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-color: rgba(255, 255, 255, 0.08) !important;
+[data-live='on'] .live-galaxy-calendar .shared-cal-header,
+[data-live='on'] .live-galaxy-calendar [data-testid='history-summary-banner'] {
+  background-color: rgba(6, 12, 18, 0.36) !important;
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
 [data-live='on'] .live-galaxy-calendar .shared-cal-strip {
-  background-color: rgba(10, 15, 20, 0.65) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background-color: rgba(6, 12, 18, 0.44) !important;
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
-/* Base dark-glass calendar day cell */
+/* Weekday labels & legend text stay bright and crisp over glowing aurora */
+[data-live='on'] .live-galaxy-calendar .shared-cal-box > div:first-child > div {
+  color: #f1f5f9 !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+/* Base crystal-clear dark-glass calendar day cell (stars & aurora shine directly through!) */
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell {
-  background-color: rgba(10, 15, 20, 0.52) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  color: #e2e8f0 !important;
+  background-color: rgba(6, 12, 18, 0.22) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell > span {
+  color: #f8fafc !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='win'] {
-  background-color: rgba(16, 185, 129, 0.22) !important;
-  border: 1.5px solid rgba(52, 211, 153, 0.72) !important;
+  background-color: rgba(16, 185, 129, 0.24) !important;
+  border: 1.5px solid rgba(52, 211, 153, 0.82) !important;
   color: #ecfdf5 !important;
 }
 
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='win'] > span:last-child {
+  color: #6ee7b7 !important;
+}
+
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='loss'] {
-  background-color: rgba(220, 38, 38, 0.24) !important;
-  border: 1.5px solid rgba(248, 113, 113, 0.68) !important;
+  background-color: rgba(220, 38, 38, 0.28) !important;
+  border: 1.5px solid rgba(248, 113, 113, 0.8) !important;
   color: #fef2f2 !important;
 }
 
+[data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='loss'] > span:last-child {
+  color: #fca5a5 !important;
+}
+
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='almost'] {
-  background-color: rgba(245, 158, 11, 0.22) !important;
-  border: 1.5px solid rgba(251, 191, 36, 0.68) !important;
+  background-color: rgba(245, 158, 11, 0.24) !important;
+  border: 1.5px solid rgba(251, 191, 36, 0.8) !important;
   color: #fffbeb !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-tone='flat'] {
-  background-color: rgba(20, 184, 166, 0.2) !important;
-  border: 1.5px solid rgba(45, 212, 191, 0.62) !important;
+  background-color: rgba(20, 184, 166, 0.22) !important;
+  border: 1.5px solid rgba(45, 212, 191, 0.72) !important;
   color: #f0fdfa !important;
 }
 
 [data-live='on'] .live-galaxy-calendar button.live-galaxy-day-cell[data-day-selected='true'] {
-  border-color: rgba(255, 255, 255, 0.85) !important;
-  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.7) !important;
+  border-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.8) !important;
 }
 
-/* Status circles inside dark-glass calendar cells */
+/* Status circles inside calendar cells stay clean and subtle so background shines through */
 [data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell > div {
-  background-color: rgba(10, 15, 20, 0.45) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  background-color: rgba(6, 12, 18, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
 }
 
 [data-live='on'] .live-galaxy-calendar .live-galaxy-day-cell[data-day-tone='win'] > div {
@@ -680,10 +721,22 @@
 }
 
 [data-live='on'] .live-galaxy-chart-card .live-galaxy-chart-plot-box {
-  background-color: rgba(10, 15, 20, 0.42) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background-color: rgba(6, 12, 18, 0.24) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-live='on'] .live-galaxy-chart-card button[data-week-eq-active='true'] {
+  background-color: rgba(0, 255, 157, 0.22) !important;
+  border: 1px solid rgba(52, 211, 153, 0.8) !important;
+  color: #ffffff !important;
+}
+
+[data-live='on'] .live-galaxy-chart-card button[data-week-eq-active='false'] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #cbd5e1 !important;
 }
 
 /* Reduced motion: freeze aurora curtains to calm still northern lights (zero movement) */
