@@ -43,6 +43,84 @@ export type CompareDisplayMode = 'r' | 'dollars' | 'scaled';
 export type ComparePeriodMode = 'day' | 'week' | 'month';
 export type CompareSideKind = 'attempt' | 'real';
 export type CompareTone = 'good' | 'bad' | 'equal' | 'neutral';
+export type CompareDensity = 'comfortable' | 'compact';
+
+const DENSITY_STORAGE_KEY = 'apexflow.compare.density';
+
+/**
+ * Resolves effective density: user's explicit choice wins; otherwise AUTO uses
+ * Comfortable for <= 3 pairs and Compact for 4+ pairs.
+ */
+export function resolveCompareDensity(
+  userChoice: CompareDensity | null,
+  pairsCount: number
+): CompareDensity {
+  if (userChoice === 'comfortable' || userChoice === 'compact') {
+    return userChoice;
+  }
+  return pairsCount > 3 ? 'compact' : 'comfortable';
+}
+
+export function readStoredCompareDensity(): CompareDensity | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(DENSITY_STORAGE_KEY);
+    return raw === 'comfortable' || raw === 'compact' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredCompareDensity(density: CompareDensity): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(DENSITY_STORAGE_KEY, density);
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+}
+
+export function computePairUsdDiffForMode(
+  pair: CompareTradePair,
+  displayMode: CompareDisplayMode,
+  scaling: CompareScalingInfo
+): string | null {
+  if (displayMode === 'r' || !pair.tradeA || !pair.tradeB) return null;
+  let usdA = pair.tradeA.usdResult;
+  let usdB = pair.tradeB.usdResult;
+  if (displayMode === 'scaled' && scaling.canScale) {
+    if (scaling.scaledSide === 'A') {
+      usdA = Math.round(usdA * scaling.multiplier);
+    } else if (scaling.scaledSide === 'B') {
+      usdB = Math.round(usdB * scaling.multiplier);
+    }
+  }
+  const diff = Math.round(usdB - usdA);
+  if (diff === 0) return '$0';
+  return formatBacktestSignedWholeDollar(diff);
+}
+
+/**
+ * Formats a pair navigator chip with arrow + words (never color alone).
+ */
+export function formatPairNavigatorChipText(
+  pair: CompareTradePair,
+  displayMode: CompareDisplayMode,
+  scaling: CompareScalingInfo
+): string {
+  const isPaired = Boolean(pair.tradeA && pair.tradeB);
+  if (!isPaired || pair.rDiffBMinusA === null) {
+    return `#${pair.index} Unpaired`;
+  }
+  const usdDiff = computePairUsdDiffForMode(pair, displayMode, scaling);
+  const base =
+    Math.abs(pair.rDiffBMinusA) < 0.01
+      ? `= Same`
+      : pair.rDiffBMinusA > 0
+        ? `↑ ${Math.abs(pair.rDiffBMinusA).toFixed(2)}R better`
+        : `↓ ${Math.abs(pair.rDiffBMinusA).toFixed(2)}R worse`;
+  return usdDiff ? `#${pair.index} ${base} · ${usdDiff}` : `#${pair.index} ${base}`;
+}
 
 export interface CompareTradeCardModel {
   id: string;

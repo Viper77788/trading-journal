@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Info, ChevronDown, ChevronUp, AlertTriangle, BarChart3 } from 'lucide-react';
 import {
+  CompareDensity,
   CompareSideModel,
   CompareStatRow,
   CompareTone,
@@ -14,6 +15,7 @@ interface CompareStatsTableProps {
   rows: CompareStatRow[];
   tintA: 'lavender' | 'peach' | 'blue';
   tintB: 'lavender' | 'peach' | 'blue';
+  density?: CompareDensity;
 }
 
 interface NumberGroupConfig {

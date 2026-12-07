@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Columns2,
   Image as ImageIcon,
@@ -10,11 +10,14 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import {
+  CompareDensity,
   CompareDisplayMode,
   CompareScalingInfo,
   CompareSideModel,
   CompareTradeCardModel,
   CompareTradePair,
+  computePairUsdDiffForMode,
+  formatPairNavigatorChipText,
 } from '../../utils/compareEngine';
 import {
   formatManagementTagDisplayLabel,
@@ -38,6 +41,7 @@ interface CompareTradePairsProps {
   tintB: 'lavender' | 'peach' | 'blue';
   pairs: CompareTradePair[];
   displayMode: CompareDisplayMode;
+  density: CompareDensity;
   scaling: CompareScalingInfo;
   onCompareChartsPair: (pairIndex0Based: number) => void;
   onAddAnotherAttempt: (dateIso: string, symbol: string) => void;
@@ -76,7 +80,6 @@ const formatTradeResultForMode = (params: {
   if (displayMode === 'dollars') {
     return { primary: usdText, secondary: rText };
   }
-  // SCALED mode
   const isScaled = scaling.canScale && scaling.scaledSide === sideLetter;
   if (isScaled) {
     const scaledUsd = Math.round(trade.usdResult * scaling.multiplier);
@@ -88,26 +91,6 @@ const formatTradeResultForMode = (params: {
   return { primary: usdText, secondary: rText };
 };
 
-function computePairUsdDiffText(
-  pair: CompareTradePair,
-  displayMode: CompareDisplayMode,
-  scaling: CompareScalingInfo
-): string | null {
-  if (displayMode === 'r' || !pair.tradeA || !pair.tradeB) return null;
-  let usdA = pair.tradeA.usdResult;
-  let usdB = pair.tradeB.usdResult;
-  if (displayMode === 'scaled' && scaling.canScale) {
-    if (scaling.scaledSide === 'A') {
-      usdA = Math.round(usdA * scaling.multiplier);
-    } else if (scaling.scaledSide === 'B') {
-      usdB = Math.round(usdB * scaling.multiplier);
-    }
-  }
-  const diff = Math.round(usdB - usdA);
-  if (diff === 0) return '$0';
-  return formatBacktestSignedWholeDollar(diff);
-}
-
 interface TradeSlotCardProps {
   trade: CompareTradeCardModel | null;
   pairIndex: number;
@@ -116,6 +99,7 @@ interface TradeSlotCardProps {
   sideLetter: 'A' | 'B';
   tint: 'lavender' | 'peach' | 'blue';
   displayMode: CompareDisplayMode;
+  density: CompareDensity;
   scaling: CompareScalingInfo;
   onOpenChart: (
     side: CompareSideModel,
@@ -133,10 +117,12 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
     sideLetter,
     tint,
     displayMode,
+    density,
     scaling,
     onOpenChart,
   }) => {
     const [noteExpanded, setNoteExpanded] = useState(false);
+    const isCompact = density === 'compact';
 
     if (!trade) {
       const headline = side.noTrade
@@ -147,34 +133,29 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
 
       const countLine = `${otherSide.shortRole} took ${otherSide.tradesCount}, ${side.shortRole} took ${side.tradesCount}`;
 
+      // PHASE 1e: SLIM EMPTY CARD (~132px tall, NEVER stretches to filled card height)
       return (
         <div
           data-testid={`bt-compare-empty-slot-${sideLetter.toLowerCase()}-${pairIndex}`}
-          className="h-full min-h-[240px] rounded-2xl border-2 border-dashed border-[#8B5E3C]/55 bg-[#FFFBF2] flex flex-col overflow-hidden"
+          className="w-full min-h-[124px] rounded-2xl border-2 border-dashed border-[#8B5E3C]/60 bg-[#FFFBF2] px-5 py-4 flex items-center justify-center gap-3.5 text-left"
         >
-          <div
-            className={`px-5 py-2.5 border-b-2 border-dashed border-[#8B5E3C]/45 flex items-center justify-between gap-2 ${headerTintBg(tint)}/55`}
-          >
-            <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
-              {sideLetter} · {side.shortRole}
-            </span>
-            <span className="text-[16px] font-bold text-[#8B5E3C]">
-              #{pairIndex}
-            </span>
+          <div className="w-11 h-11 rounded-2xl bg-[#FFFDF7] border-2 border-dashed border-[#8B5E3C]/55 flex items-center justify-center text-[#8B5E3C] shrink-0">
+            {side.noTrade ? (
+              <SkipForward className="w-5 h-5" />
+            ) : (
+              <MinusCircle className="w-5 h-5" />
+            )}
           </div>
-
-          <div className="flex-1 p-6 flex flex-col items-center justify-center text-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#FFFDF7] border-2 border-dashed border-[#8B5E3C]/55 flex items-center justify-center text-[#8B5E3C]">
-              {side.noTrade ? (
-                <SkipForward className="w-6 h-6" />
-              ) : (
-                <MinusCircle className="w-6 h-6" />
-              )}
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span className="font-heading text-[16px] font-bold uppercase text-[#8B5E3C]">
+                {sideLetter} · {side.shortRole} #{pairIndex}
+              </span>
             </div>
-            <div className="text-[18px] font-extrabold text-[#5C3D2E]">
+            <div className="text-[18px] font-extrabold text-[#5C3D2E] leading-snug">
               {headline}
             </div>
-            <div className="text-[16px] font-bold text-[#8B5E3C]">
+            <div className="text-[16px] font-bold text-[#8B5E3C] leading-snug">
               {side.noTrade && side.noTradeReason
                 ? `Reason: ${side.noTradeReason}`
                 : countLine}
@@ -195,8 +176,9 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
     });
 
     const trimmedNote = (trade.note || '').trim();
-    const isLongNote =
-      trimmedNote.length > 140 || trimmedNote.split('\n').length > 3;
+    const isLongNote = isCompact
+      ? trimmedNote.length > 100 || trimmedNote.split('\n').length > 2
+      : trimmedNote.length > 140 || trimmedNote.split('\n').length > 3;
 
     const chartSlots: Array<{
       slot: 'entry' | 'result';
@@ -207,25 +189,32 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
       { slot: 'result', label: 'RESULT', chart: trade.resultChart },
     ];
 
+    const resultPillToneClass = isWin
+      ? 'bg-[#BFE3C0] text-[#14532d]'
+      : isLoss
+        ? 'bg-[#F5B8B0] text-[#7f1d1d]'
+        : 'bg-[#F7E2A0] text-[#5C3D2E]';
+
     return (
       <article
         data-testid={`bt-compare-trade-${sideLetter.toLowerCase()}-${pairIndex}`}
+        data-density={density}
         className="h-full rounded-2xl border-2 border-[#8B5E3C] bg-[#FFFDF7] flex flex-col overflow-hidden"
       >
-        {/* Tinted Card Header Band (lavender / peach / blue) */}
+        {/* Tinted Card Header Band */}
         <div
-          className={`px-5 py-3.5 border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3 shrink-0 ${headerTintBg(tint)}`}
+          className={`${isCompact ? 'px-3 py-2' : 'px-4 py-2.5'} border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0 ${headerTintBg(tint)}`}
         >
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="px-2.5 py-1 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="px-2 py-0.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase text-[#5C3D2E] shrink-0">
               {sideLetter} · {side.shortRole}
             </span>
-            <span className="font-heading text-[20px] font-bold text-[#5C3D2E] tabular-nums">
+            <span className="font-heading text-[18px] font-bold text-[#5C3D2E] tabular-nums">
               #{trade.orderNumber}
             </span>
             {trade.direction ? (
               <span
-                className={`px-2.5 py-0.5 rounded-xl border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase ${
+                className={`px-2 py-0.5 rounded-xl border-2 border-[#8B5E3C] font-heading text-[16px] font-bold uppercase ${
                   trade.direction === 'long'
                     ? 'bg-[#BFE3C0] text-[#14532d]'
                     : 'bg-[#F5B8B0] text-[#7f1d1d]'
@@ -236,12 +225,12 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
             ) : (
               <span
                 data-testid={`bt-compare-direction-untracked-${sideLetter.toLowerCase()}-${pairIndex}`}
-                className="px-2.5 py-0.5 rounded-xl border border-[#8B5E3C]/65 bg-[#F0DED4]/85 font-heading text-[16px] font-bold text-[#8B5E3C] whitespace-nowrap"
+                className="px-2 py-0.5 rounded-xl border border-[#8B5E3C]/65 bg-[#F0DED4]/85 font-heading text-[16px] font-bold text-[#8B5E3C] whitespace-nowrap"
               >
                 Direction not tracked
               </span>
             )}
-            <span className="font-heading text-[18px] font-bold text-[#5C3D2E]">
+            <span className="font-heading text-[17px] font-bold text-[#5C3D2E]">
               {trade.symbol}
             </span>
             {trade.sessionLabel && trade.sessionLabel !== '-' && (
@@ -251,53 +240,69 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
             )}
           </div>
 
-          {/* Big Result Block: 32px bold primary + 18px secondary */}
-          <div
-            data-testid={`bt-compare-trade-result-${sideLetter.toLowerCase()}-${pairIndex}`}
-            className={`px-3.5 py-2 rounded-2xl border-2 border-[#8B5E3C] text-right shrink-0 tabular-nums ${
-              isWin
-                ? 'bg-[#BFE3C0] text-[#14532d]'
-                : isLoss
-                  ? 'bg-[#F5B8B0] text-[#7f1d1d]'
-                  : 'bg-[#F7E2A0] text-[#5C3D2E]'
-            }`}
-          >
-            <div className="font-heading text-[32px] font-bold leading-none">
-              {resultText.primary}
-              {isBE ? ' (BE)' : ''}
+          {/* Result Block: Compact = 28px R + 16px $ BESIDE it; Comfortable = 32px primary + 18px below */}
+          {isCompact ? (
+            <div
+              data-testid={`bt-compare-trade-result-${sideLetter.toLowerCase()}-${pairIndex}`}
+              className={`px-3 py-1 rounded-xl border-2 border-[#8B5E3C] inline-flex items-baseline gap-2 shrink-0 tabular-nums ${resultPillToneClass}`}
+            >
+              <span className="font-heading text-[28px] font-bold leading-none">
+                {resultText.primary}
+                {isBE ? ' (BE)' : ''}
+              </span>
+              <span className="text-[16px] font-extrabold opacity-90 leading-none">
+                {resultText.secondary}
+              </span>
             </div>
-            <div className="text-[18px] font-extrabold opacity-90 leading-tight mt-0.5">
-              {resultText.secondary}
+          ) : (
+            <div
+              data-testid={`bt-compare-trade-result-${sideLetter.toLowerCase()}-${pairIndex}`}
+              className={`px-3 py-1.5 rounded-2xl border-2 border-[#8B5E3C] text-right shrink-0 tabular-nums ${resultPillToneClass}`}
+            >
+              <div className="font-heading text-[32px] font-bold leading-none">
+                {resultText.primary}
+                {isBE ? ' (BE)' : ''}
+              </div>
+              <div className="text-[18px] font-extrabold opacity-90 leading-tight mt-0.5">
+                {resultText.secondary}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Card Body (20px padding): Tags -> Note -> Two 16:9 Chart Slots */}
-        <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            {/* Tags row: 32px tall chips, 16px text, wrap cleanly (no truncation) */}
-            <div className="flex flex-wrap items-center gap-2">
-              {trade.management.map((mTag) => (
-                <span
-                  key={mTag}
-                  className={`min-h-[32px] px-3 py-1 rounded-full border border-[#8B5E3C] text-[16px] font-extrabold inline-flex items-center leading-tight ${
-                    isNoManagementTag(mTag)
-                      ? 'bg-[#ece9f2] text-[#5C3D2E]'
-                      : 'bg-[#DCEEF2] text-[#5C3D2E]'
-                  }`}
-                >
-                  {formatManagementTagDisplayLabel(mTag)}
-                </span>
-              ))}
+        {/* Card Body: Comfortable = 16px pad, Compact = 12px pad */}
+        <div
+          className={`${isCompact ? 'p-3 gap-2.5' : 'p-4 gap-3'} flex-1 flex flex-col justify-between`}
+        >
+          <div className={isCompact ? 'space-y-1.5' : 'space-y-2.5'}>
+            {/* Tags row: Compact = 28px chips, Comfortable = 32px chips (both 16px text!) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {trade.management.map((mTag) => {
+                const label = formatManagementTagDisplayLabel(mTag);
+                return (
+                  <span
+                    key={mTag}
+                    className={`${isCompact ? 'min-h-[28px] px-2.5 py-0.5' : 'min-h-[32px] px-3 py-1'} rounded-full border border-[#8B5E3C] text-[16px] font-extrabold inline-flex items-center leading-tight ${
+                      isNoManagementTag(mTag)
+                        ? 'bg-[#ece9f2] text-[#5C3D2E]'
+                        : 'bg-[#DCEEF2] text-[#5C3D2E]'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                );
+              })}
               {trade.tags.length === 0 ? (
-                <span className="min-h-[32px] px-3 py-1 rounded-full bg-[#BFE3C0]/80 border border-[#2F6B3A] text-[16px] font-extrabold text-[#14532d] inline-flex items-center leading-tight">
+                <span
+                  className={`${isCompact ? 'min-h-[28px] px-2.5 py-0.5' : 'min-h-[32px] px-3 py-1'} rounded-full bg-[#BFE3C0]/80 border border-[#2F6B3A] text-[16px] font-extrabold text-[#14532d] inline-flex items-center leading-tight`}
+                >
                   Clean trade
                 </span>
               ) : (
                 trade.tags.map((tag) => (
                   <span
                     key={tag}
-                    className={`min-h-[32px] px-3 py-1 rounded-full border text-[16px] font-extrabold inline-flex items-center leading-tight ${
+                    className={`${isCompact ? 'min-h-[28px] px-2.5 py-0.5' : 'min-h-[32px] px-3 py-1'} rounded-full border text-[16px] font-extrabold inline-flex items-center leading-tight ${
                       isMinorMistake(tag)
                         ? 'bg-[#F7E2A0] border-[#8B5E3C] text-[#5C3D2E]'
                         : 'bg-[#F8D0CC] border-[#9B2C20] text-[#7f1d1d]'
@@ -309,17 +314,21 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
               )}
             </div>
 
-            {/* Note: 16px, line-height 1.5, 3-line clamp + More toggle, quote icon; omitted if empty */}
+            {/* Note: 16px, line-height 1.5; Compact 2-line clamp, Comfortable 3-line clamp */}
             {trimmedNote.length > 0 && (
-              <div className="flex items-start gap-2.5 text-[#5C3D2E]">
+              <div className="flex items-start gap-2 text-[#5C3D2E]">
                 <Quote
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#8B5E3C] mt-1.5 shrink-0"
+                  className="w-4 h-4 text-[#8B5E3C] mt-1 shrink-0"
                 />
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <p
-                    className={`text-[16px] font-semibold leading-[1.5] m-0 break-words ${
-                      noteExpanded ? '' : 'line-clamp-3'
+                    className={`text-[16px] font-semibold leading-[1.45] m-0 break-words ${
+                      noteExpanded
+                        ? ''
+                        : isCompact
+                          ? 'line-clamp-2'
+                          : 'line-clamp-3'
                     }`}
                   >
                     {trimmedNote}
@@ -339,8 +348,10 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
             )}
           </div>
 
-          {/* Two 16:9 Chart Slots side-by-side (2 cols tablet/desktop, 1 col <= 480px) */}
-          <div className="grid grid-cols-1 min-[481px]:grid-cols-2 gap-3 pt-1">
+          {/* Two 16:9 Chart Slots side-by-side (Compact caps each at max-w-[330px] so row <= 340px!) */}
+          <div
+            className={`grid grid-cols-1 min-[481px]:grid-cols-2 ${isCompact ? 'gap-2.5 max-w-[680px]' : 'gap-3'} pt-0.5`}
+          >
             {chartSlots.map(({ slot, label, chart }) => {
               if (chart) {
                 return (
@@ -350,7 +361,7 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
                     data-testid={`bt-compare-chart-slot-${sideLetter.toLowerCase()}-${pairIndex}-${slot}`}
                     aria-label={`Open ${side.title} trade #${trade.orderNumber} ${label.toLowerCase()} chart`}
                     onClick={() => onOpenChart(side, trade, chart)}
-                    className="no-scale-active compare-chart-slot group relative w-full 2xl:min-w-[260px] aspect-[16/9] rounded-[12px] border-2 border-[#8B5E3C] bg-[#F0DED4] overflow-hidden p-0 text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5C3D2E]"
+                    className={`no-scale-active compare-chart-slot group relative w-full ${isCompact ? 'max-w-[330px]' : '2xl:min-w-[260px]'} aspect-[16/9] rounded-[12px] border-2 border-[#8B5E3C] bg-[#F0DED4] overflow-hidden p-0 text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5C3D2E]`}
                   >
                     <ChartImageSurface
                       chart={chart}
@@ -376,12 +387,12 @@ const TradeSlotCard: React.FC<TradeSlotCardProps> = React.memo(
                 <div
                   key={slot}
                   data-testid={`bt-compare-no-chart-${sideLetter.toLowerCase()}-${pairIndex}-${slot}`}
-                  className="relative w-full 2xl:min-w-[260px] aspect-[16/9] rounded-[12px] border-2 border-dashed border-[#8B5E3C]/55 bg-[#FFFBF2] flex flex-col items-center justify-center gap-1.5 text-[#8B5E3C]"
+                  className={`relative w-full ${isCompact ? 'max-w-[330px]' : '2xl:min-w-[260px]'} aspect-[16/9] rounded-[12px] border-2 border-dashed border-[#8B5E3C]/55 bg-[#FFFBF2] flex flex-col items-center justify-center gap-1 text-[#8B5E3C]`}
                 >
                   <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-lg bg-[#5C3D2E]/85 text-[#FFFBF2] font-heading text-[16px] font-bold uppercase leading-tight">
                     {label}
                   </span>
-                  <ImageIcon className="w-6 h-6 opacity-65 mt-4" />
+                  <ImageIcon className="w-5 h-5 opacity-65 mt-4" />
                   <span className="text-[16px] font-extrabold">No chart</span>
                 </div>
               );
@@ -403,6 +414,7 @@ interface PairRowProps {
   tintA: 'lavender' | 'peach' | 'blue';
   tintB: 'lavender' | 'peach' | 'blue';
   displayMode: CompareDisplayMode;
+  density: CompareDensity;
   scaling: CompareScalingInfo;
   onCompareChartsPair: (pairIndex0Based: number) => void;
   onOpenChart: (
@@ -421,6 +433,7 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
     tintA,
     tintB,
     displayMode,
+    density,
     scaling,
     onCompareChartsPair,
     onOpenChart,
@@ -430,7 +443,7 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
       Boolean(pair.tradeB?.entryChart || pair.tradeB?.resultChart);
 
     const isPaired = Boolean(pair.tradeA && pair.tradeB);
-    const usdDiffText = computePairUsdDiffText(pair, displayMode, scaling);
+    const usdDiffText = computePairUsdDiffForMode(pair, displayMode, scaling);
 
     let pillBgClass = 'bg-[#F0DED4] border-[#8B5E3C] text-[#5C3D2E]';
     let pillPrimary = 'Unpaired';
@@ -448,12 +461,15 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
 
     return (
       <div
+        id={`compare-pair-${pair.index}`}
+        data-pair-index={pair.index}
+        data-unpaired={isPaired ? 'false' : 'true'}
         data-testid={`bt-compare-pair-row-${pair.index}`}
-        style={{ animationDelay: `${Math.min(pairIdx0, 5) * 40}ms` }}
-        className="compare-stagger-in compare-pair-row-grid"
+        style={{ animationDelay: `${Math.min(pairIdx0, 5) * 35}ms` }}
+        className="compare-stagger-in compare-pair-row-grid scroll-mt-[76px]"
       >
         {/* Side A Card */}
-        <div className="flex flex-col">
+        <div className={isPaired ? 'flex flex-col' : 'flex flex-col justify-center'}>
           <TradeSlotCard
             trade={pair.tradeA}
             pairIndex={pair.index}
@@ -462,20 +478,20 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
             sideLetter="A"
             tint={tintA}
             displayMode={displayMode}
+            density={density}
             scaling={scaling}
             onOpenChart={onOpenChart}
           />
         </div>
 
-        {/* Center Connector Column (132px vertical on desktop, horizontal strip on tablet/phone) */}
-        <div className="relative flex lg:flex-col items-center justify-between lg:justify-center gap-2.5 px-3 py-2.5 lg:px-1 lg:py-3 rounded-2xl lg:rounded-none bg-[#FFFBF2] lg:bg-transparent border-2 lg:border-0 border-dashed border-[#8B5E3C]/50">
-          {/* Vertical dashed line behind desktop badges */}
+        {/* Center Connector Column (168px wide desktop, horizontal strip on tablet/phone) */}
+        <div className="relative flex lg:flex-col items-center justify-between lg:justify-center gap-2 px-3 py-2 lg:px-1 lg:py-2 rounded-2xl lg:rounded-none bg-[#FFFBF2] lg:bg-transparent border-2 lg:border-0 border-dashed border-[#8B5E3C]/50 self-stretch">
           <div
             aria-hidden="true"
             className="hidden lg:block absolute inset-y-2 left-1/2 -translate-x-1/2 border-l-2 border-dashed border-[#8B5E3C]/45 pointer-events-none"
           />
 
-          <span className="relative z-10 px-3 py-1 rounded-full bg-[#F0DED4] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold text-[#5C3D2E] tabular-nums shrink-0">
+          <span className="relative z-10 px-3 py-0.5 rounded-full bg-[#F0DED4] border-2 border-[#8B5E3C] font-heading text-[16px] font-bold text-[#5C3D2E] tabular-nums shrink-0">
             #{pair.index}
           </span>
 
@@ -497,7 +513,7 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
               data-testid={`bt-compare-charts-pair-${pair.index}`}
               onClick={() => onCompareChartsPair(pairIdx0)}
               aria-label={`Compare Pair #${pair.index} charts side by side`}
-              className="relative z-10 no-scale-active touch-btn min-h-[48px] lg:min-h-[44px] px-3 py-1.5 rounded-xl bg-[#E2DCEB] hover:bg-[#d5cce4] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              className="relative z-10 no-scale-active touch-btn min-h-[48px] lg:min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#E2DCEB] hover:bg-[#d5cce4] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
             >
               <Columns2 className="w-4 h-4 shrink-0" />
               <span>Charts</span>
@@ -506,7 +522,7 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
         </div>
 
         {/* Side B Card */}
-        <div className="flex flex-col">
+        <div className={isPaired ? 'flex flex-col' : 'flex flex-col justify-center'}>
           <TradeSlotCard
             trade={pair.tradeB}
             pairIndex={pair.index}
@@ -515,6 +531,7 @@ const ComparePairRow: React.FC<PairRowProps> = React.memo(
             sideLetter="B"
             tint={tintB}
             displayMode={displayMode}
+            density={density}
             scaling={scaling}
             onOpenChart={onOpenChart}
           />
@@ -536,32 +553,96 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
     tintB,
     pairs,
     displayMode,
+    density,
     scaling,
     onCompareChartsPair,
     onAddAnotherAttempt,
     onOpenViewerItems,
   }) => {
     const [showAllPairs, setShowAllPairs] = useState(false);
+    const [activePairNumber, setActivePairNumber] = useState<number>(1);
+    const pairsContainerRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
       setShowAllPairs(false);
-    }, [selectedDate, sideA.optionId, sideB.optionId]);
+      setActivePairNumber(pairs[0]?.index ?? 1);
+    }, [selectedDate, sideA.optionId, sideB.optionId, pairs]);
 
-    const handleOpenChart = (
-      side: CompareSideModel,
-      trade: CompareTradeCardModel,
-      chart: TradeChartAttachment
-    ) => {
-      onOpenViewerItems({
-        dateIso: selectedDate,
-        symbol: selectedSymbol,
-        attemptId: side.kind === 'attempt' ? side.optionId : '',
-        items: side.viewerItems,
-        initialTradeId: trade.viewerTrade.id,
-        initialSlot: chart.slot,
-        isReadOnlyJournal: side.kind === 'real',
+    // Highlight active pair chip in Pair Navigator as user scrolls
+    useEffect(() => {
+      const container = pairsContainerRef.current;
+      if (!container || pairs.length === 0 || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+      const scrollRoot = container.closest(
+        '[data-testid="backtest-page-root"]'
+      ) as Element | null;
+      const rowNodes = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-pair-index]')
+      );
+      if (rowNodes.length === 0) return;
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              const idx = Number(
+                (entry.target as HTMLElement).getAttribute('data-pair-index')
+              );
+              if (Number.isFinite(idx) && idx > 0) {
+                setActivePairNumber(idx);
+              }
+            }
+          }
+        },
+        {
+          root: scrollRoot,
+          rootMargin: '-90px 0px -60% 0px',
+          threshold: 0,
+        }
+      );
+
+      for (const el of rowNodes) observer.observe(el);
+      return () => observer.disconnect();
+    }, [pairs, showAllPairs, density]);
+
+    const handleJumpToPair = useCallback((pairIndex1Based: number) => {
+      if (pairIndex1Based > INITIAL_VISIBLE_PAIRS) {
+        setShowAllPairs(true);
+      }
+      setActivePairNumber(pairIndex1Based);
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        Boolean(
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        );
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById(`compare-pair-${pairIndex1Based}`);
+        el?.scrollIntoView({
+          behavior: prefersReduced ? 'auto' : 'smooth',
+          block: 'start',
+        });
       });
-    };
+    }, []);
+
+    const handleOpenChart = useCallback(
+      (
+        side: CompareSideModel,
+        trade: CompareTradeCardModel,
+        chart: TradeChartAttachment
+      ) => {
+        onOpenViewerItems({
+          dateIso: selectedDate,
+          symbol: selectedSymbol,
+          attemptId: side.kind === 'attempt' ? side.optionId : '',
+          items: side.viewerItems,
+          initialTradeId: trade.viewerTrade.id,
+          initialSlot: chart.slot,
+          isReadOnlyJournal: side.kind === 'real',
+        });
+      },
+      [onOpenViewerItems, selectedDate, selectedSymbol]
+    );
 
     const anyChartAcrossPairs = pairs.some(
       (p) =>
@@ -579,6 +660,7 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
       ? pairs
       : pairs.slice(0, INITIAL_VISIBLE_PAIRS);
     const hiddenCount = Math.max(0, pairs.length - visiblePairs.length);
+    const isCompact = density === 'compact';
 
     return (
       <section
@@ -586,10 +668,10 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
         data-testid="bt-compare-pairs-panel"
         className="paper-sheet overflow-hidden"
       >
-        {/* Section Header Bar */}
-        <div className="px-5 py-3.5 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
-            <h3 className="font-heading text-[20px] font-bold uppercase text-[#5C3D2E] m-0">
+        {/* 48px Section Header Bar */}
+        <div className="min-h-[48px] px-4 py-2 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+            <h3 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0">
               TRADE PAIRS ({pairs.length})
             </h3>
             <span className="text-[16px] font-bold text-[#8B5E3C]">
@@ -608,7 +690,7 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
                   )
                 }
                 aria-label="Compare charts side by side"
-                className="no-scale-active touch-btn min-h-[44px] px-4 rounded-xl bg-[#E2DCEB] hover:bg-[#d6cde5] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                className="no-scale-active touch-btn min-h-[40px] px-3.5 rounded-xl bg-[#E2DCEB] hover:bg-[#d6cde5] border-2 border-[#5C3D2E] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
                 <Columns2 className="w-4 h-4" />
                 <span>Compare charts</span>
@@ -619,7 +701,7 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
                 type="button"
                 onClick={() => onAddAnotherAttempt(selectedDate, selectedSymbol)}
                 aria-label="Add another practice attempt"
-                className="no-scale-active touch-btn min-h-[44px] px-4 rounded-xl bg-[#FFFDF7] hover:bg-[#E2DCEB]/60 border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="no-scale-active touch-btn min-h-[40px] px-3.5 rounded-xl bg-[#FFFDF7] hover:bg-[#E2DCEB]/60 border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add attempt</span>
@@ -628,12 +710,59 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
           </div>
         </div>
 
-        {/* Pairs List (NO inner scroll box — normal page flow, 20px row gap) */}
-        <div className="p-4 sm:p-5 space-y-5">
+        {/* PHASE 1d: PAIR NAVIGATOR CHIPS (44px tall, wrapping, arrow + words, highlights active pair) */}
+        {pairs.length > 0 && (
+          <nav
+            aria-label="Jump to trade pair"
+            data-testid="bt-compare-pair-navigator"
+            className="px-4 py-2 bg-[#FAF4E8] border-b-2 border-[#8B5E3C]/35 flex flex-wrap items-center gap-2"
+          >
+            {pairs.map((pair) => {
+              const isActive = activePairNumber === pair.index;
+              const chipText = formatPairNavigatorChipText(
+                pair,
+                displayMode,
+                scaling
+              );
+              const isPaired = Boolean(pair.tradeA && pair.tradeB);
+              const toneClass = !isPaired
+                ? 'bg-[#F0DED4] text-[#5C3D2E]'
+                : pair.tone === 'good'
+                  ? 'bg-[#BFE3C0]/75 text-[#14532d]'
+                  : pair.tone === 'bad'
+                    ? 'bg-[#F5B8B0]/75 text-[#7f1d1d]'
+                    : 'bg-[#F0DED4] text-[#5C3D2E]';
+              return (
+                <button
+                  key={pair.index}
+                  type="button"
+                  data-testid={`bt-compare-nav-pair-${pair.index}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  aria-label={`Jump to pair ${pair.index}: ${chipText}`}
+                  onClick={() => handleJumpToPair(pair.index)}
+                  className={`no-scale-active min-h-[44px] px-3.5 py-1.5 rounded-xl text-[16px] font-extrabold tabular-nums whitespace-nowrap cursor-pointer transition-colors ${toneClass} ${
+                    isActive
+                      ? 'border-2 border-[#5C3D2E] ring-2 ring-[#5C3D2E]/30'
+                      : 'border border-[#8B5E3C] opacity-85 hover:opacity-100'
+                  }`}
+                >
+                  {chipText}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        {/* Pairs List (opacity-only transition on density change, NO inner scroll box) */}
+        <div
+          key={density}
+          ref={pairsContainerRef}
+          className={`compare-density-fade ${isCompact ? 'p-3 space-y-3' : 'p-4 space-y-4'}`}
+        >
           {pairs.length === 0 ? (
             <div
               data-testid="bt-compare-no-trades-both"
-              className="p-10 rounded-2xl border-2 border-dashed border-[#8B5E3C]/50 bg-[#FFFBF2] text-center space-y-2"
+              className="p-8 rounded-2xl border-2 border-dashed border-[#8B5E3C]/50 bg-[#FFFBF2] text-center space-y-2"
             >
               <div className="font-heading text-[20px] font-bold uppercase text-[#5C3D2E]">
                 No trades on either side
@@ -656,6 +785,7 @@ export const CompareTradePairs: React.FC<CompareTradePairsProps> = React.memo(
                   tintA={tintA}
                   tintB={tintB}
                   displayMode={displayMode}
+                  density={density}
                   scaling={scaling}
                   onCompareChartsPair={onCompareChartsPair}
                   onOpenChart={handleOpenChart}

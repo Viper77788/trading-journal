@@ -67,13 +67,13 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
           style={{ contain: 'none' }}
           className="compare-verdict-band relative z-20"
         >
-          {/* LEFT (~60% on >= 1280px): 20px Headline + 3 Big Tiles (96px tall, 32px value) */}
+          {/* LEFT (~60% on >= 1280px): 20px Headline + 3 Big Tiles (~88px tall, 32px value) */}
           <div
             style={{ contain: 'none' }}
-            className="paper-sheet p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-visible"
+            className="paper-sheet p-3.5 flex flex-col justify-between gap-2.5 overflow-visible"
           >
-            <div className="flex flex-wrap items-start justify-between gap-2.5">
-              <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 space-y-0.5">
                 <p
                   data-testid="bt-compare-verdict-sentence"
                   aria-live="polite"
@@ -94,7 +94,7 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
               {showDayKnownBadge && (
                 <span
                   data-testid="bt-compare-honesty-chip"
-                  className="px-3 py-1 rounded-full bg-[#F7E2A0] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 shrink-0"
+                  className="px-3 py-0.5 rounded-full bg-[#F7E2A0] border-2 border-[#8B5E3C] text-[16px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1.5 shrink-0"
                 >
                   <AlertTriangle className="w-4 h-4 text-[#8B5E3C] shrink-0" />
                   <span>Day already known</span>
@@ -102,8 +102,8 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
               )}
             </div>
 
-            {/* 3 Big Labelled Tiles in one row (each ~96px tall, 32px bold value, 16px caption) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* 3 Big Labelled Tiles in one row (each ~88px tall, 32px bold value, 16px caption) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {tiles.map((tile, tileIdx) => {
                 const isPinned = pinnedTipKey === tile.key;
                 const isTipOpen = isPinned || hoveredTipKey === tile.key;
@@ -114,7 +114,7 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
                     data-testid={`bt-compare-tile-${tile.key}`}
                     data-tone={tile.tone}
                     style={{ animationDelay: `${tileIdx * 40}ms` }}
-                    className={`compare-stagger-in relative min-h-[96px] p-3.5 rounded-2xl border-2 flex flex-col justify-between gap-1.5 ${tileSurfaceClass(tile.tone)}`}
+                    className={`compare-stagger-in relative min-h-[84px] px-3 py-2.5 rounded-2xl border-2 flex flex-col justify-between gap-1 ${tileSurfaceClass(tile.tone)}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] leading-tight">
@@ -183,15 +183,15 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
             aria-label="Why the gap"
             className="paper-sheet flex flex-col overflow-hidden"
           >
-            <div className="px-4 py-2.5 bg-[#E8E0A9] border-b-2 border-[#8B5E3C] flex items-center gap-2 shrink-0">
+            <div className="min-h-[42px] px-4 py-2 bg-[#E8E0A9] border-b-2 border-[#8B5E3C] flex items-center gap-2 shrink-0">
               <Lightbulb className="w-5 h-5 text-[#5C3D2E] shrink-0" />
               <h3 className="font-heading text-[18px] font-bold uppercase text-[#5C3D2E] m-0">
                 WHY THE GAP
               </h3>
             </div>
-            <div className="p-4 flex-1 flex flex-col justify-center">
+            <div className="px-4 py-3 flex-1 flex flex-col justify-center">
               {whyGapBullets.length > 0 ? (
-                <ul className="m-0 p-0 space-y-2.5 list-none">
+                <ul className="m-0 p-0 space-y-1.5 list-none">
                   {whyGapBullets.slice(0, 4).map((bullet, i) => (
                     <li
                       key={i}

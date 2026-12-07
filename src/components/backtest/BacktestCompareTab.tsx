@@ -22,6 +22,7 @@ import { DayRecord } from '../../types/day';
 import { AccountSettings } from '../../types/settings';
 import { TradeChartSlot } from '../../types/trade';
 import {
+  CompareDensity,
   CompareDisplayMode,
   ComparePeriodMode,
   CompareSideModel,
@@ -30,6 +31,9 @@ import {
   buildEmptyCompareSide,
   computeCompareModel,
   computePeriodCompare,
+  readStoredCompareDensity,
+  resolveCompareDensity,
+  writeStoredCompareDensity,
 } from '../../utils/compareEngine';
 import { formatReadableDate } from '../../utils/formatters';
 import { Z_INDEX } from '../Overlay';
@@ -258,6 +262,9 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
     );
     const [periodSymbol, setPeriodSymbol] = useState<string>('ALL');
     const [displayMode, setDisplayMode] = useState<CompareDisplayMode>('r');
+    const [userDensity, setUserDensity] = useState<CompareDensity | null>(() =>
+      readStoredCompareDensity()
+    );
     const [swapNonce, setSwapNonce] = useState<number>(0);
 
     // Popovers, tooltips, sticky shadow, jump link highlight
@@ -531,6 +538,16 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
       if (!sideA || !sideB) return null;
       return computeCompareModel(sideA, sideB, displayMode);
     }, [sideA, sideB, displayMode]);
+
+    const effectiveDensity = useMemo<CompareDensity>(
+      () => resolveCompareDensity(userDensity, compareModel?.pairs.length ?? 0),
+      [userDensity, compareModel?.pairs.length]
+    );
+
+    const handleSelectDensity = useCallback((next: CompareDensity) => {
+      setUserDensity(next);
+      writeStoredCompareDensity(next);
+    }, []);
 
     const allBacktestSymbols = useMemo(() => {
       const s = new Set<string>();
@@ -969,7 +986,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 )}
               </div>
 
-              {/* Non-sticky screens (< 1024px): one-line mode explanation right below mode switch */}
+              {/* Non-sticky screens (< 1024px): one-line mode explanation + Density switch under mode switch */}
               {compareModel && (
                 <p
                   data-testid="bt-compare-mode-desc"
@@ -978,6 +995,40 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                   {compareModel.modeDescription}
                 </p>
               )}
+
+              {/* Density Switch (44px tall, Comfortable | Compact) — in sticky bar on desktop, under mode switch on tablet/phone */}
+              <div
+                role="group"
+                aria-label="Card density"
+                data-testid="bt-compare-density-control"
+                className="w-full lg:w-auto h-[44px] p-0.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] grid grid-cols-2 lg:inline-flex items-center gap-0.5 shrink-0"
+              >
+                {(
+                  [
+                    { id: 'comfortable', label: 'Comfortable' },
+                    { id: 'compact', label: 'Compact' },
+                  ] as Array<{ id: CompareDensity; label: string }>
+                ).map((opt) => {
+                  const active = effectiveDensity === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`bt-compare-density-${opt.id}`}
+                      aria-pressed={active}
+                      aria-label={`${opt.label} card density`}
+                      onClick={() => handleSelectDensity(opt.id)}
+                      className={`no-scale-active h-[36px] px-3 rounded-lg text-[16px] font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#F0DED4] border border-[#5C3D2E] text-[#5C3D2E]'
+                          : 'text-[#8B5E3C] hover:text-[#5C3D2E]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
 
               {/* Desktop jump links: Trades & Numbers */}
               <nav
@@ -1022,18 +1073,18 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
           )}
         </header>
 
-        {/* PHASE 1c: SIDES CARD (DAY mode only) — ONE row from 600px up, stacked below 600px */}
+        {/* PHASE 1c + 1f: SIDES CARD (DAY mode only, compact vertical padding 12px) */}
         {periodMode === 'day' && sideA && sideB && (
           <section
             aria-label="Choose sides to compare"
             data-testid="bt-compare-sides-card"
-            className="paper-sheet p-3.5 sm:p-4"
+            className="paper-sheet px-3.5 py-2.5"
           >
             <div key={swapNonce} className="compare-swap-enter compare-sides-grid">
               {/* Side A Selector & Account Chip */}
               <div
                 data-testid="bt-compare-header-a"
-                className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2"
+                className="p-2.5 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-1.5"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -1117,7 +1168,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
               {/* Side B Selector & Account Chip */}
               <div
                 data-testid="bt-compare-header-b"
-                className="p-3 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-2"
+                className="p-2.5 rounded-2xl bg-[#FFFBF2] border-2 border-[#8B5E3C] space-y-1.5"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -1212,7 +1263,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-3.5">
             {/* PHASE 1d: VERDICT BAND (60% Left: Headline + 3 Tiles | 40% Right: WHY THE GAP) */}
             <CompareVerdictStrip
               sentence={compareModel.verdictSentence}
@@ -1239,6 +1290,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 tintB={tintB}
                 pairs={compareModel.pairs}
                 displayMode={displayMode}
+                density={effectiveDensity}
                 scaling={compareModel.scaling}
                 onCompareChartsPair={(idx) => setChartComparePairIdx(idx)}
                 onAddAnotherAttempt={onAddAnotherAttempt}
@@ -1246,7 +1298,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
               />
             </div>
 
-            {/* FULL-WIDTH NUMBERS SECTION (no inner scroll box; upgraded to 2x2 cards in Phase 3) */}
+            {/* FULL-WIDTH NUMBERS SECTION (no inner scroll box) */}
             <div
               id="compare-section-numbers"
               ref={numbersSectionRef}
@@ -1258,6 +1310,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 rows={compareModel.rows}
                 tintA={tintA}
                 tintB={tintB}
+                density={effectiveDensity}
               />
             </div>
           </div>

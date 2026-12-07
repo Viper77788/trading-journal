@@ -1354,8 +1354,21 @@ input[type='range'].touch-slider::-moz-range-thumb {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow: visible;
+}
+
+@keyframes compareDensityFade {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.compare-density-fade {
+  animation: compareDensityFade 160ms ease-out;
 }
 
 /* Slim Sticky Bar (Desktop >= 1024px ONLY, 60px tall, solid cream, no blur) */
@@ -1430,7 +1443,7 @@ input[type='range'].touch-slider::-moz-range-thumb {
   }
 }
 
-/* Trade Pairs Row Grid (Phase 2 ready): equal-height A | 132px connector | B */
+/* Trade Pairs Row Grid: equal-height A | 168px connector | B (unpaired rows align-items: center for slim empty card) */
 .compare-pair-row-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1438,10 +1451,14 @@ input[type='range'].touch-slider::-moz-range-thumb {
   align-items: stretch;
 }
 
+.compare-pair-row-grid[data-unpaired='true'] {
+  align-items: center;
+}
+
 @media (min-width: 1024px) {
   .compare-pair-row-grid {
     grid-template-columns: minmax(0, 1fr) 168px minmax(0, 1fr);
-    gap: 16px;
+    gap: 14px;
   }
 }
 
@@ -1526,7 +1543,8 @@ input[type='range'].touch-slider::-moz-range-thumb {
   .compare-chart-magnifier,
   .compare-sticky-shadow,
   .compare-swap-enter,
-  .compare-stagger-in {
+  .compare-stagger-in,
+  .compare-density-fade {
     transition: none !important;
     animation: none !important;
     transform: none !important;
