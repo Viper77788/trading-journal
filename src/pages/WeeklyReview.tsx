@@ -47,6 +47,7 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
+import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
 import { TradeEntry, MistakeTag, TradeChartSlot } from '../types/trade';
 import {
@@ -2751,6 +2752,7 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
     );
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
     const [chartsOnlyMode, setChartsOnlyMode] = useState(false);
+    const weekSubTabsRef = useRef<HTMLDivElement | null>(null);
 
     const handleSelectSubTab = useCallback((nextTab: WeekSubTabId) => {
       rememberedSubTabInSession = nextTab;
@@ -3029,10 +3031,11 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
             {/* Right / Row 2 on Tablet: 4 Sub-Tabs + Tablet 48px Icon Buttons for "Charts only" and "Open on TODAY" */}
             <div className="flex flex-wrap items-center justify-between gap-1.5 w-full xl:w-auto">
               <div
+                ref={weekSubTabsRef}
                 role="tablist"
                 aria-label="Weekly review sub-tabs"
                 data-testid="week-subtabs-bar"
-                className="flex flex-wrap items-center gap-1.5"
+                className="relative flex flex-wrap items-center gap-1.5"
               >
                 {SUB_TABS.map((tab) => {
                   const isActive = activeSubTab === tab.id;
@@ -3057,6 +3060,11 @@ export const WeeklyReview: React.FC<WeeklyReviewProps> = React.memo(
                     </button>
                   );
                 })}
+                <SlidingTabMarker
+                  containerRef={weekSubTabsRef}
+                  activeSelector={`[data-testid="week-subtab-${activeSubTab}"]`}
+                  activeKey={activeSubTab}
+                />
               </div>
 
               {/* Tablet (< 1280px) 48px icon buttons for "Charts only" and "Open on TODAY" when on DAY REVIEW */}

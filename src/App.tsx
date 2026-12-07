@@ -12,6 +12,7 @@ import { Sidebar, NavPageId } from './components/Sidebar';
 import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { Overlay, OverlayHeader } from './components/Overlay';
 import { LiveThemeProvider } from './contexts/LiveThemeContext';
+import { LiveAmbientLayer } from './components/live/LiveAmbientLayer';
 import { writeLiveThemeMirror } from './utils/liveThemeStorage';
 import { isLiveThemeEnabled } from './types/settings';
 import { DailyTracker } from './pages/DailyTracker';
@@ -376,6 +377,7 @@ export default function App() {
       serverEnabled={isLiveThemeEnabled(settings)}
       hasLoadedFromServer={hasLoadedSettings}
     >
+      <LiveAmbientLayer />
       <div className="app-viewport-shell" data-layout={effectiveLayout}>
       {/* Soft Toast Notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

@@ -187,7 +187,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
         {/* Compact 2-column layout designed to fit at 1920x1080 / 80% zoom without page scroll */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* LEFT COLUMN (7/12): LIVE ACCOUNT + BACKTEST (PRACTICE MODE) */}
-          <div className="lg:col-span-7 space-y-3">
+          <div className="lg:col-span-7 space-y-3 live-stagger-group">
             <AccountProfileCard
               kind="live"
               settings={settings}
@@ -223,8 +223,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
             </section>
           </div>
 
-          {/* RIGHT COLUMN (5/12): Max Trades, Layout, Print + Auto-lock, Export Backup */}
-          <div className="lg:col-span-5 space-y-2.5">
+          {/* RIGHT COLUMN (5/12): Max Trades, Layout, Print + Live Theme + Auto-lock, Export Backup */}
+          <div className="lg:col-span-5 space-y-2.5 live-stagger-group">
             {/* Max Trades / Day */}
             <div className="p-3 rounded-xl bg-[#F8D0CC] border-2 border-[#8B5E3C] flex items-center justify-between gap-3">
               <div>

@@ -25,6 +25,7 @@ import {
 } from '../utils/backtestBackup';
 import { downloadBacktestChartsZip } from '../utils/chartStorage';
 import { Z_INDEX } from '../components/Overlay';
+import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
 import { BacktestRestoreModal } from '../components/backtest/BacktestRestoreModal';
 import {
   BacktestAttempt,
@@ -592,7 +593,7 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
           ref={subTabsTrackRef}
           role="tablist"
           aria-label="Backtest sections"
-          className="phone-nav-scroll-track flex items-center gap-1.5 shrink-0"
+          className="phone-nav-scroll-track relative flex items-center gap-1.5 shrink-0"
         >
           {SUB_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -616,6 +617,11 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
               </button>
             );
           })}
+          <SlidingTabMarker
+            containerRef={subTabsTrackRef}
+            activeSelector={`[data-testid="backtest-subtab-${subTab}"]`}
+            activeKey={subTab}
+          />
         </div>
 
         {/* Right side: Honest Sync Status Chip + Small Sync Icon Button + Practice Mode Chip */}
@@ -840,7 +846,10 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       )}
 
       {/* SUB-TAB BODY — show skeleton ONLY on very first load, NEVER on silent/manual refresh */}
-      <div className="backtest-subtab-body flex-1 min-h-0 overflow-hidden">
+      <div
+        key={subTab}
+        className="backtest-subtab-body live-subtab-enter flex-1 min-h-0 overflow-hidden"
+      >
         {isLoadingBacktests && !hasLoadedBacktestsOnce && subTab !== 'compare' ? (
           subTab === 'days' ? (
             <div className="paper-sheet h-full flex flex-col overflow-hidden">

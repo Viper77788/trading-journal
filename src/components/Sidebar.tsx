@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { SyncStatus } from '../hooks/useTrades';
+import { SlidingTabMarker } from './live/SlidingTabMarker';
 
 export type NavPageId =
   | 'tracker'
@@ -91,6 +92,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     const activeTabMeta = tabs.find((t) => t.id === activePage) || tabs[0];
     const navTrackRef = useRef<HTMLDivElement | null>(null);
+    const mainNavRef = useRef<HTMLElement | null>(null);
 
     // Phone <= 480px only: auto-scroll active top nav tab into view
     useEffect(() => {
@@ -171,8 +173,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
               className="phone-nav-scroll-track flex items-center gap-1 lg:gap-1.5"
             >
             <nav
+              ref={mainNavRef}
               aria-label="Main navigation"
-              className="flex items-center gap-1 lg:gap-1.5"
+              className="relative flex items-center gap-1 lg:gap-1.5"
             >
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -197,6 +200,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   </button>
                 );
               })}
+              <SlidingTabMarker
+                containerRef={mainNavRef}
+                activeSelector={`[data-testid="nav-tab-${activePage}"]`}
+                activeKey={activePage}
+              />
             </nav>
 
             {userEmail && (
