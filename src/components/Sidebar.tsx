@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   CalendarCheck,
   BarChart2,
@@ -90,6 +90,26 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     ];
 
     const activeTabMeta = tabs.find((t) => t.id === activePage) || tabs[0];
+    const navTrackRef = useRef<HTMLDivElement | null>(null);
+
+    // Phone <= 480px only: auto-scroll active top nav tab into view
+    useEffect(() => {
+      if (typeof window === 'undefined' || window.innerWidth > 480) return;
+      const track = navTrackRef.current;
+      if (!track) return;
+      const activeEl = track.querySelector<HTMLElement>(
+        `[data-testid="nav-tab-${activePage}"]`
+      );
+      if (!activeEl) return;
+      const prefersReduced = Boolean(
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      );
+      activeEl.scrollIntoView({
+        inline: 'nearest',
+        block: 'nearest',
+        behavior: prefersReduced ? 'auto' : 'smooth',
+      });
+    }, [activePage]);
 
     return (
       <header className="no-print app-header-shell w-full px-3 pt-2 pb-0 shrink-0">
@@ -144,8 +164,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             )}
           </div>
 
-          {/* Right: 6 Pastel Tabs + User Email (2xl+) + Log out Button (fits cleanly at 744px, 1280px, and 1920px) */}
-          <div className="flex items-center gap-1 lg:gap-1.5 shrink-0">
+          {/* Right: 6 Pastel Tabs + User Email (2xl+) + Log out Button (scroll-snap + fade hint ONLY <= 480px) */}
+          <div className="phone-nav-scroll-wrap flex items-center gap-1 lg:gap-1.5 shrink-0">
+            <div
+              ref={navTrackRef}
+              className="phone-nav-scroll-track flex items-center gap-1 lg:gap-1.5"
+            >
             <nav
               aria-label="Main navigation"
               className="flex items-center gap-1 lg:gap-1.5"
@@ -195,6 +219,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
               <LogOut className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 stroke-[2.3]" />
               <span className="hidden xl:inline">Log out</span>
             </button>
+            </div>
           </div>
         </div>
       </header>

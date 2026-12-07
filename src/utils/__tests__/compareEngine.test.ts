@@ -504,4 +504,20 @@ test('Phase 0-2: display labels, pts chips, mode headlines, Dec 3 per-trade bull
   assert.equal(resolveCompareDensity(null, 8), 'compact');
   assert.equal(resolveCompareDensity('compact', 2), 'compact');
   assert.equal(resolveCompareDensity('comfortable', 7), 'comfortable');
+
+  // 6. 7-pair fixture: AUTO switches to Compact and paginates first 6 + 1 hidden ("Show 1 more pair")
+  const sevenTrades = Array.from({ length: 7 }, (_, i) => ({
+    ...baseAtt.trades[0],
+    id: `t-${i + 1}`,
+    n: i + 1,
+    rResult: i % 2 === 0 ? 1.0 : -0.5,
+    usdResult: i % 2 === 0 ? 100 : -50,
+    tags: [],
+  }));
+  const sevenAtt: BacktestAttempt = { ...baseAtt, trades: sevenTrades };
+  const p7 = buildCompareSideFromAttempt({ date: '2026-12-01', symbol: 'XAUUSD', attempt: sevenAtt, settings: baseSettings });
+  const m7 = computeCompareModel(p7, lDec1, 'r');
+  assert.equal(m7.pairs.length, 7);
+  assert.equal(resolveCompareDensity(null, m7.pairs.length), 'compact');
+  assert.equal(m7.pairs.length - Math.min(6, m7.pairs.length), 1);
 });

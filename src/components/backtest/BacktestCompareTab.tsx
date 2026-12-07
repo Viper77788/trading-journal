@@ -935,10 +935,22 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                 >
                   {(
                     [
-                      { id: 'r', label: 'R (fair)' },
-                      { id: 'dollars', label: '$ own account' },
-                      { id: 'scaled', label: scaledShortLabel },
-                    ] as Array<{ id: CompareDisplayMode; label: string }>
+                      { id: 'r', label: 'R (fair)', shortLabel: 'R fair' },
+                      {
+                        id: 'dollars',
+                        label: '$ own account',
+                        shortLabel: '$ own',
+                      },
+                      {
+                        id: 'scaled',
+                        label: scaledShortLabel,
+                        shortLabel: 'Scaled',
+                      },
+                    ] as Array<{
+                      id: CompareDisplayMode;
+                      label: string;
+                      shortLabel: string;
+                    }>
                   ).map((opt) => {
                     const active = displayMode === opt.id;
                     return (
@@ -949,13 +961,16 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
                         aria-pressed={active}
                         aria-label={`Display mode ${opt.label}`}
                         onClick={() => setDisplayMode(opt.id)}
-                        className={`no-scale-active h-[38px] px-2.5 sm:px-3.5 rounded-lg text-[16px] font-extrabold cursor-pointer transition-colors whitespace-nowrap truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5C3D2E] ${
+                        className={`no-scale-active h-[38px] px-2 sm:px-3.5 rounded-lg text-[16px] font-extrabold cursor-pointer transition-colors whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5C3D2E] ${
                           active
                             ? 'bg-[#E2DCEB] border border-[#5C3D2E] text-[#5C3D2E]'
                             : 'text-[#8B5E3C] hover:text-[#5C3D2E]'
                         }`}
                       >
-                        {opt.label}
+                        <span className="max-[480px]:hidden">{opt.label}</span>
+                        <span className="hidden max-[480px]:inline">
+                          {opt.shortLabel}
+                        </span>
                       </button>
                     );
                   })}

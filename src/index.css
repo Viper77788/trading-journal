@@ -194,6 +194,51 @@ button:active:not(:disabled):not(.no-scale-active) {
   }
 }
 
+/* Phone (<= 480px ONLY): horizontal scroll-snap + right-edge fade "more" hint for top nav & Backtest subtabs */
+@media (max-width: 480px) {
+  .phone-nav-scroll-wrap {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden !important;
+  }
+
+  .phone-nav-scroll-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 30px;
+    pointer-events: none;
+    background: linear-gradient(
+      to right,
+      rgba(255, 253, 247, 0),
+      rgba(255, 253, 247, 0.96) 75%,
+      #fffdf7 100%
+    );
+    z-index: 5;
+  }
+
+  .phone-nav-scroll-track {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-right: 28px;
+  }
+
+  .phone-nav-scroll-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phone-nav-scroll-track button {
+    scroll-snap-align: start;
+  }
+}
+
 /* Fast 140ms CSS Opacity/Translate Tab Fade (§4) */
 @keyframes tabFadeIn {
   from {

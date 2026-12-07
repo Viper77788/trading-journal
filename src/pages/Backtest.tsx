@@ -244,6 +244,26 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   const [isZippingCharts, setIsZippingCharts] = useState<boolean>(false);
   const [isRestoreOpen, setIsRestoreOpen] = useState<boolean>(false);
   const backupMenuRef = useRef<HTMLDivElement | null>(null);
+  const subTabsTrackRef = useRef<HTMLDivElement | null>(null);
+
+  // Phone <= 480px only: auto-scroll active Backtest sub-tab into view
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth > 480) return;
+    const track = subTabsTrackRef.current;
+    if (!track) return;
+    const activeEl = track.querySelector<HTMLElement>(
+      `[data-testid="backtest-subtab-${subTab}"]`
+    );
+    if (!activeEl) return;
+    const prefersReduced = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+    activeEl.scrollIntoView({
+      inline: 'nearest',
+      block: 'nearest',
+      behavior: prefersReduced ? 'auto' : 'smooth',
+    });
+  }, [subTab]);
 
   const btSettings: BacktestSettings = useMemo(
     () => ({
@@ -566,12 +586,13 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
       {/* FIXED 48px SUB-TAB ROW with Honest Status Chip, Sync, Backup Menu & Practice Chip */}
       <div
         data-testid="backtest-subtabs-bar"
-        className="backtest-subtabs-sticky-row h-[48px] min-h-[48px] shrink-0 px-2 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 overflow-visible relative"
+        className="backtest-subtabs-sticky-row phone-nav-scroll-wrap h-[48px] min-h-[48px] shrink-0 px-2 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 overflow-visible relative"
       >
         <div
+          ref={subTabsTrackRef}
           role="tablist"
           aria-label="Backtest sections"
-          className="flex items-center gap-1.5 shrink-0"
+          className="phone-nav-scroll-track flex items-center gap-1.5 shrink-0"
         >
           {SUB_TABS.map((tab) => {
             const Icon = tab.icon;
