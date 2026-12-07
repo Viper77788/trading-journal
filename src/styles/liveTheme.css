@@ -125,6 +125,125 @@
 }
 
 /* ==========================================================================
+   AURORA PHASE 2: 4-LAYER FLOWING SILK RIBBONS (GPU transform & opacity only)
+   - Strictly scoped under [data-live='on'][data-live-style='aurora']
+   - Zero blur filter, zero mix-blend-mode, zero layout/paint
+   ========================================================================== */
+[data-live='on'][data-live-style='aurora'] .live-aurora-layer {
+  opacity: var(--live-ribbon-opacity);
+  transition: opacity 260ms var(--live-ease);
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-plane {
+  position: absolute;
+  width: 120vw;
+  height: 120vh;
+  left: -10vw;
+  top: -10vh;
+  pointer-events: none;
+  will-change: transform;
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-plane-1 {
+  animation: liveAuroraDrift1 38s ease-in-out -6s infinite alternate;
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-plane-2 {
+  animation: liveAuroraDrift2 46s ease-in-out -17s infinite alternate;
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-plane-3 {
+  animation: liveAuroraDrift3 54s ease-in-out -29s infinite alternate;
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-plane-4 {
+  animation: liveAuroraDrift4 62s ease-in-out -41s infinite alternate;
+}
+
+[data-live='on'][data-live-style='aurora'] .live-aurora-lightband {
+  position: absolute;
+  width: 140vw;
+  height: 140vh;
+  left: -20vw;
+  top: -20vh;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background: linear-gradient(
+    122deg,
+    rgba(255, 253, 247, 0) 34%,
+    rgba(255, 253, 247, 0.85) 50%,
+    rgba(255, 253, 247, 0) 66%
+  );
+  animation: liveAuroraLightBand 24s ease-in-out -9s infinite alternate;
+}
+
+@keyframes liveAuroraDrift1 {
+  from {
+    transform: translate3d(-3.5%, 2.5%, 0) rotate(-2.5deg) scale(1);
+  }
+  to {
+    transform: translate3d(3.5%, -2.5%, 0) rotate(2.5deg) scale(1.055);
+  }
+}
+
+@keyframes liveAuroraDrift2 {
+  from {
+    transform: translate3d(3.5%, -2%, 0) rotate(3deg) scale(1.05);
+  }
+  to {
+    transform: translate3d(-3.5%, 3%, 0) rotate(-3deg) scale(1);
+  }
+}
+
+@keyframes liveAuroraDrift3 {
+  from {
+    transform: translate3d(-3%, -3%, 0) rotate(-3.5deg) scale(1.01);
+  }
+  to {
+    transform: translate3d(3.5%, 2.5%, 0) rotate(3.5deg) scale(1.06);
+  }
+}
+
+@keyframes liveAuroraDrift4 {
+  from {
+    transform: translate3d(3%, 3%, 0) rotate(2.5deg) scale(1.04);
+  }
+  to {
+    transform: translate3d(-3.5%, -2.5%, 0) rotate(-2.5deg) scale(1);
+  }
+}
+
+@keyframes liveAuroraLightBand {
+  from {
+    transform: translate3d(-16%, 8%, 0);
+    opacity: 0.12;
+  }
+  to {
+    transform: translate3d(16%, -8%, 0);
+    opacity: 0.22;
+  }
+}
+
+/* Reduced motion: freeze AURORA into ONE calm still wash (zero movement) */
+:root[data-live='on'][data-live-reduced='true'] .live-aurora-plane,
+:root[data-live='on'][data-live-reduced='true'] .live-aurora-lightband {
+  animation: none !important;
+}
+
+:root[data-live='on'][data-live-reduced='true'] *,
+:root[data-live='on'][data-live-reduced='true'] *::before,
+:root[data-live='on'][data-live-reduced='true'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ==========================================================================
    PHASE 2B: HEADING-BAR SHINE (soft white sheen every 14s, max 4 bars)
    ========================================================================== */
 [data-live='on'] [data-live-shine-slot] {
