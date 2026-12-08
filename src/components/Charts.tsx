@@ -718,6 +718,9 @@ interface MistakeBarChartProps {
 
 export const MistakeBarChart: React.FC<MistakeBarChartProps> = React.memo(
   ({ data, isAnimationActive = true }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
+
     if (data.length === 0) {
       return (
         <div className="flex-1 h-[190px] flex items-center justify-center text-[16px] font-bold text-[#8B5E3C] text-center px-3">
@@ -726,9 +729,6 @@ export const MistakeBarChart: React.FC<MistakeBarChartProps> = React.memo(
       );
     }
 
-    // §3: Show a label for EVERY bar (interval={0}), use a fixed row height of ~34px per bar
-    // with the chart height growing with the number of bars (and panel scrolling inside the card if needed),
-    // and widen the label area so names like "Moved Stop Loss" and "Revenge Trade" fit cleanly.
     const chartHeightPx = Math.max(190, data.length * 34 + 28);
 
     return (
@@ -749,39 +749,64 @@ export const MistakeBarChart: React.FC<MistakeBarChartProps> = React.memo(
             >
               <CartesianGrid
                 strokeDasharray="4 4"
-                stroke="rgba(139, 94, 60, 0.25)"
+                stroke={
+                  darkChart
+                    ? 'rgba(255, 255, 255, 0.12)'
+                    : 'rgba(139, 94, 60, 0.25)'
+                }
               />
               <XAxis
                 type="number"
                 allowDecimals={false}
                 domain={[0, (dataMax: number) => Math.max(dataMax, 2)]}
-                stroke="#5C3D2E"
-                tick={{ fill: '#5C3D2E', fontSize: 13, fontWeight: 700 }}
+                stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
+                tick={{
+                  fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                  fontSize: 13,
+                  fontWeight: 700,
+                }}
               />
               <YAxis
                 type="category"
                 dataKey="name"
                 interval={0}
                 width={136}
-                stroke="#5C3D2E"
-                tick={{ fill: '#5C3D2E', fontSize: 13.5, fontWeight: 700 }}
+                stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
+                tick={{
+                  fill: darkChart ? '#F8FAFC' : '#5C3D2E',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                }}
               />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: '#FFFDF7',
-                  borderColor: '#8B5E3C',
-                  borderWidth: '2px',
-                  borderRadius: '12px',
-                  fontSize: '16px',
-                  fontWeight: 700,
-                  color: '#5C3D2E',
-                }}
+                contentStyle={
+                  darkChart
+                    ? {
+                        backgroundColor: 'rgba(8, 13, 24, 0.94)',
+                        borderColor: 'rgba(248, 113, 113, 0.55)',
+                        borderWidth: '1.5px',
+                        borderRadius: '12px',
+                        fontSize: '16px',
+                        fontWeight: 700,
+                        color: '#F8FAFC',
+                      }
+                    : {
+                        backgroundColor: '#FFFDF7',
+                        borderColor: '#8B5E3C',
+                        borderWidth: '2px',
+                        borderRadius: '12px',
+                        fontSize: '16px',
+                        fontWeight: 700,
+                        color: '#5C3D2E',
+                      }
+                }
+                itemStyle={darkChart ? { color: '#FCA5A5' } : undefined}
               />
               <Bar
                 dataKey="count"
                 name="Times happened"
-                stroke="#8B5E3C"
-                strokeWidth={2}
+                stroke={darkChart ? 'rgba(255, 255, 255, 0.32)' : '#8B5E3C'}
+                strokeWidth={darkChart ? 1.5 : 2}
                 barSize={20}
                 radius={[0, 8, 8, 0]}
                 isAnimationActive={isAnimationActive}
@@ -791,7 +816,15 @@ export const MistakeBarChart: React.FC<MistakeBarChartProps> = React.memo(
                 {data.map((entry) => (
                   <Cell
                     key={entry.name}
-                    fill={entry.isMinor ? '#F7E2A0' : '#F5B8B0'}
+                    fill={
+                      darkChart
+                        ? entry.isMinor
+                          ? 'rgba(251, 191, 36, 0.85)'
+                          : 'rgba(248, 113, 113, 0.84)'
+                        : entry.isMinor
+                          ? '#F7E2A0'
+                          : '#F5B8B0'
+                    }
                   />
                 ))}
               </Bar>
@@ -814,6 +847,24 @@ const PASTEL_PIE_COLORS = [
   '#E8E0A9',
 ];
 
+const GALAXY_PIE_COLORS = [
+  '#34D399',
+  '#38BDF8',
+  '#FBBF24',
+  '#A78BFA',
+  '#F87171',
+  '#2DD4BF',
+];
+
+const GALAXY_PIE_CHIP_BGS = [
+  'rgba(16, 185, 129, 0.24)',
+  'rgba(56, 189, 248, 0.24)',
+  'rgba(251, 191, 36, 0.24)',
+  'rgba(167, 139, 250, 0.24)',
+  'rgba(248, 113, 113, 0.24)',
+  'rgba(45, 212, 191, 0.24)',
+];
+
 interface EmotionDonutChartProps {
   data: DashboardAnalytics['emotionChartData'];
   isAnimationActive?: boolean;
@@ -821,6 +872,9 @@ interface EmotionDonutChartProps {
 
 export const EmotionDonutChart: React.FC<EmotionDonutChartProps> = React.memo(
   ({ data, isAnimationActive = true }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
+
     if (data.length === 0) {
       return (
         <div className="flex-1 h-[190px] flex items-center justify-center text-[16px] font-bold text-[#8B5E3C] text-center px-3">
@@ -828,6 +882,8 @@ export const EmotionDonutChart: React.FC<EmotionDonutChartProps> = React.memo(
         </div>
       );
     }
+
+    const pieColors = darkChart ? GALAXY_PIE_COLORS : PASTEL_PIE_COLORS;
 
     return (
       <div className="flex-1 h-[190px] flex items-center gap-2">
@@ -852,20 +908,33 @@ export const EmotionDonutChart: React.FC<EmotionDonutChartProps> = React.memo(
                   {data.map((entry, idx) => (
                     <Cell
                       key={entry.name}
-                      fill={PASTEL_PIE_COLORS[idx % PASTEL_PIE_COLORS.length]}
+                      fill={pieColors[idx % pieColors.length]}
                     />
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#FFFDF7',
-                    borderColor: '#8B5E3C',
-                    borderWidth: '2px',
-                    borderRadius: '12px',
-                    fontSize: '16px',
-                    fontWeight: 700,
-                    color: '#5C3D2E',
-                  }}
+                  contentStyle={
+                    darkChart
+                      ? {
+                          backgroundColor: 'rgba(8, 13, 24, 0.94)',
+                          borderColor: 'rgba(56, 189, 248, 0.55)',
+                          borderWidth: '1.5px',
+                          borderRadius: '12px',
+                          fontSize: '16px',
+                          fontWeight: 700,
+                          color: '#F8FAFC',
+                        }
+                      : {
+                          backgroundColor: '#FFFDF7',
+                          borderColor: '#8B5E3C',
+                          borderWidth: '2px',
+                          borderRadius: '12px',
+                          fontSize: '16px',
+                          fontWeight: 700,
+                          color: '#5C3D2E',
+                        }
+                  }
+                  itemStyle={darkChart ? { color: '#F8FAFC' } : undefined}
                   formatter={(
                     value: number,
                     name: string,
@@ -887,17 +956,19 @@ export const EmotionDonutChart: React.FC<EmotionDonutChartProps> = React.memo(
             <div
               key={item.name}
               style={{
-                backgroundColor:
-                  PASTEL_PIE_COLORS[idx % PASTEL_PIE_COLORS.length],
+                backgroundColor: darkChart
+                  ? GALAXY_PIE_CHIP_BGS[idx % GALAXY_PIE_CHIP_BGS.length]
+                  : PASTEL_PIE_COLORS[idx % PASTEL_PIE_COLORS.length],
+                borderColor: darkChart
+                  ? `${GALAXY_PIE_COLORS[idx % GALAXY_PIE_COLORS.length]}88`
+                  : undefined,
               }}
               className="flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl border border-[#8B5E3C] text-[13px] sm:text-[14px] font-bold text-[#5C3D2E]"
             >
-              <span className=" whitespace-nowrap">
+              <span className="whitespace-nowrap">
                 {item.name} ({item.percent}%)
               </span>
-              <span className="shrink-0">
-                {item.value}d
-              </span>
+              <span className="shrink-0">{item.value}d</span>
             </div>
           ))}
         </div>
@@ -916,6 +987,9 @@ interface WinLossChartProps {
 
 export const WinLossChart: React.FC<WinLossChartProps> = React.memo(
   ({ wins, losses, isAnimationActive = true }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
+
     if (wins === 0 && losses === 0) {
       return (
         <div className="flex-1 h-[190px] flex items-center justify-center text-[16px] font-bold text-[#8B5E3C] text-center px-3">
@@ -925,8 +999,16 @@ export const WinLossChart: React.FC<WinLossChartProps> = React.memo(
     }
 
     const data = [
-      { name: 'Wins', count: wins, fill: '#BFE3C0' },
-      { name: 'Losses', count: losses, fill: '#F5B8B0' },
+      {
+        name: 'Wins',
+        count: wins,
+        fill: darkChart ? 'rgba(52, 211, 153, 0.85)' : '#BFE3C0',
+      },
+      {
+        name: 'Losses',
+        count: losses,
+        fill: darkChart ? 'rgba(248, 113, 113, 0.85)' : '#F5B8B0',
+      },
     ];
 
     return (
@@ -938,37 +1020,62 @@ export const WinLossChart: React.FC<WinLossChartProps> = React.memo(
           >
             <CartesianGrid
               strokeDasharray="4 4"
-              stroke="rgba(139, 94, 60, 0.25)"
+              stroke={
+                darkChart
+                  ? 'rgba(255, 255, 255, 0.12)'
+                  : 'rgba(139, 94, 60, 0.25)'
+              }
             />
             <XAxis
               dataKey="name"
-              stroke="#5C3D2E"
-              tick={{ fill: '#5C3D2E', fontSize: 16, fontWeight: 700 }}
+              stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
+              tick={{
+                fill: darkChart ? '#F8FAFC' : '#5C3D2E',
+                fontSize: 16,
+                fontWeight: 700,
+              }}
               tickMargin={10}
             />
             <YAxis
               allowDecimals={false}
               domain={[0, (dataMax: number) => Math.max(dataMax + 1, 2)]}
-              stroke="#5C3D2E"
-              tick={{ fill: '#5C3D2E', fontSize: 14, fontWeight: 700 }}
+              stroke={darkChart ? 'rgba(255, 255, 255, 0.28)' : '#5C3D2E'}
+              tick={{
+                fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                fontSize: 14,
+                fontWeight: 700,
+              }}
               width={40}
             />
             <Tooltip
-              contentStyle={{
-                backgroundColor: '#FFFDF7',
-                borderColor: '#8B5E3C',
-                borderWidth: '2px',
-                borderRadius: '12px',
-                fontSize: '16px',
-                fontWeight: 700,
-                color: '#5C3D2E',
-              }}
+              contentStyle={
+                darkChart
+                  ? {
+                      backgroundColor: 'rgba(8, 13, 24, 0.94)',
+                      borderColor: 'rgba(52, 211, 153, 0.55)',
+                      borderWidth: '1.5px',
+                      borderRadius: '12px',
+                      fontSize: '16px',
+                      fontWeight: 700,
+                      color: '#F8FAFC',
+                    }
+                  : {
+                      backgroundColor: '#FFFDF7',
+                      borderColor: '#8B5E3C',
+                      borderWidth: '2px',
+                      borderRadius: '12px',
+                      fontSize: '16px',
+                      fontWeight: 700,
+                      color: '#5C3D2E',
+                    }
+              }
+              itemStyle={darkChart ? { color: '#F8FAFC' } : undefined}
             />
             <Bar
               dataKey="count"
               name="Trades"
-              stroke="#8B5E3C"
-              strokeWidth={2}
+              stroke={darkChart ? 'rgba(255, 255, 255, 0.35)' : '#8B5E3C'}
+              strokeWidth={darkChart ? 1.5 : 2}
               barSize={64}
               radius={[8, 8, 0, 0]}
               isAnimationActive={isAnimationActive}
@@ -981,7 +1088,11 @@ export const WinLossChart: React.FC<WinLossChartProps> = React.memo(
               <LabelList
                 dataKey="count"
                 position="top"
-                style={{ fill: '#5C3D2E', fontSize: 16, fontWeight: 800 }}
+                style={{
+                  fill: darkChart ? '#F8FAFC' : '#5C3D2E',
+                  fontSize: 16,
+                  fontWeight: 800,
+                }}
               />
             </Bar>
           </BarChart>

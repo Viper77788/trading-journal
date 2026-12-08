@@ -31,7 +31,8 @@ export const DisciplineGauge: React.FC<DisciplineGaugeProps> = React.memo(
     overTradingReason = null,
   }) => {
     const shouldReduceMotion = useReducedMotion();
-    const { isLive } = useLive();
+    const { isLive, showStillAurora } = useLive();
+    const darkTheme = isLive || showStillAurora;
     const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
     const scoreCardRef = useRef<HTMLDivElement | null>(null);
@@ -42,10 +43,16 @@ export const DisciplineGauge: React.FC<DisciplineGaugeProps> = React.memo(
     const barBgColor = isEmpty
       ? 'transparent'
       : clampedScore >= 80 && !isOverTradesLimit
-        ? '#BFE3C0'
+        ? darkTheme
+          ? '#34d399'
+          : '#BFE3C0'
         : clampedScore >= 50 && !isOverTradesLimit
-          ? '#F7E2A0'
-          : '#F5B8B0';
+          ? darkTheme
+            ? '#fbbf24'
+            : '#F7E2A0'
+          : darkTheme
+            ? '#f87171'
+            : '#F5B8B0';
 
     const scoreTextColor = isEmpty
       ? 'text-[#5C3D2E]'

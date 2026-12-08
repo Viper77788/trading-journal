@@ -20,6 +20,7 @@ import {
   formatRMultiple,
   formatReadableDate,
 } from '../utils/formatters';
+import { useLive } from '../contexts/LiveThemeContext';
 
 export interface RulesVsResultsCardProps {
   daysMap: Record<string, DayRecord>;
@@ -45,6 +46,8 @@ const PERIOD_OPTIONS: Array<{
 
 export const RulesVsResultsCard: React.FC<RulesVsResultsCardProps> = React.memo(
   ({ daysMap, settings, onSelectDate }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
     // §2: COLLAPSED by default every time the History page opens.
     // Keeps open state while user stays on History; resets to collapsed next time History mounts.
     const [isExpanded, setIsExpanded] = useState<boolean>(false);
@@ -102,21 +105,21 @@ export const RulesVsResultsCard: React.FC<RulesVsResultsCardProps> = React.memo(
         stats: comparison.clean,
         bg: '#BFE3C0',
         softBg: 'bg-[#BFE3C0]/45',
-        barBg: '#BFE3C0',
+        barBg: darkChart ? 'rgba(52, 211, 153, 0.82)' : '#BFE3C0',
         textColor: 'text-[#2F6B3A]',
       },
       {
         stats: comparison.smallMistake,
         bg: '#F7E2A0',
         softBg: 'bg-[#F7E2A0]/55',
-        barBg: '#F7E2A0',
+        barBg: darkChart ? 'rgba(251, 191, 36, 0.82)' : '#F7E2A0',
         textColor: 'text-[#5C3D2E]',
       },
       {
         stats: comparison.ruleBroken,
         bg: '#F5B8B0',
         softBg: 'bg-[#F5B8B0]/45',
-        barBg: '#F5B8B0',
+        barBg: darkChart ? 'rgba(248, 113, 113, 0.82)' : '#F5B8B0',
         textColor: 'text-[#9B2C20]',
       },
     ];

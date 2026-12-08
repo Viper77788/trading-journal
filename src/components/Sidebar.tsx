@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { SyncStatus } from '../hooks/useTrades';
 import { SlidingTabMarker } from './live/SlidingTabMarker';
-import { GalaxyAuroraBg } from './live/GalaxyAuroraBg';
 
 export type NavPageId =
   | 'tracker'
@@ -116,8 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     return (
       <header className="no-print app-header-shell w-full px-3 pt-2 pb-0 shrink-0">
-        <div className="app-header-bar live-galaxy-card live-galaxy-header live-galaxy-topbar w-full px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-1 sm:gap-2">
-          <GalaxyAuroraBg variant="header" />
+        <div className="app-header-bar w-full px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-1 sm:gap-2">
           {/* Left: Page Title + Cloud Sync Status (compact on tablet portrait so all 6 tabs + Log out fit cleanly inside 744px) */}
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
             <h1 className="app-page-title font-heading text-[14.5px] md:text-[17px] lg:text-[20px] xl:text-[23px] font-bold uppercase text-[#8B5E3C] leading-none m-0 whitespace-nowrap">

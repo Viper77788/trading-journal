@@ -33,7 +33,6 @@ import { BacktestDataAndBackupSection } from '../components/backtest/BacktestDat
 import { useLive } from '../contexts/LiveThemeContext';
 import { writeLiveThemeMirror } from '../utils/liveThemeStorage';
 import { isLiveThemeEnabled } from '../types/settings';
-import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
 
 interface SettingsPageProps {
   settings: AccountSettings;
@@ -332,12 +331,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
               </div>
             </div>
 
-            {/* LIVE THEME optional Black Galaxy Aurora highlights & motion switch */}
+            {/* LIVE THEME optional full-app Black Galaxy Aurora switch */}
             <div
               data-testid="live-theme-card"
-              className="live-galaxy-card p-3 rounded-xl bg-[#E8E0A9] border-2 border-[#8B5E3C] space-y-1.5"
+              className="p-3 rounded-xl bg-[#E8E0A9] border-2 border-[#8B5E3C] space-y-1.5"
             >
-              <GalaxyAuroraBg variant="card" />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 font-heading text-[16px] font-bold uppercase text-[#5C3D2E]">
@@ -345,9 +343,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
                     <span>LIVE THEME</span>
                   </div>
                   <p className="text-[16px] leading-snug text-[#5C3D2E] m-0">
-                    Turns calendars, modals &amp; key highlights into living
-                    Black Galaxy Aurora cards with smooth motion. Never moves
-                    numbers. OFF = classic look.
+                    Turns the entire app into a living Black Galaxy Aurora
+                    theme with twinkling stars &amp; smooth motion. OFF = exact
+                    classic light theme.
                   </p>
                 </div>
                 <div

@@ -35,7 +35,6 @@ import { formatCurrency, formatRMultiple } from '../utils/formatters';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { AnimatedNumber } from './animations/AnimatedNumber';
 import { TradeChartsFormSection } from './TradeChartsFormSection';
-import { GalaxyAuroraBg } from './live/GalaxyAuroraBg';
 
 export interface ExternalTradeModalRequest {
   mode: 'new' | 'edit';
@@ -1097,8 +1096,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
         className="flex flex-col flex-1 min-h-0 gap-2"
       >
         {/* Slim Pastel Heading Bar + Always-Enabled "ADD TRADE" Button (§1.1 & §1.2) */}
-        <div className="live-galaxy-card live-galaxy-header px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
-          <GalaxyAuroraBg variant="header" />
+        <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <h2 className="font-heading text-[19px] sm:text-[22px] font-bold uppercase text-[#8B5E3C] m-0 leading-tight">
               MY TRADES TODAY
@@ -1189,8 +1187,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
         </div>
 
         {/* Pinned Bottom Bar: Total today & R total */}
-        <div className="live-galaxy-card live-galaxy-header px-4 py-2 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
-          <GalaxyAuroraBg variant="header" />
+        <div className="px-4 py-2 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 shrink-0">
           <div className="text-[17px] font-extrabold text-[#5C3D2E]">
             Total today:{' '}
             <span

@@ -14,7 +14,6 @@ import {
   WinLossChart,
 } from '../components/Charts';
 import { RulesVsResultsCard } from '../components/RulesVsResultsCard';
-import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
 
 const LazyChartViewerModal = React.lazy(
   () => import('../components/ChartViewerModal')
@@ -81,8 +80,7 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
         >
           <div className="history-grid h-full min-h-0">
           {/* LEFT / TOP: Summary Bar + 6-Row Monthly Calendar with Selected-Day Strip & Fixed Legend Below */}
-          <div className="history-calendar-panel live-galaxy-card live-galaxy-calendar paper-sheet p-3 sm:p-3.5 flex flex-col min-h-0 h-full gap-2 overflow-hidden">
-            <GalaxyAuroraBg variant="calendar" />
+          <div className="history-calendar-panel paper-sheet p-3 sm:p-3.5 flex flex-col min-h-0 h-full gap-2 overflow-hidden">
             <div
               data-testid="history-summary-banner"
               className="px-3.5 py-2 rounded-xl bg-[#F0DED4] border-2 border-[#8B5E3C] text-[15px] sm:text-[16px] font-bold text-[#5C3D2E] shrink-0"
@@ -254,8 +252,7 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
               </div>
 
               {/* 7. Current Streak */}
-              <div className="live-galaxy-card px-3 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-col justify-between">
-                <GalaxyAuroraBg variant="card" />
+              <div className="px-3 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-col justify-between">
                 <div className="text-[15px] font-bold text-[#8B5E3C]">
                   Current Streak
                 </div>
@@ -290,8 +287,7 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
             {/* 2-Column Charts Grid */}
             <div className="history-charts-grid shrink-0">
               {/* 1. Profit Over Time */}
-              <section className="live-galaxy-card live-galaxy-chart-card chart-card flex flex-col min-h-[210px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] overflow-hidden">
-                <GalaxyAuroraBg variant="card" />
+              <section className="chart-card flex flex-col min-h-[210px] rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] overflow-hidden">
                 <div className="px-3.5 py-1.5 bg-[#BFE3C0] border-b-2 border-[#8B5E3C] shrink-0">
                   <h2 className="font-heading text-[18px] font-bold uppercase text-[#2F6B3A] m-0">
                     PROFIT OVER TIME

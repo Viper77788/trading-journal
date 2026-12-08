@@ -19,7 +19,6 @@ import {
   formatBacktestSignedR,
   round2,
 } from '../../utils/backtestCalculations';
-import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 import { useLive } from '../../contexts/LiveThemeContext';
 
 interface ComparePeriodViewProps {
@@ -249,9 +248,8 @@ export const ComparePeriodView: React.FC<ComparePeriodViewProps> = React.memo(
         <section
           aria-label="Cumulative R comparison chart"
           data-testid="bt-compare-period-chart-card"
-          className="live-galaxy-card live-galaxy-chart-card paper-sheet flex flex-col overflow-hidden"
+          className="paper-sheet flex flex-col overflow-hidden"
         >
-          <GalaxyAuroraBg variant="card" />
           <div className="px-5 py-3.5 bg-[#FFFBF2] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-5 h-5 text-[#5C3D2E] shrink-0" />

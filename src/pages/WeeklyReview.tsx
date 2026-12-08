@@ -48,7 +48,6 @@ import {
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
-import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
 import { useLive } from '../contexts/LiveThemeContext';
 import { AccountSettings, WeeklyReflectionEntry } from '../types/settings';
 import { TradeEntry, MistakeTag, TradeChartSlot } from '../types/trade';
@@ -586,7 +585,7 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           {/* Card 1: Net P&L */}
           <div
             data-testid="week-card-net-pnl"
-            className={`live-galaxy-card px-3.5 py-2.5 rounded-2xl border-2 border-[#8B5E3C] flex flex-col justify-between gap-1 ${
+            className={`px-3.5 py-2.5 rounded-2xl border-2 border-[#8B5E3C] flex flex-col justify-between gap-1 ${
               summary.netPnl > 0
                 ? 'bg-[#BFE3C0]/80'
                 : summary.netPnl < 0
@@ -594,7 +593,6 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
                   : 'bg-[#FFFDF7]'
             }`}
           >
-            <GalaxyAuroraBg variant="card" />
             <span className="text-[16px] font-bold text-[#8B5E3C]">
               Net P&amp;L
             </span>
@@ -681,9 +679,8 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           {/* Card 4: Avg Discipline Score */}
           <div
             data-testid="week-card-discipline"
-            className="live-galaxy-card px-3.5 py-2.5 rounded-2xl bg-[#BFE3C0] border-2 border-[#8B5E3C] flex flex-col justify-between gap-1"
+            className="px-3.5 py-2.5 rounded-2xl bg-[#BFE3C0] border-2 border-[#8B5E3C] flex flex-col justify-between gap-1"
           >
-            <GalaxyAuroraBg variant="card" />
             <span className="text-[16px] font-bold text-[#2F6B3A]">
               Avg Discipline Score
             </span>
@@ -899,9 +896,8 @@ const SummarySubTab: React.FC<SummarySubTabProps> = React.memo(
           <section
             aria-label="Equity curve this week"
             data-testid="week-equity-curve-card"
-            className="live-galaxy-card live-galaxy-chart-card paper-sheet p-3 flex flex-col min-h-0 h-full overflow-hidden"
+            className="paper-sheet p-3 flex flex-col min-h-0 h-full overflow-hidden"
           >
-            <GalaxyAuroraBg variant="card" />
             <div className="px-3.5 py-2 rounded-xl bg-[#BFE3C0] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
               <h2 className="font-heading text-[18px] font-bold uppercase text-[#2F6B3A] m-0">
                 WEEK EQUITY CURVE
@@ -1188,8 +1184,7 @@ const DayReviewSubTab: React.FC<DayReviewSubTabProps> = React.memo(
         className="week-subtab-body flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden"
       >
         {/* Top Day Strip (Mon-Fri, plus Sat/Sun only if they have trades) + Desktop "Charts only" & "Open on TODAY" buttons */}
-        <div className="live-galaxy-card live-galaxy-day-bar paper-sheet p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shrink-0">
-          <GalaxyAuroraBg variant="header" />
+        <div className="paper-sheet p-2 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shrink-0">
           <div
             role="tablist"
             aria-label="Choose day to review"
@@ -2060,9 +2055,8 @@ const MistakesSubTab: React.FC<MistakesSubTabProps> = React.memo(
         <section
           aria-label="Mistake count and cost chart"
           data-testid="week-chart-mistakes-merged"
-          className="live-galaxy-card live-galaxy-chart-card paper-sheet p-3.5 flex flex-col min-h-0 h-full overflow-hidden space-y-3"
+          className="paper-sheet p-3.5 flex flex-col min-h-0 h-full overflow-hidden space-y-3"
         >
-          <GalaxyAuroraBg variant="card" />
           <div className="px-3.5 py-2 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <h2 className="font-heading text-[18px] font-bold uppercase text-[#8B5E3C] m-0">
               LOST MONEY &amp; BREAKDOWN BY MISTAKE

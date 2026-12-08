@@ -43,7 +43,6 @@ import {
   formatBacktestSignedWholeDollar,
   formatBacktestWLB,
 } from '../../utils/backtestCalculations';
-import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 import { useLive } from '../../contexts/LiveThemeContext';
 import { Overlay, OverlayHeader } from '../Overlay';
 import { ChartThumb } from '../ChartThumbnail';
@@ -418,10 +417,9 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
               stats.conclusionSentence && (
                 <div
                   data-testid="bt-stats-conclusion"
-                  className="live-galaxy-card w-full px-3.5 py-2 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] text-[15.5px] font-extrabold text-[#5C3D2E]"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#E2DCEB]/70 border-2 border-[#8B5E3C] text-[15.5px] font-extrabold text-[#5C3D2E]"
                 >
-                  <GalaxyAuroraBg variant="header" />
-                  <span>{stats.conclusionSentence}</span>
+                  {stats.conclusionSentence}
                 </div>
               )
             )}
@@ -504,8 +502,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                 </div>
               </div>
 
-              <div className="live-galaxy-card p-2.5 rounded-xl bg-[#E2DCEB]/55 border-2 border-[#8B5E3C] flex flex-col justify-between">
-                <GalaxyAuroraBg variant="card" />
+              <div className="p-2.5 rounded-xl bg-[#E2DCEB]/55 border-2 border-[#8B5E3C] flex flex-col justify-between">
                 <span className="text-[13px] font-extrabold uppercase text-[#5C3D2E]">
                   Total R
                 </span>
@@ -599,8 +596,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                 </div>
               </div>
 
-              <div className="live-galaxy-card p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
-                <GalaxyAuroraBg variant="card" />
+              <div className="p-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex flex-col justify-between">
                 <span className="text-[13px] font-extrabold uppercase text-[#8B5E3C]">
                   Practice $
                 </span>
@@ -635,8 +631,7 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
           {/* 2x2 CHARTS GRID */}
           <div className="backtest-stats-charts-grid shrink-0">
             {/* CHART 1: EQUITY CURVE IN R (straight linear lines) */}
-            <section className="live-galaxy-card live-galaxy-chart-card paper-sheet flex flex-col h-[268px] overflow-hidden">
-              <GalaxyAuroraBg variant="card" />
+            <section className="paper-sheet flex flex-col h-[268px] overflow-hidden">
               <div className="h-[40px] shrink-0 px-3 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
                 <h3 className="font-heading text-[16px] font-bold uppercase text-[#5C3D2E] m-0">
                   EQUITY CURVE (R)
@@ -844,28 +839,53 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                       <CartesianGrid
                         strokeDasharray="3 3"
                         horizontal={false}
-                        stroke="rgba(139,94,60,0.22)"
+                        stroke={
+                          darkChart
+                            ? 'rgba(255, 255, 255, 0.12)'
+                            : 'rgba(139,94,60,0.22)'
+                        }
                       />
                       <XAxis
                         type="number"
                         allowDecimals={false}
-                        tick={{ fill: '#5C3D2E', fontSize: 13, fontWeight: 700 }}
+                        stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#5C3D2E'}
+                        tick={{
+                          fill: darkChart ? '#E2E8F0' : '#5C3D2E',
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
                       />
                       <YAxis
                         type="category"
                         dataKey="tag"
                         interval={0}
                         width={132}
-                        tick={{ fill: '#5C3D2E', fontSize: 13.5, fontWeight: 800 }}
+                        stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#5C3D2E'}
+                        tick={{
+                          fill: darkChart ? '#F8FAFC' : '#5C3D2E',
+                          fontSize: 13.5,
+                          fontWeight: 800,
+                        }}
                       />
                       <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#FFFDF7',
-                          border: '2px solid #8B5E3C',
-                          borderRadius: '12px',
-                          fontWeight: 700,
-                          color: '#5C3D2E',
-                        }}
+                        contentStyle={
+                          darkChart
+                            ? {
+                                backgroundColor: 'rgba(8, 13, 24, 0.94)',
+                                border: '1.5px solid rgba(248, 113, 113, 0.55)',
+                                borderRadius: '12px',
+                                fontWeight: 700,
+                                color: '#F8FAFC',
+                              }
+                            : {
+                                backgroundColor: '#FFFDF7',
+                                border: '2px solid #8B5E3C',
+                                borderRadius: '12px',
+                                fontWeight: 700,
+                                color: '#5C3D2E',
+                              }
+                        }
+                        itemStyle={darkChart ? { color: '#FCA5A5' } : undefined}
                         formatter={(value: number, _name, item) => [
                           `${value} ${value === 1 ? 'trade' : 'trades'} (${formatBacktestSignedR(item.payload.totalR)})`,
                           item.payload.isMinor ? 'Minor mistake' : 'Major mistake',
@@ -880,8 +900,16 @@ export const BacktestStatsTab: React.FC<BacktestStatsTabProps> = ({
                         {mistakeChartData.map((entry) => (
                           <Cell
                             key={entry.tag}
-                            fill={entry.isMinor ? '#F7E2A0' : '#F5B8B0'}
-                            stroke="#8B5E3C"
+                            fill={
+                              darkChart
+                                ? entry.isMinor
+                                  ? 'rgba(251, 191, 36, 0.85)'
+                                  : 'rgba(248, 113, 113, 0.84)'
+                                : entry.isMinor
+                                  ? '#F7E2A0'
+                                  : '#F5B8B0'
+                            }
+                            stroke={darkChart ? 'rgba(255,255,255,0.32)' : '#8B5E3C'}
                             strokeWidth={1.5}
                           />
                         ))}

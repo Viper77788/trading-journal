@@ -43,7 +43,6 @@ import {
 import { prefetchDaySignedUrls } from '../utils/chartStorage';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { DisciplineGauge } from '../components/DisciplineGauge';
-import { GalaxyAuroraBg } from '../components/live/GalaxyAuroraBg';
 import { ChecklistCard } from '../components/ChecklistCard';
 import {
   TradeTable,
@@ -634,8 +633,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
         </div>
 
         {/* Slim This Week's Habit Row (M T W T F S S) */}
-        <div className="live-galaxy-card px-3 py-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] space-y-1">
-          <GalaxyAuroraBg variant="card" />
+        <div className="px-3 py-1.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-1">
             <span className="font-heading text-[15px] sm:text-[16px] font-bold uppercase text-[#8B5E3C]">
               THIS WEEK&apos;S HABIT ROW

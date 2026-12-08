@@ -44,7 +44,6 @@ import { parseTradingViewSnapshotLink } from '../utils/tradingView';
 import { getOrRefreshSignedChartUrl } from '../utils/chartStorage';
 import { ChartImageSurface } from './ChartThumbnail';
 import { Overlay, Z_INDEX } from './Overlay';
-import { GalaxyAuroraBg } from './live/GalaxyAuroraBg';
 
 export interface DayChartViewerItem {
   date?: string;
@@ -1266,11 +1265,8 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
       <div className="shrink-0 relative z-30">
         <header
           data-testid="viewer-top-bar"
-          className="live-galaxy-card live-galaxy-header live-galaxy-viewer-bar overflow-visible h-[56px] px-2.5 lg:px-3.5 bg-[#5C3D2E] text-[#FFFBF2] border-b border-[#FFFBF2]/20 flex items-center justify-between gap-1.5 lg:gap-2"
+          className="h-[56px] px-2.5 lg:px-3.5 bg-[#5C3D2E] text-[#FFFBF2] border-b border-[#FFFBF2]/20 flex items-center justify-between gap-1.5 lg:gap-2"
         >
-          <div className="live-galaxy-bg-clip">
-            <GalaxyAuroraBg variant="header" />
-          </div>
           {/* LEFT (fixed space): "Chart 4 of 14" + small date "Mon Nov 23" + always-reserved ENTRY | RESULT segmented switch */}
           <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
             <div className="flex items-baseline gap-2 min-w-[116px] lg:min-w-[220px] shrink-0">
@@ -1694,10 +1690,8 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
             {/* ZONE 3: FIXED 72px DARK BROWN BOTTOM STRIP (INSIDE stage column — 88x52 cream-bordered thumbnails, 2px cream highlight on active) */}
             <div
               data-testid="viewer-bottom-strip"
-              className="live-galaxy-card live-galaxy-header live-galaxy-viewer-strip relative h-[72px] shrink-0 bg-[#5C3D2E] border-t border-[#FFFBF2]/25 overflow-hidden"
+              className="h-[72px] shrink-0 px-3 bg-[#5C3D2E] border-t border-[#FFFBF2]/25 flex items-center gap-2 overflow-x-auto"
             >
-              <GalaxyAuroraBg variant="header" />
-              <div className="relative z-[2] h-full px-3 flex items-center gap-2 overflow-x-auto">
               {items.map((item, idx) => {
                 const isCurrent = idx === safeIndex;
                 const itemDate = item.date || item.day?.date || day.date;
@@ -1794,7 +1788,6 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
                   </React.Fragment>
                 );
               })}
-              </div>
             </div>
           </div>
 
@@ -1802,12 +1795,9 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
           {isDesktopViewport && !isDesktopPanelHidden && (
             <aside
               data-testid="viewer-side-panel"
-              className="live-galaxy-card live-galaxy-sidepanel viewer-side-panel-fixed relative h-full bg-[#FFFBF2] border-l-[3px] border-[#5C3D2E] overflow-hidden"
+              className="viewer-side-panel-fixed h-full panel-scroll p-2.5 bg-[#FFFBF2] border-l-[3px] border-[#5C3D2E]"
             >
-              <GalaxyAuroraBg variant="card" />
-              <div className="relative z-[2] h-full panel-scroll p-2.5">
-                {renderSidePanelCards()}
-              </div>
+              {renderSidePanelCards()}
             </aside>
           )}
         </div>
@@ -1828,9 +1818,8 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         {/* Dark brown top handle bar with centered cream pill + title + cream X */}
         <div
           data-testid="viewer-mobile-sheet-handle-bar"
-          className="live-galaxy-card live-galaxy-header shrink-0 bg-[#5C3D2E] text-[#FFFBF2] px-4 pt-2.5 pb-3 flex flex-col gap-2"
+          className="shrink-0 bg-[#5C3D2E] text-[#FFFBF2] px-4 pt-2.5 pb-3 flex flex-col gap-2"
         >
-          <GalaxyAuroraBg variant="header" />
           <div className="flex justify-center" aria-hidden="true">
             <span className="w-12 h-1.5 rounded-full bg-[#FFFBF2]/70" />
           </div>
@@ -1852,11 +1841,8 @@ export const ChartViewerModal: React.FC<ChartViewerModalProps> = ({
         {isPracticeMode && (
           <div className="h-[6px] w-full bg-[#E2DCEB] border-b border-[#5C3D2E]/40 shrink-0" />
         )}
-        <div className="live-galaxy-card live-galaxy-sidepanel relative flex-1 min-h-0 bg-[#FFFBF2] overflow-hidden">
-          <GalaxyAuroraBg variant="card" />
-          <div className="relative z-[2] h-full panel-scroll p-3">
-            {renderSidePanelCards()}
-          </div>
+        <div className="flex-1 min-h-0 panel-scroll bg-[#FFFBF2] p-3">
+          {renderSidePanelCards()}
         </div>
       </Overlay>
     </Overlay>

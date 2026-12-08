@@ -9,8 +9,6 @@ import React, {
 import { LiveThemeStrength, LiveThemeStyle } from '../types/settings';
 import {
   readAllLiveMirrorState,
-  writeLiveStrengthMirror,
-  writeLiveStyleMirror,
   writeLiveThemeMirror,
 } from '../utils/liveThemeStorage';
 
@@ -19,11 +17,7 @@ export interface LiveThemeContextValue {
   isLive: boolean;
   /** Stored user preference (may be true even when paused by reduced motion) */
   livePreference: boolean;
-  /** Active style: 'calm' (classic live) | 'aurora' (flowing pastel silk ribbons + see-through paper) */
-  liveStyle: LiveThemeStyle;
-  /** Active Aurora strength: 'soft' | 'medium' | 'rich' */
-  liveStrength: LiveThemeStrength;
-  /** True when user enabled Live Theme + Aurora under prefers-reduced-motion (renders 1 frozen still wash) */
+  /** True when user enabled Live Theme under prefers-reduced-motion (renders frozen still cosmos) */
   showStillAurora: boolean;
   /** Whether the user's device currently requests prefers-reduced-motion: reduce */
   prefersReducedMotion: boolean;
@@ -34,8 +28,6 @@ export interface LiveThemeContextValue {
 const DEFAULT_CONTEXT: LiveThemeContextValue = {
   isLive: false,
   livePreference: false,
-  liveStyle: 'aurora',
-  liveStrength: 'medium',
   showStillAurora: false,
   prefersReducedMotion: false,
   isTabHidden: false,
@@ -45,8 +37,8 @@ const LiveThemeContext = createContext<LiveThemeContextValue>(DEFAULT_CONTEXT);
 
 interface LiveThemeProviderProps {
   serverEnabled: boolean;
-  serverStyle: LiveThemeStyle;
-  serverStrength: LiveThemeStrength;
+  serverStyle?: LiveThemeStyle;
+  serverStrength?: LiveThemeStrength;
   hasLoadedFromServer: boolean;
   children: React.ReactNode;
 }
@@ -60,8 +52,6 @@ function getInitialReducedMotion(): boolean {
 
 export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
   serverEnabled,
-  serverStyle,
-  serverStrength,
   hasLoadedFromServer,
   children,
 }) => {
@@ -73,16 +63,10 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
   );
 
-  // Server values ALWAYS win once loaded; before load, use first-paint localStorage mirror
+  // Server value ALWAYS wins once loaded; before load, use first-paint localStorage mirror
   const livePreference = hasLoadedFromServer
     ? Boolean(serverEnabled)
     : mirrorInit.enabled;
-  const liveStyle: LiveThemeStyle = hasLoadedFromServer
-    ? serverStyle
-    : mirrorInit.style;
-  const liveStrength: LiveThemeStrength = hasLoadedFromServer
-    ? serverStrength
-    : mirrorInit.strength;
 
   const isLive = livePreference && !prefersReducedMotion;
   const showStillAurora = livePreference && prefersReducedMotion;
@@ -103,7 +87,7 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     return () => mq.removeListener(onChange);
   }, []);
 
-  // Pause loops whenever the browser tab is hidden
+  // Pause CSS animations whenever the browser tab is hidden
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const onVisibilityChange = () => {
@@ -119,17 +103,15 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
   useEffect(() => {
     if (!hasLoadedFromServer) return;
     writeLiveThemeMirror(Boolean(serverEnabled));
-    writeLiveStyleMirror(serverStyle);
-    writeLiveStrengthMirror(serverStrength);
-  }, [hasLoadedFromServer, serverEnabled, serverStyle, serverStrength]);
+  }, [hasLoadedFromServer, serverEnabled]);
 
-  // Set data-live, data-live-style, data-live-strength, data-live-paused & data-live-reduced on <html>
+  // Set data-live, data-live-paused & data-live-reduced on <html> (zero DOM observer thrashing!)
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
     root.dataset.live = isLive || showStillAurora ? 'on' : 'off';
-    root.dataset.liveStyle = liveStyle;
-    root.dataset.liveStrength = liveStrength;
+    delete root.dataset.liveStyle;
+    delete root.dataset.liveStrength;
 
     if (showStillAurora) {
       root.dataset.liveReduced = 'true';
@@ -142,146 +124,17 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     } else {
       delete root.dataset.livePaused;
     }
-  }, [isLive, showStillAurora, liveStyle, liveStrength, isTabHidden]);
-
-  // Assign subtle heading-bar shine slots (max 3-4 pastel heading bars at a time, never on pills/numbers)
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-
-    const clearShineSlots = () => {
-      document
-        .querySelectorAll<HTMLElement>('[data-live-shine-slot]')
-        .forEach((el) => {
-          delete el.dataset.liveShineSlot;
-        });
-      document
-        .querySelectorAll<HTMLElement>('[data-live-panel-sheen]')
-        .forEach((el) => {
-          delete el.dataset.livePanelSheen;
-        });
-    };
-
-    if (!isLive) {
-      clearShineSlots();
-      return;
-    }
-
-    const PASTEL_BAR_SELECTOR = [
-      '.paper-sheet > div[class*="bg-[#DCEEF2]"]',
-      '.paper-sheet > div[class*="bg-[#F2D29B]"]',
-      '.paper-sheet > div[class*="bg-[#E2DCEB]"]',
-      '.paper-sheet > div[class*="bg-[#E8E0A9]"]',
-      '.paper-sheet > div[class*="bg-[#F8D0CC]"]',
-      '.paper-sheet > div[class*="bg-[#F0DED4]"]',
-      '.paper-sheet > header[class*="bg-[#"]',
-      '[data-live-shine-candidate="true"]',
-    ].join(', ');
-
-    let rafId: number | null = null;
-    const assignSlots = () => {
-      rafId = null;
-      const allCandidates = Array.from(
-        document.querySelectorAll<HTMLElement>(PASTEL_BAR_SELECTOR)
-      ).filter((el) => {
-        if (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button') {
-          return false;
-        }
-        if (el.classList.contains('rounded-full')) return false;
-        if (el.closest('[data-live-no-shine="true"]')) return false;
-        if (el.closest('.live-galaxy-card')) return false;
-        const box = el.getBoundingClientRect();
-        return box.width >= 200 && box.height >= 26 && box.height <= 64;
-      });
-
-      const extraLoopCount = document.querySelectorAll(
-        '.live-today-ring, .live-streak-flame, .live-empty-float'
-      ).length;
-
-      // Clear any stale panel-sheen markers from previous theme versions
-      document
-        .querySelectorAll<HTMLElement>('[data-live-panel-sheen]')
-        .forEach((el) => {
-          delete el.dataset.livePanelSheen;
-        });
-
-      const maxShineBars = Math.max(1, Math.min(3, 4 - extraLoopCount));
-
-      const chosen = new Set<HTMLElement>();
-      for (const el of allCandidates) {
-        if (el.dataset.liveShineSlot && chosen.size < maxShineBars) {
-          chosen.add(el);
-        }
-      }
-      for (const el of allCandidates) {
-        if (chosen.size >= maxShineBars) break;
-        chosen.add(el);
-      }
-
-      document
-        .querySelectorAll<HTMLElement>('[data-live-shine-slot]')
-        .forEach((el) => {
-          if (!chosen.has(el)) {
-            delete el.dataset.liveShineSlot;
-          }
-        });
-
-      const usedSlots = new Set<string>();
-      for (const el of chosen) {
-        if (el.dataset.liveShineSlot) {
-          usedSlots.add(el.dataset.liveShineSlot);
-        }
-      }
-      let nextSlot = 1;
-      for (const el of chosen) {
-        if (!el.dataset.liveShineSlot) {
-          while (usedSlots.has(String(nextSlot)) && nextSlot <= 4) {
-            nextSlot += 1;
-          }
-          const slotStr = String(((nextSlot - 1) % 4) + 1);
-          el.dataset.liveShineSlot = slotStr;
-          usedSlots.add(slotStr);
-          nextSlot += 1;
-        }
-      }
-    };
-
-    const scheduleAssign = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(assignSlots);
-    };
-
-    scheduleAssign();
-    const observer = new MutationObserver(scheduleAssign);
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', scheduleAssign);
-
-    return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      observer.disconnect();
-      window.removeEventListener('resize', scheduleAssign);
-      clearShineSlots();
-    };
-  }, [isLive, liveStyle]);
+  }, [isLive, showStillAurora, isTabHidden]);
 
   const value = useMemo<LiveThemeContextValue>(
     () => ({
       isLive,
       livePreference,
-      liveStyle,
-      liveStrength,
       showStillAurora,
       prefersReducedMotion,
       isTabHidden,
     }),
-    [
-      isLive,
-      livePreference,
-      liveStyle,
-      liveStrength,
-      showStillAurora,
-      prefersReducedMotion,
-      isTabHidden,
-    ]
+    [isLive, livePreference, showStillAurora, prefersReducedMotion, isTabHidden]
   );
 
   return (

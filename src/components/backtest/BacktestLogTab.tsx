@@ -62,7 +62,7 @@ import { ChartThumb } from '../ChartThumbnail';
 import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 import { NoTradePopover } from './NoTradePopover';
-import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
+import { useLive } from '../../contexts/LiveThemeContext';
 
 const LazyBacktestQuickAddModal = React.lazy(
   () => import('./BacktestQuickAddModal')
@@ -166,6 +166,9 @@ interface BacktestLogTabProps {
 // ============================================================================
 const MiniAttemptEquityChart: React.FC<{ trades: BacktestTrade[] }> = React.memo(
   ({ trades }) => {
+    const { isLive, showStillAurora } = useLive();
+    const darkChart = isLive || showStillAurora;
+
     const points = useMemo(() => {
       const arr: Array<{ xIdx: number; r: number }> = [{ xIdx: 0, r: 0 }];
       let cum = 0;
@@ -199,8 +202,17 @@ const MiniAttemptEquityChart: React.FC<{ trades: BacktestTrade[] }> = React.memo
       .join(' ');
 
     const finalR = points[points.length - 1]?.r ?? 0;
-    const lineColor =
-      finalR > 0 ? '#2F6B3A' : finalR < 0 ? '#9B2C20' : '#8B5E3C';
+    const lineColor = darkChart
+      ? finalR > 0
+        ? '#34D399'
+        : finalR < 0
+          ? '#F87171'
+          : '#94A3B8'
+      : finalR > 0
+        ? '#2F6B3A'
+        : finalR < 0
+          ? '#9B2C20'
+          : '#8B5E3C';
 
     return (
       <div
@@ -234,8 +246,8 @@ const MiniAttemptEquityChart: React.FC<{ trades: BacktestTrade[] }> = React.memo
             y1={zeroY}
             x2={W - padX}
             y2={zeroY}
-            stroke="#8B5E3C"
-            strokeOpacity={0.45}
+            stroke={darkChart ? 'rgba(255,255,255,0.28)' : '#8B5E3C'}
+            strokeOpacity={darkChart ? 1 : 0.45}
             strokeWidth={1.5}
             strokeDasharray="4 4"
           />
@@ -255,9 +267,9 @@ const MiniAttemptEquityChart: React.FC<{ trades: BacktestTrade[] }> = React.memo
                   cx={mapX(p.xIdx)}
                   cy={mapY(p.r)}
                   r={3.8}
-                  fill="#E2DCEB"
-                  stroke="#5C3D2E"
-                  strokeWidth={1.8}
+                  fill={darkChart ? '#030408' : '#E2DCEB'}
+                  stroke={darkChart ? lineColor : '#5C3D2E'}
+                  strokeWidth={darkChart ? 2.2 : 1.8}
                 >
                   <title>{`Trade #${p.xIdx}: ${formatBacktestSignedR(p.r)}`}</title>
                 </circle>
@@ -1568,9 +1580,8 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
         {/* RIGHT COLUMN (~34%): "THIS ATTEMPT" SUMMARY & NOTES CARD */}
         <aside
           data-testid="backtest-this-attempt-card"
-          className="live-galaxy-card paper-sheet flex flex-col min-h-0 overflow-hidden"
+          className="paper-sheet flex flex-col min-h-0 overflow-hidden"
         >
-          <GalaxyAuroraBg variant="card" />
           {/* Fixed 44px Lavender Header */}
           <div className="h-[44px] shrink-0 px-3.5 bg-[#E2DCEB] border-b-2 border-[#8B5E3C] flex items-center justify-between gap-2">
             <h2 className="font-heading text-[17px] font-bold uppercase text-[#5C3D2E] m-0 whitespace-nowrap">

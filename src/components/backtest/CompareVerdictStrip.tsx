@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Info, AlertTriangle, Lightbulb } from 'lucide-react';
 import { CompareTone, CompareVerdictTile } from '../../utils/compareEngine';
 import { Z_INDEX } from '../Overlay';
-import { GalaxyAuroraBg } from '../live/GalaxyAuroraBg';
 
 interface CompareVerdictStripProps {
   sentence: string;
@@ -81,11 +80,8 @@ export const CompareVerdictStrip: React.FC<CompareVerdictStripProps> =
           {/* LEFT (~60% on >= 1280px): 20px Headline + 3 Big Tiles (~88px tall, 32px value) */}
           <div
             style={{ contain: 'none' }}
-            className="live-galaxy-card paper-sheet p-3.5 flex flex-col justify-between gap-2.5 overflow-visible"
+            className="paper-sheet p-3.5 flex flex-col justify-between gap-2.5 overflow-visible"
           >
-            <div className="live-galaxy-bg-clip">
-              <GalaxyAuroraBg variant="card" />
-            </div>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 space-y-0.5">
                 <p
