@@ -45,7 +45,7 @@ import {
   getActiveAccountProfile,
   makeSnapshotFromProfile,
 } from '../../utils/accountProfiles';
-import { TradeChartAttachment, TradeChartSlot } from '../../types/trade';
+import { TradeChartSlot } from '../../types/trade';
 import { isMinorMistake } from '../../utils/calculations';
 import {
   BACKTEST_BREAKEVEN_THRESHOLD_R,

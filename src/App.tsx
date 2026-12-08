@@ -13,12 +13,7 @@ import { ToastContainer, ToastMessage } from './components/ToastContainer';
 import { Overlay, OverlayHeader } from './components/Overlay';
 import { LiveThemeProvider } from './contexts/LiveThemeContext';
 import { LiveAmbientLayer } from './components/live/LiveAmbientLayer';
-import { writeLiveThemeMirror } from './utils/liveThemeStorage';
-import {
-  getLiveThemeStrength,
-  getLiveThemeStyle,
-  isLiveThemeEnabled,
-} from './types/settings';
+import { isLiveThemeEnabled } from './types/settings';
 import { DailyTracker } from './pages/DailyTracker';
 import { LoginPage } from './pages/LoginPage';
 
@@ -262,7 +257,6 @@ export default function App() {
     } catch {
       // Ignore storage error
     }
-    writeLiveThemeMirror(false);
     setActivePage('tracker');
     if (isSupabaseConfigured) {
       await supabase.auth.signOut();
@@ -308,10 +302,21 @@ export default function App() {
     };
   }, [userId, settings.inactivityTimeoutMinutes, handleLogout]);
 
+  // Shared top-level Live Theme wrapper so auth check, Login screen, and main app all share ONE galaxy layer
+  const wrapWithLiveTheme = (content: React.ReactNode) => (
+    <LiveThemeProvider
+      serverEnabled={isLiveThemeEnabled(settings)}
+      hasLoadedFromServer={Boolean(userId) && hasLoadedSettings}
+    >
+      <LiveAmbientLayer />
+      {content}
+    </LiveThemeProvider>
+  );
+
   // 1. Initial auth check skeleton
   if (isCheckingAuth) {
-    return (
-      <div className="min-h-[100dvh] w-full bg-[#FFFBF2] flex items-center justify-center p-4">
+    return wrapWithLiveTheme(
+      <div className="auth-galaxy-shell min-h-[100dvh] w-full bg-[#FFFBF2] flex items-center justify-center p-4">
         <div className="paper-sheet px-8 py-6 text-center space-y-2">
           <div className="font-heading text-[22px] font-bold text-[#8B5E3C] uppercase">
             DAILY TRADING TRACKER
@@ -324,9 +329,9 @@ export default function App() {
     );
   }
 
-  // 2. Signed out: show ONLY the Login page
+  // 2. Signed out: show ONLY the Login page (inherits saved LIVE THEME ON/OFF state)
   if (!session || !userId) {
-    return <LoginPage />;
+    return wrapWithLiveTheme(<LoginPage />);
   }
 
   const currentDayRecord = getDayRecord(selectedDate);
@@ -376,15 +381,8 @@ export default function App() {
     addToast(`Opened ${dateIso}`, 'info');
   };
 
-  return (
-    <LiveThemeProvider
-      serverEnabled={isLiveThemeEnabled(settings)}
-      serverStyle={getLiveThemeStyle(settings)}
-      serverStrength={getLiveThemeStrength(settings)}
-      hasLoadedFromServer={hasLoadedSettings}
-    >
-      <LiveAmbientLayer />
-      <div className="app-viewport-shell" data-layout={effectiveLayout}>
+  return wrapWithLiveTheme(
+    <div className="app-viewport-shell" data-layout={effectiveLayout}>
       {/* Soft Toast Notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
@@ -613,7 +611,6 @@ export default function App() {
           </div>
         </div>
       </Overlay>
-      </div>
-    </LiveThemeProvider>
+    </div>
   );
 }

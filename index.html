@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-layout="desktop" data-live="off" data-live-style="aurora" data-live-strength="medium">
+<html lang="en" data-layout="desktop" data-live="off">
   <head>
     <meta charset="UTF-8" />
     <script>
@@ -8,22 +8,11 @@
           typeof window.matchMedia === 'function' &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         var stored = window.localStorage.getItem('apexflow_live_theme_v1');
-        var styleRaw = window.localStorage.getItem('apexflow_live_style_v1');
-        var strengthRaw = window.localStorage.getItem('apexflow_live_strength_v1');
-        var styleVal = styleRaw === 'calm' ? 'calm' : 'aurora';
-        var strengthVal =
-          strengthRaw === 'soft' || strengthRaw === 'rich'
-            ? strengthRaw
-            : 'medium';
         var ds = document.documentElement.dataset;
-        ds.liveStyle = styleVal;
-        ds.liveStrength = strengthVal;
         if (stored === 'on') {
+          ds.live = 'on';
           if (reduced) {
-            ds.live = styleVal === 'aurora' ? 'on' : 'off';
             ds.liveReduced = 'true';
-          } else {
-            ds.live = 'on';
           }
         } else {
           ds.live = 'off';

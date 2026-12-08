@@ -214,7 +214,6 @@ export const BacktestPage: React.FC<BacktestPageProps> = ({
   fadingOutAttemptIds,
   fadingOutTradeIds,
   loadError,
-  onRetryLoad,
   onSyncFromServer,
   onFlushQueue,
   onImportBacktests,

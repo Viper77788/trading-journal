@@ -6,7 +6,6 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { LiveThemeStrength, LiveThemeStyle } from '../types/settings';
 import {
   readAllLiveMirrorState,
   writeLiveThemeMirror,
@@ -34,8 +33,6 @@ const LiveThemeContext = createContext<LiveThemeContextValue>(DEFAULT_CONTEXT);
 
 interface LiveThemeProviderProps {
   serverEnabled: boolean;
-  serverStyle?: LiveThemeStyle;
-  serverStrength?: LiveThemeStrength;
   hasLoadedFromServer: boolean;
   children: React.ReactNode;
 }
@@ -52,15 +49,17 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
   hasLoadedFromServer,
   children,
 }) => {
-  const [mirrorInit] = useState(() => readAllLiveMirrorState());
+  const [mirrorEnabled, setMirrorEnabled] = useState<boolean>(
+    () => readAllLiveMirrorState().enabled
+  );
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
     getInitialReducedMotion
   );
 
-  // Server value ALWAYS wins once loaded; before load, use first-paint localStorage mirror
+  // Server value ALWAYS wins once loaded; before load or on signed-out Login screen, use persisted mirror
   const livePreference = hasLoadedFromServer
     ? Boolean(serverEnabled)
-    : mirrorInit.enabled;
+    : mirrorEnabled;
 
   const isLive = livePreference && !prefersReducedMotion;
   const showStillAurora = livePreference && prefersReducedMotion;
@@ -98,10 +97,12 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
       document.removeEventListener('visibilitychange', syncPausedAttr);
   }, [isLive]);
 
-  // Reconcile localStorage mirror once server value is loaded
+  // Reconcile localStorage mirror + in-memory fallback whenever server value is loaded/updated
   useEffect(() => {
     if (!hasLoadedFromServer) return;
-    writeLiveThemeMirror(Boolean(serverEnabled));
+    const enabled = Boolean(serverEnabled);
+    setMirrorEnabled(enabled);
+    writeLiveThemeMirror(enabled);
   }, [hasLoadedFromServer, serverEnabled]);
 
   // Set data-live & data-live-reduced on <html>

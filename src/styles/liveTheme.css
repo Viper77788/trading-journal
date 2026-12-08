@@ -186,11 +186,41 @@ html[data-live='on'] body {
   color: #f8fafc !important;
 }
 
-[data-live='on'] .app-viewport-shell {
+[data-live='on'] .app-viewport-shell,
+[data-live='on'] .auth-galaxy-shell {
   position: relative;
   z-index: 1;
   background-color: transparent !important;
   color: #f8fafc !important;
+}
+
+/* Login card smoked-glass polish (zero backdrop-filter blur, crisp readability over live galaxy) */
+[data-live='on'] .login-galaxy-card {
+  background-color: rgba(5, 9, 18, 0.36) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    0 18px 48px rgba(2, 4, 10, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-live='on'] .login-eye-btn {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #cbd5e1 !important;
+}
+
+[data-live='on'] .login-eye-btn:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+[data-live='on'] .login-forgot-btn {
+  background-color: transparent !important;
+  color: #cbd5e1 !important;
+}
+
+[data-live='on'] .login-forgot-btn:hover {
+  color: #6ee7b7 !important;
 }
 
 [data-live='on'] .panel-scroll,
@@ -266,7 +296,7 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 [data-live='on']
   [class*='bg-[#FFFBF2]']:not(button):not(input):not(textarea):not(select):not(
     .overlay-popover-surface
-  ):not([role='dialog']),
+  ):not([role='dialog']):not(.auth-galaxy-shell),
 [data-live='on']
   [class*='bg-[#FAF3E3]']:not(button):not(input):not(textarea):not(select),
 [data-live='on']

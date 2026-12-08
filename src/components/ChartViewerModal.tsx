@@ -35,7 +35,6 @@ import {
   calculateTradeR,
 } from '../utils/calculations';
 import {
-  formatCurrency,
   formatRMultiple,
   formatReadableDate,
   formatShortWeekdayMonthDay,

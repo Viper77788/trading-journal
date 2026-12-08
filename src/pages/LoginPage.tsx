@@ -136,8 +136,8 @@ export const LoginPage: React.FC = () => {
   const isLocked = lockoutRemaining > 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#FFFBF2] flex items-center justify-center p-4">
-      <div className="paper-sheet w-full max-w-[460px] p-6 sm:p-8 space-y-5">
+    <div className="auth-galaxy-shell min-h-screen w-full bg-[#FFFBF2] flex items-center justify-center p-4">
+      <div className="paper-sheet login-galaxy-card w-full max-w-[460px] p-6 sm:p-8 space-y-5">
         {/* Chunky Brown Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[#5C3D2E] mb-1">
@@ -225,7 +225,7 @@ export const LoginPage: React.FC = () => {
                 onClick={() => setShowPassword((prev) => !prev)}
                 disabled={isLocked || isLoading}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 p-1.5 rounded-lg text-[#8B5E3C] hover:bg-[#F0DED4]/60 transition-colors cursor-pointer"
+                className="login-eye-btn absolute right-2.5 p-1.5 rounded-lg text-[#8B5E3C] hover:bg-[#F0DED4]/60 transition-colors cursor-pointer"
               >
                 {showPassword ? (
                   <EyeOff className="w-5 h-5" />
@@ -256,7 +256,7 @@ export const LoginPage: React.FC = () => {
             type="button"
             onClick={handleForgotPassword}
             disabled={isResetLoading || isLocked}
-            className="text-[16px] font-bold text-[#8B5E3C] hover:text-[#5C3D2E] underline underline-offset-4 cursor-pointer disabled:opacity-50"
+            className="login-forgot-btn text-[16px] font-bold text-[#8B5E3C] hover:text-[#5C3D2E] underline underline-offset-4 cursor-pointer disabled:opacity-50"
           >
             {isResetLoading ? 'Sending reset link...' : 'Forgot password?'}
           </button>
