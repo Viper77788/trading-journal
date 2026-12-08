@@ -85,10 +85,13 @@ function createStars(count: number, width: number, height: number): Star[] {
 
     const driftSpeed =
       layer === 0
-        ? 1.8 + Math.random() * 1.4
+        ? 9 + Math.random() * 7
         : layer === 1
-          ? 4.2 + Math.random() * 2.4
-          : 7.8 + Math.random() * 3.8;
+          ? 22 + Math.random() * 13
+          : 42 + Math.random() * 26;
+
+    const angleJitter = (Math.random() - 0.5) * 0.24;
+    const baseAngle = -0.96 + angleJitter; // smooth diagonal upward-right cosmic drift
 
     stars.push({
       x: Math.random() * width,
@@ -97,17 +100,17 @@ function createStars(count: number, width: number, height: number): Star[] {
       layer,
       spriteIdx,
       color: STAR_PALETTE[spriteIdx].color,
-      hasGlow: layer === 2 || (layer === 1 && Math.random() < 0.34),
+      hasGlow: layer === 2 || (layer === 1 && Math.random() < 0.46),
       baseAlpha:
         layer === 0
-          ? 0.38 + Math.random() * 0.42
+          ? 0.46 + Math.random() * 0.42
           : layer === 1
-            ? 0.58 + Math.random() * 0.36
-            : 0.76 + Math.random() * 0.24,
-      twinklePeriod: 2.2 + Math.random() * 3.8,
+            ? 0.68 + Math.random() * 0.3
+            : 0.84 + Math.random() * 0.16,
+      twinklePeriod: 1.4 + Math.random() * 2.4,
       twinklePhase: Math.random() * Math.PI * 2,
-      vx: driftSpeed * 0.42,
-      vy: -driftSpeed * 0.85,
+      vx: Math.cos(baseAngle) * driftSpeed,
+      vy: Math.sin(baseAngle) * driftSpeed,
     });
   }
   return stars;
@@ -146,10 +149,10 @@ function spawnShootingStar(width: number, height: number): ShootingStar {
  */
 export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
   ({
-    starCount = 260,
-    auroraIntensity = 0.95,
+    starCount = 300,
+    auroraIntensity = 1,
     auroraColor = '#00ff9d',
-    speed = 1,
+    speed = 1.15,
     className = '',
   }) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -181,11 +184,11 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
 
       // Gentle mobile density scaling so phones stay locked 60fps too
       const resolvedCount =
-        width <= 640 ? Math.min(starCount, 140) : starCount;
+        width <= 640 ? Math.min(starCount, 160) : starCount;
 
       let stars: Star[] = createStars(resolvedCount, width, height);
       let shootingStar: ShootingStar | null = null;
-      let nextShootIn = 4.5 + Math.random() * 5.5;
+      let nextShootIn = 1.8 + Math.random() * 2.2;
 
       let targetMouseX = 0;
       let targetMouseY = 0;
@@ -216,14 +219,14 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
       let rafId: number | null = null;
       let lastTs = 0;
       let elapsed = 0;
-      const parallaxScales = [3, 6.5, 10];
+      const parallaxScales = [5, 11, 18];
 
       const drawFrame = (dt: number, animate: boolean) => {
         ctx.clearRect(0, 0, width, height);
 
         if (animate) {
           elapsed += dt * safeSpeed;
-          const lerp = Math.min(1, dt * 4.2);
+          const lerp = Math.min(1, dt * 5.2);
           curMouseX += (targetMouseX - curMouseX) * lerp;
           curMouseY += (targetMouseY - curMouseY) * lerp;
         }
@@ -233,10 +236,10 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
           if (animate) {
             s.x += s.vx * dt * safeSpeed;
             s.y += s.vy * dt * safeSpeed;
-            if (s.x > width + 6) s.x = -6;
-            else if (s.x < -6) s.x = width + 6;
-            if (s.y < -6) s.y = height + 6;
-            else if (s.y > height + 6) s.y = -6;
+            if (s.x > width + 8) s.x = -8;
+            else if (s.x < -8) s.x = width + 8;
+            if (s.y < -8) s.y = height + 8;
+            else if (s.y > height + 8) s.y = -8;
           }
 
           const pScale = prefersReduced ? 0 : parallaxScales[s.layer];
@@ -244,15 +247,15 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
           const drawY = s.y - curMouseY * pScale;
 
           const twinkle = animate
-            ? 0.56 +
-              0.44 *
+            ? 0.42 +
+              0.58 *
                 Math.sin((elapsed * Math.PI * 2) / s.twinklePeriod + s.twinklePhase)
-            : 0.88;
+            : 0.9;
           const alpha = Math.min(1, s.baseAlpha * twinkle);
 
           if (s.hasGlow) {
-            const stampR = s.radius * 4.4;
-            ctx.globalAlpha = alpha * 0.92;
+            const stampR = s.radius * 4.8;
+            ctx.globalAlpha = alpha * 0.96;
             ctx.drawImage(
               glowSprites[s.spriteIdx],
               drawX - stampR,
@@ -269,12 +272,12 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
           }
         }
 
-        // Occasional shooting star every 8-15s
+        // Lively shooting stars every 4.5-9.5s
         if (animate && !prefersReduced) {
           nextShootIn -= dt * safeSpeed;
           if (!shootingStar && nextShootIn <= 0) {
             shootingStar = spawnShootingStar(width, height);
-            nextShootIn = 8 + Math.random() * 7;
+            nextShootIn = 4.5 + Math.random() * 5;
           }
 
           if (shootingStar) {

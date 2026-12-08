@@ -69,72 +69,72 @@
 /* Curtain 1: Emerald -> Teal northern lights sweep (upper-left across center) */
 .galaxy-aurora-curtain-1 {
   width: 118vw;
-  height: 76vh;
+  height: 78vh;
   left: -24vw;
   top: -12vh;
   background: radial-gradient(
     ellipse 52% 46% at 46% 50%,
-    rgba(0, 255, 157, 0.34) 0%,
-    rgba(20, 184, 166, 0.24) 30%,
-    rgba(34, 211, 238, 0.1) 56%,
+    rgba(0, 255, 157, 0.42) 0%,
+    rgba(20, 184, 166, 0.3) 30%,
+    rgba(34, 211, 238, 0.14) 56%,
     rgba(0, 255, 157, 0) 76%
   );
   transform-origin: 42% 48%;
-  animation: galaxyAuroraWave1 calc(19s / var(--gb-speed)) ease-in-out -3s
+  animation: galaxyAuroraWave1 calc(15s / var(--gb-speed)) ease-in-out -3s
     infinite alternate;
 }
 
 /* Curtain 2: Teal -> Cyan -> Emerald flowing ribbon (upper-right to mid) */
 .galaxy-aurora-curtain-2 {
-  width: 112vw;
-  height: 74vh;
+  width: 114vw;
+  height: 76vh;
   right: -24vw;
   top: 4vh;
   background: radial-gradient(
     ellipse 50% 44% at 54% 48%,
-    rgba(20, 184, 166, 0.34) 0%,
-    rgba(0, 255, 157, 0.22) 28%,
-    rgba(34, 211, 238, 0.13) 52%,
+    rgba(20, 184, 166, 0.42) 0%,
+    rgba(0, 255, 157, 0.28) 28%,
+    rgba(34, 211, 238, 0.17) 52%,
     rgba(20, 184, 166, 0) 74%
   );
   transform-origin: 60% 42%;
-  animation: galaxyAuroraWave2 calc(23s / var(--gb-speed)) ease-in-out -8s
+  animation: galaxyAuroraWave2 calc(18s / var(--gb-speed)) ease-in-out -8s
     infinite alternate;
 }
 
 /* Curtain 3: Cosmic Indigo / Soft Violet + Cyan atmospheric shimmer (right/center) */
 .galaxy-aurora-curtain-3 {
-  width: 82vw;
-  height: 88vh;
+  width: 84vw;
+  height: 90vh;
   right: -8vw;
   top: -14vh;
   background: radial-gradient(
     ellipse 44% 52% at 52% 50%,
-    rgba(139, 92, 246, 0.26) 0%,
-    rgba(99, 102, 241, 0.17) 30%,
-    rgba(34, 211, 238, 0.11) 54%,
+    rgba(139, 92, 246, 0.34) 0%,
+    rgba(99, 102, 241, 0.22) 30%,
+    rgba(34, 211, 238, 0.14) 54%,
     rgba(139, 92, 246, 0) 75%
   );
   transform-origin: 55% 50%;
-  animation: galaxyAuroraWave3 calc(17s / var(--gb-speed)) ease-in-out -5s
+  animation: galaxyAuroraWave3 calc(14s / var(--gb-speed)) ease-in-out -5s
     infinite alternate;
 }
 
 /* Curtain 4: Deep Teal + Cyan + Soft Violet mist (lower-left horizon glow) */
 .galaxy-aurora-curtain-4 {
-  width: 110vw;
-  height: 76vh;
+  width: 112vw;
+  height: 78vh;
   left: -18vw;
   bottom: -24vh;
   background: radial-gradient(
     ellipse 52% 46% at 48% 52%,
-    rgba(13, 148, 136, 0.3) 0%,
-    rgba(34, 211, 238, 0.18) 30%,
-    rgba(124, 58, 237, 0.14) 55%,
+    rgba(13, 148, 136, 0.38) 0%,
+    rgba(34, 211, 238, 0.22) 30%,
+    rgba(124, 58, 237, 0.18) 55%,
     rgba(13, 148, 136, 0) 76%
   );
   transform-origin: 38% 60%;
-  animation: galaxyAuroraWave4 calc(26s / var(--gb-speed)) ease-in-out -12s
+  animation: galaxyAuroraWave4 calc(21s / var(--gb-speed)) ease-in-out -12s
     infinite alternate;
 }
 
@@ -154,10 +154,10 @@
   pointer-events: none;
   z-index: 2;
   background: radial-gradient(
-    ellipse 92% 90% at 50% 48%,
-    rgba(2, 3, 8, 0) 48%,
-    rgba(2, 3, 8, 0.36) 80%,
-    rgba(2, 3, 8, 0.72) 100%
+    ellipse 94% 92% at 50% 48%,
+    rgba(2, 3, 8, 0) 54%,
+    rgba(2, 3, 8, 0.22) 82%,
+    rgba(2, 3, 8, 0.52) 100%
   );
 }
 
@@ -268,36 +268,50 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 /* ==========================================================================
-   3. FULL-APP SURFACE HIERARCHY (Translucent Dark Space Glass)
-   - Outer panels & inner boxes stay translucent so stars & flowing aurora
-     shine smoothly behind every page, card, calendar, and chart.
-   - Color-coded cosmic tints preserve section rhythm without flat grey blocks.
+   3. FULL-APP GLASS-TRANSPARENT SURFACE HIERARCHY
+   - Outer panels & inner cards use calibrated low-alpha smoked cosmic glass
+     so the moving starfield & flowing aurora stay clearly visible across the
+     entire viewport without heavy stacking opacity.
+   - Crisp thin borders + subtle text shadow keep every figure & label sharp.
    ========================================================================== */
 
 [data-live='on'] .paper-sheet {
-  background-color: rgba(6, 10, 20, 0.56) !important;
-  border-color: rgba(255, 255, 255, 0.13) !important;
+  background-color: rgba(5, 9, 18, 0.28) !important;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border-color: rgba(255, 255, 255, 0.16) !important;
   color: #f8fafc !important;
+  text-shadow: 0 1px 2px rgba(2, 4, 10, 0.72);
   box-shadow:
-    0 12px 32px rgba(2, 4, 10, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    0 12px 32px rgba(2, 4, 10, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
-/* Sticky bars use higher opacity so scrolling content beneath never bleeds */
+/* Keep calendar outer panels crystal-clear (zero blur) so every moving star stays pinpoint sharp */
+[data-live='on'] .history-calendar-panel,
+[data-live='on'] .bt-days-cal-panel {
+  background-color: rgba(5, 9, 18, 0.18) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Sticky bars use frosted glass so aurora glows through while scrolled content stays clean */
 [data-live='on'] .week-subtabs-sticky-row,
 [data-live='on'] .backtest-subtabs-sticky-row,
 [data-live='on'] .compare-sticky-bar,
 [data-live='on'] .future-sticky-summary {
-  background-color: rgba(6, 10, 22, 0.9) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
+  background-color: rgba(5, 10, 22, 0.64) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color: #f8fafc !important;
 }
 
 [data-live='on'] .compare-sticky-shadow {
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56);
 }
 
-/* Neutral cream containers -> translucent dark obsidian glass */
+/* Neutral cream containers -> ultra-clean translucent cosmic glass */
 [data-live='on']
   [class*='bg-[#FFFDF7]']:not(button):not(input):not(textarea):not(select):not(
     .overlay-popover-surface
@@ -324,8 +338,8 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   [class*='bg-[#F3E7D6]']:not(button):not(input):not(textarea):not(select):not(
     img
   ) {
-  background-color: rgba(10, 16, 30, 0.54) !important;
-  border-color: rgba(255, 255, 255, 0.11) !important;
+  background-color: rgba(8, 14, 28, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 /* TradingView screenshot thumbnail frames stay clean dark obsidian */
@@ -333,53 +347,53 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   background-color: #0b101b !important;
 }
 
-/* Color-coded cosmic dark-glass surfaces */
+/* Color-coded cosmic glass surfaces (low-alpha glass + crisp glowing hairline borders) */
 [data-live='on'] [class*='bg-[#DCEEF2]']:not(button) {
-  background-color: rgba(12, 42, 62, 0.54) !important;
-  border-color: rgba(56, 189, 248, 0.3) !important;
+  background-color: rgba(12, 48, 72, 0.3) !important;
+  border-color: rgba(56, 189, 248, 0.4) !important;
 }
 
 [data-live='on'] [class*='bg-[#F2D29B]']:not(button) {
-  background-color: rgba(48, 34, 16, 0.56) !important;
-  border-color: rgba(251, 191, 36, 0.3) !important;
+  background-color: rgba(56, 38, 16, 0.32) !important;
+  border-color: rgba(251, 191, 36, 0.38) !important;
 }
 
 [data-live='on'] [class*='bg-[#E2DCEB]']:not(button),
 [data-live='on'] [class*='bg-[#ece9f2]']:not(button) {
-  background-color: rgba(42, 24, 68, 0.54) !important;
-  border-color: rgba(167, 139, 250, 0.34) !important;
+  background-color: rgba(48, 26, 82, 0.32) !important;
+  border-color: rgba(167, 139, 250, 0.42) !important;
 }
 
 [data-live='on'] [class*='bg-[#E8E0A9]']:not(button) {
-  background-color: rgba(30, 44, 24, 0.54) !important;
-  border-color: rgba(163, 230, 53, 0.28) !important;
+  background-color: rgba(34, 52, 24, 0.3) !important;
+  border-color: rgba(163, 230, 53, 0.34) !important;
 }
 
 [data-live='on'] [class*='bg-[#F8D0CC]']:not(button) {
-  background-color: rgba(74, 20, 34, 0.54) !important;
-  border-color: rgba(251, 113, 133, 0.36) !important;
+  background-color: rgba(82, 20, 38, 0.32) !important;
+  border-color: rgba(251, 113, 133, 0.42) !important;
 }
 
 [data-live='on'] [class*='bg-[#F0DED4]']:not(button) {
-  background-color: rgba(28, 24, 38, 0.56) !important;
-  border-color: rgba(203, 213, 225, 0.18) !important;
+  background-color: rgba(26, 22, 38, 0.3) !important;
+  border-color: rgba(203, 213, 225, 0.22) !important;
 }
 
 [data-live='on'] [class*='bg-[#BFE3C0]']:not(button),
 [data-live='on'] [class*='bg-[#dcfce7]']:not(button) {
-  background-color: rgba(6, 78, 59, 0.52) !important;
-  border-color: rgba(52, 211, 153, 0.56) !important;
+  background-color: rgba(6, 95, 70, 0.3) !important;
+  border-color: rgba(52, 211, 153, 0.6) !important;
 }
 
 [data-live='on'] [class*='bg-[#F5B8B0]']:not(button),
 [data-live='on'] [class*='bg-[#fee2e2]']:not(button) {
-  background-color: rgba(127, 29, 29, 0.52) !important;
-  border-color: rgba(248, 113, 113, 0.58) !important;
+  background-color: rgba(140, 28, 28, 0.32) !important;
+  border-color: rgba(248, 113, 113, 0.62) !important;
 }
 
 [data-live='on'] [class*='bg-[#F7E2A0]']:not(button) {
-  background-color: rgba(113, 52, 12, 0.52) !important;
-  border-color: rgba(251, 191, 36, 0.54) !important;
+  background-color: rgba(120, 53, 15, 0.32) !important;
+  border-color: rgba(251, 191, 36, 0.58) !important;
 }
 
 /* Practice accent stripe below Backtest modal headers */
@@ -505,29 +519,32 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
    ========================================================================== */
 
 [data-live='on'] .app-header-bar {
-  background-color: rgba(5, 9, 18, 0.68) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(5, 9, 18, 0.38) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255, 255, 255, 0.18) !important;
   box-shadow:
-    0 8px 24px rgba(2, 4, 10, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    0 8px 24px rgba(2, 4, 10, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-live='on'] .app-header-bar .app-page-title {
   color: #f8fafc !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
 /* Override inline pastel tab button backgroundColor */
 [data-live='on'] .app-header-bar .nav-tab-btn {
-  background-color: rgba(12, 18, 34, 0.64) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(10, 16, 32, 0.42) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color: #cbd5e1 !important;
 }
 
 [data-live='on'] .app-header-bar .nav-tab-btn[data-active='true'] {
-  background-color: rgba(0, 255, 157, 0.18) !important;
-  border-color: rgba(52, 211, 153, 0.82) !important;
+  background-color: rgba(0, 255, 157, 0.2) !important;
+  border-color: rgba(52, 211, 153, 0.85) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 14px rgba(0, 255, 157, 0.18);
+  box-shadow: 0 0 14px rgba(0, 255, 157, 0.22);
 }
 
 [data-live='on'] .app-header-bar .live-nav-marker {
@@ -535,8 +552,8 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 [data-live='on'] .app-header-bar .nav-logout-btn {
-  background-color: rgba(153, 27, 27, 0.5) !important;
-  border-color: rgba(248, 113, 113, 0.65) !important;
+  background-color: rgba(153, 27, 27, 0.4) !important;
+  border-color: rgba(248, 113, 113, 0.68) !important;
   color: #fecaca !important;
 }
 
@@ -548,54 +565,54 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   color: inherit;
 }
 
-/* Neutral cream buttons -> cosmic dark-glass pills */
+/* Neutral cream buttons -> translucent glass pills */
 [data-live='on'] button[class*='bg-[#FFFDF7]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#FFFBF2]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#FAF3E3]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#F8F3E6]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#FAF6EE]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(14, 21, 38, 0.7) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
+  background-color: rgba(10, 16, 32, 0.42) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
   color: #f8fafc !important;
 }
 
-/* Pastel action buttons -> subtle tinted dark-glass pills */
+/* Pastel action buttons -> subtle tinted cosmic glass pills */
 [data-live='on'] button[class*='bg-[#DCEEF2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(14, 52, 76, 0.64) !important;
-  border-color: rgba(56, 189, 248, 0.48) !important;
+  background-color: rgba(14, 56, 82, 0.42) !important;
+  border-color: rgba(56, 189, 248, 0.54) !important;
   color: #e0f2fe !important;
 }
 
 [data-live='on'] button[class*='bg-[#F2D29B]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(68, 44, 18, 0.64) !important;
-  border-color: rgba(251, 191, 36, 0.48) !important;
+  background-color: rgba(74, 48, 18, 0.42) !important;
+  border-color: rgba(251, 191, 36, 0.54) !important;
   color: #fef3c7 !important;
 }
 
 [data-live='on'] button[class*='bg-[#E2DCEB]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#ece9f2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(54, 30, 88, 0.62) !important;
-  border-color: rgba(167, 139, 250, 0.5) !important;
+  background-color: rgba(58, 32, 94, 0.42) !important;
+  border-color: rgba(167, 139, 250, 0.54) !important;
   color: #ede9fe !important;
 }
 
 [data-live='on'] button[class*='bg-[#E8E0A9]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(42, 56, 26, 0.64) !important;
-  border-color: rgba(163, 230, 53, 0.44) !important;
+  background-color: rgba(44, 60, 26, 0.42) !important;
+  border-color: rgba(163, 230, 53, 0.48) !important;
   color: #ecfccb !important;
 }
 
 [data-live='on'] button[class*='bg-[#F0DED4]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(34, 30, 48, 0.66) !important;
-  border-color: rgba(203, 213, 225, 0.28) !important;
+  background-color: rgba(30, 26, 44, 0.44) !important;
+  border-color: rgba(203, 213, 225, 0.3) !important;
   color: #f1f5f9 !important;
 }
 
 /* Green / Win / ON / YES buttons */
 [data-live='on'] button[class*='bg-[#BFE3C0]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#dcfce7]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(16, 185, 129, 0.3) !important;
-  border-color: rgba(52, 211, 153, 0.8) !important;
+  background-color: rgba(16, 185, 129, 0.28) !important;
+  border-color: rgba(52, 211, 153, 0.84) !important;
   color: #ecfdf5 !important;
 }
 
@@ -603,15 +620,15 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 [data-live='on'] button[class*='bg-[#F5B8B0]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#F8D0CC]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#fee2e2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(153, 27, 27, 0.5) !important;
-  border-color: rgba(248, 113, 113, 0.78) !important;
+  background-color: rgba(153, 27, 27, 0.42) !important;
+  border-color: rgba(248, 113, 113, 0.82) !important;
   color: #fecaca !important;
 }
 
 /* Amber / Caution buttons */
 [data-live='on'] button[class*='bg-[#F7E2A0]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(146, 64, 14, 0.52) !important;
-  border-color: rgba(251, 191, 36, 0.78) !important;
+  background-color: rgba(146, 64, 14, 0.42) !important;
+  border-color: rgba(251, 191, 36, 0.8) !important;
   color: #fef3c7 !important;
 }
 
@@ -619,102 +636,102 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 [data-live='on'] button[class*='bg-[#8B5E3C]']:not(.live-galaxy-day-cell),
 [data-live='on'] button[class*='bg-[#5C3D2E]']:not(.live-galaxy-day-cell) {
   background-color: rgba(16, 185, 129, 0.28) !important;
-  border-color: rgba(52, 211, 153, 0.84) !important;
+  border-color: rgba(52, 211, 153, 0.86) !important;
   color: #ffffff !important;
 }
 
 /* Selected & inactive tabs (WEEK subtabs, WEEK Day Review day strip, BACKTEST subtabs) */
 [data-live='on'] button[role='tab'] {
-  background-color: rgba(12, 18, 34, 0.72) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  background-color: rgba(10, 16, 32, 0.42) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color: #cbd5e1 !important;
 }
 
 [data-live='on'] button[role='tab'][aria-selected='true'] {
-  background-color: rgba(0, 255, 157, 0.2) !important;
-  border-color: rgba(52, 211, 153, 0.86) !important;
+  background-color: rgba(0, 255, 157, 0.22) !important;
+  border-color: rgba(52, 211, 153, 0.88) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 12px rgba(0, 255, 157, 0.18);
+  box-shadow: 0 0 12px rgba(0, 255, 157, 0.22);
 }
 
-/* TODAY: BEFORE YOU TRADE checklist bars & END-OF-DAY REVIEW question rows (override inline pastelBg) */
+/* TODAY: BEFORE YOU TRADE checklist bars & END-OF-DAY REVIEW question rows (translucent cosmic glass) */
 [data-live='on'] .live-checkbox-bar,
 [data-live='on'] .audit-question-row {
-  background-color: rgba(10, 18, 34, 0.62) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(10, 18, 34, 0.3) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
   color: #f8fafc !important;
 }
 
 [data-live='on'] .live-checkbox-bar[data-live-tone='#DCEEF2'],
 [data-live='on'] .audit-question-row[data-live-tone='#DCEEF2'] {
-  background-color: rgba(12, 42, 62, 0.56) !important;
-  border-color: rgba(56, 189, 248, 0.34) !important;
+  background-color: rgba(12, 48, 72, 0.3) !important;
+  border-color: rgba(56, 189, 248, 0.4) !important;
 }
 
 [data-live='on'] .live-checkbox-bar[data-live-tone='#F2D29B'],
 [data-live='on'] .audit-question-row[data-live-tone='#F2D29B'] {
-  background-color: rgba(52, 36, 16, 0.58) !important;
-  border-color: rgba(251, 191, 36, 0.34) !important;
+  background-color: rgba(56, 38, 16, 0.32) !important;
+  border-color: rgba(251, 191, 36, 0.4) !important;
 }
 
 [data-live='on'] .live-checkbox-bar[data-live-tone='#E2DCEB'],
 [data-live='on'] .audit-question-row[data-live-tone='#E2DCEB'] {
-  background-color: rgba(44, 24, 72, 0.56) !important;
-  border-color: rgba(167, 139, 250, 0.38) !important;
+  background-color: rgba(48, 26, 82, 0.32) !important;
+  border-color: rgba(167, 139, 250, 0.44) !important;
 }
 
 [data-live='on'] .live-checkbox-row[data-checked='true'] .live-checkbox-bar {
-  background-color: rgba(6, 78, 59, 0.54) !important;
-  border-color: rgba(52, 211, 153, 0.65) !important;
+  background-color: rgba(6, 95, 70, 0.34) !important;
+  border-color: rgba(52, 211, 153, 0.7) !important;
   color: #ecfdf5 !important;
 }
 
-/* TODAY: How did I feel today? emotion chips (override inline pastelBg & #FFFBF2) */
+/* TODAY: How did I feel today? emotion chips (translucent cosmic glass) */
 [data-live='on'] button.emotion-chip-btn[data-selected='false'] {
-  background-color: rgba(12, 18, 34, 0.72) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  background-color: rgba(10, 16, 32, 0.4) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color: #cbd5e1 !important;
 }
 
 [data-live='on'] button.emotion-chip-btn[data-selected='true'] {
-  background-color: rgba(0, 255, 157, 0.22) !important;
-  border-color: rgba(52, 211, 153, 0.82) !important;
+  background-color: rgba(0, 255, 157, 0.24) !important;
+  border-color: rgba(52, 211, 153, 0.86) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(0, 255, 157, 0.16);
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.2);
 }
 
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#DCEEF2'] {
-  background-color: rgba(14, 74, 110, 0.68) !important;
-  border-color: rgba(56, 189, 248, 0.8) !important;
+  background-color: rgba(14, 74, 110, 0.48) !important;
+  border-color: rgba(56, 189, 248, 0.84) !important;
 }
 
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#E2DCEB'] {
-  background-color: rgba(76, 29, 149, 0.62) !important;
-  border-color: rgba(167, 139, 250, 0.82) !important;
+  background-color: rgba(76, 29, 149, 0.46) !important;
+  border-color: rgba(167, 139, 250, 0.86) !important;
 }
 
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#F2D29B'],
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#F7E2A0'] {
-  background-color: rgba(146, 64, 14, 0.6) !important;
-  border-color: rgba(251, 191, 36, 0.82) !important;
+  background-color: rgba(146, 64, 14, 0.46) !important;
+  border-color: rgba(251, 191, 36, 0.86) !important;
 }
 
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#F8D0CC'],
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#F5B8B0'] {
-  background-color: rgba(153, 27, 27, 0.6) !important;
-  border-color: rgba(248, 113, 113, 0.82) !important;
+  background-color: rgba(153, 27, 27, 0.46) !important;
+  border-color: rgba(248, 113, 113, 0.86) !important;
 }
 
 [data-live='on']
   button.emotion-chip-btn[data-selected='true'][data-live-tone='#E8E0A9'] {
-  background-color: rgba(54, 83, 20, 0.62) !important;
-  border-color: rgba(163, 230, 53, 0.78) !important;
+  background-color: rgba(54, 83, 20, 0.46) !important;
+  border-color: rgba(163, 230, 53, 0.82) !important;
 }
 
 /* WEEK Equity Curve By trade | By day toggle */
@@ -737,25 +754,25 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.65) !important;
 }
 
-/* Inputs, textareas, selects */
+/* Inputs, textareas, selects -> sleek translucent obsidian glass */
 [data-live='on'] input:not([type='range']):not([type='checkbox']):not([type='radio']),
 [data-live='on'] textarea,
 [data-live='on'] select {
-  background-color: rgba(7, 12, 24, 0.78) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
+  background-color: rgba(5, 10, 22, 0.48) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
   color: #f8fafc !important;
   color-scheme: dark;
 }
 
 [data-live='on'] input::placeholder,
 [data-live='on'] textarea::placeholder {
-  color: rgba(203, 213, 225, 0.54) !important;
+  color: rgba(203, 213, 225, 0.58) !important;
 }
 
 [data-live='on'] input:focus,
 [data-live='on'] textarea:focus,
 [data-live='on'] select:focus {
-  border-color: rgba(52, 211, 153, 0.78) !important;
+  border-color: rgba(52, 211, 153, 0.82) !important;
 }
 
 [data-live='on'] select option {
@@ -763,9 +780,9 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   color: #f8fafc;
 }
 
-/* Lined Notepad (Tomorrow's Lesson) in dark galaxy style */
+/* Lined Notepad (Tomorrow's Lesson) in translucent dark galaxy glass */
 [data-live='on'] .lined-notepad {
-  background-color: rgba(7, 12, 24, 0.72) !important;
+  background-color: rgba(5, 10, 22, 0.36) !important;
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0px,
@@ -848,15 +865,15 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 
 [data-live='on'] .shared-cal-header,
 [data-live='on'] [data-testid='history-summary-banner'] {
-  background-color: rgba(5, 10, 20, 0.46) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  background-color: rgba(5, 10, 20, 0.28) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
 [data-live='on'] .shared-cal-strip {
-  background-color: rgba(5, 10, 20, 0.52) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  background-color: rgba(5, 10, 20, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
 [data-live='on'] .shared-cal-box > div:first-child > div {
@@ -870,10 +887,10 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 [data-live='on'] button.live-galaxy-day-cell {
-  background-color: rgba(5, 10, 20, 0.24) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background-color: rgba(5, 10, 20, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
   color: #f8fafc !important;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
 }
 
 [data-live='on'] button.live-galaxy-day-cell > span {
@@ -881,8 +898,8 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 [data-live='on'] button.live-galaxy-day-cell[data-day-tone='win'] {
-  background-color: rgba(16, 185, 129, 0.24) !important;
-  border: 1.5px solid rgba(52, 211, 153, 0.82) !important;
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  border: 1.5px solid rgba(52, 211, 153, 0.86) !important;
   color: #ecfdf5 !important;
 }
 
@@ -893,8 +910,8 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 [data-live='on'] button.live-galaxy-day-cell[data-day-tone='loss'] {
-  background-color: rgba(220, 38, 38, 0.28) !important;
-  border: 1.5px solid rgba(248, 113, 113, 0.8) !important;
+  background-color: rgba(220, 38, 38, 0.22) !important;
+  border: 1.5px solid rgba(248, 113, 113, 0.84) !important;
   color: #fef2f2 !important;
 }
 
@@ -905,123 +922,128 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 [data-live='on'] button.live-galaxy-day-cell[data-day-tone='almost'] {
-  background-color: rgba(245, 158, 11, 0.24) !important;
-  border: 1.5px solid rgba(251, 191, 36, 0.8) !important;
+  background-color: rgba(245, 158, 11, 0.2) !important;
+  border: 1.5px solid rgba(251, 191, 36, 0.84) !important;
   color: #fffbeb !important;
 }
 
 [data-live='on'] button.live-galaxy-day-cell[data-day-tone='flat'] {
-  background-color: rgba(20, 184, 166, 0.22) !important;
-  border: 1.5px solid rgba(45, 212, 191, 0.72) !important;
+  background-color: rgba(20, 184, 166, 0.18) !important;
+  border: 1.5px solid rgba(45, 212, 191, 0.76) !important;
   color: #f0fdfa !important;
 }
 
 [data-live='on'] button.live-galaxy-day-cell[data-day-selected='true'] {
-  border-color: rgba(255, 255, 255, 0.92) !important;
-  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 255, 157, 0.86) !important;
 }
 
 [data-live='on'] .live-galaxy-day-cell > div {
-  background-color: rgba(5, 10, 20, 0.38) !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
+  background-color: rgba(5, 10, 20, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
 }
 
 [data-live='on'] .live-galaxy-day-cell[data-day-tone='win'] > div {
-  background-color: rgba(16, 185, 129, 0.36) !important;
+  background-color: rgba(16, 185, 129, 0.32) !important;
   border-color: rgba(52, 211, 153, 0.9) !important;
   color: #ecfdf5 !important;
 }
 
 [data-live='on'] .live-galaxy-day-cell[data-day-tone='loss'] > div {
-  background-color: rgba(239, 68, 68, 0.36) !important;
+  background-color: rgba(239, 68, 68, 0.32) !important;
   border-color: rgba(248, 113, 113, 0.9) !important;
   color: #fef2f2 !important;
 }
 
 [data-live='on'] .live-galaxy-day-cell[data-day-tone='almost'] > div {
-  background-color: rgba(245, 158, 11, 0.36) !important;
+  background-color: rgba(245, 158, 11, 0.32) !important;
   border-color: rgba(251, 191, 36, 0.9) !important;
   color: #fffbeb !important;
 }
 
 [data-live='on'] .live-galaxy-day-cell[data-day-tone='flat'] > div {
-  background-color: rgba(20, 184, 166, 0.34) !important;
-  border-color: rgba(45, 212, 191, 0.85) !important;
+  background-color: rgba(20, 184, 166, 0.3) !important;
+  border-color: rgba(45, 212, 191, 0.86) !important;
   color: #f0fdfa !important;
 }
 
 /* ==========================================================================
-   8. ALL MODALS, POPOVERS, DRAWERS, VIEWER & TOASTS
+   8. ALL MODALS, POPOVERS, DRAWERS, VIEWER & TOASTS (Frosted Cosmic Glass)
    ========================================================================== */
 
-/* Deep cosmic scrim behind every shared Overlay */
+/* Translucent cosmic scrim so moving stars & aurora remain visible around modals */
 [data-live='on'] [data-overlay-variant] {
-  background-color: rgba(2, 4, 10, 0.8) !important;
+  background-color: rgba(2, 4, 10, 0.54) !important;
 }
 
 [data-live='on'] [data-overlay-variant='viewer'] {
-  background-color: rgba(2, 3, 8, 0.88) !important;
+  background-color: rgba(2, 3, 8, 0.68) !important;
 }
 
 [data-live='on'] [data-overlay-nested='true'] {
-  background-color: rgba(2, 4, 10, 0.62) !important;
+  background-color: rgba(2, 4, 10, 0.44) !important;
 }
 
-/* Shared dialog surface: deep obsidian with subtle aurora nebula glow (zero extra canvas!) */
+/* Shared dialog surface: frosted dark cosmic glass with subtle aurora sheen */
 [data-live='on'] [role='dialog'] {
-  background-color: #060a16 !important;
+  background-color: rgba(6, 11, 22, 0.6) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   background-image:
     radial-gradient(
       ellipse 72% 48% at 14% 8%,
-      rgba(0, 255, 157, 0.12) 0%,
+      rgba(0, 255, 157, 0.14) 0%,
       transparent 65%
     ),
     radial-gradient(
       ellipse 60% 44% at 88% 12%,
-      rgba(139, 92, 246, 0.12) 0%,
+      rgba(139, 92, 246, 0.14) 0%,
       transparent 62%
     ),
     radial-gradient(
       ellipse 68% 48% at 50% 100%,
-      rgba(20, 184, 166, 0.08) 0%,
+      rgba(20, 184, 166, 0.1) 0%,
       transparent 65%
     );
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
   color: #f8fafc !important;
+  text-shadow: 0 1px 2px rgba(2, 4, 10, 0.72);
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.76),
-    0 0 0 1px rgba(52, 211, 153, 0.12) !important;
+    0 24px 64px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(52, 211, 153, 0.16) !important;
 }
 
-/* Shared Modal Header & ChartViewerModal Top/Bottom Bars */
+/* Shared Modal Header & ChartViewerModal Top/Bottom Bars (translucent aurora glass) */
 [data-live='on'] .overlay-header-bar,
 [data-live='on'] [data-testid='viewer-top-bar'],
 [data-live='on'] [data-testid='viewer-bottom-strip'],
 [data-live='on'] [data-testid='viewer-mobile-sheet-handle-bar'] {
   background: linear-gradient(
     108deg,
-    rgba(6, 15, 26, 0.96) 0%,
-    rgba(7, 34, 36, 0.94) 50%,
-    rgba(22, 16, 44, 0.95) 100%
+    rgba(6, 16, 28, 0.64) 0%,
+    rgba(7, 42, 44, 0.58) 50%,
+    rgba(28, 18, 56, 0.62) 100%
   ) !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
   color: #f8fafc !important;
 }
 
-/* ChartViewerModal controls & side panel */
+/* ChartViewerModal controls & frosted glass side panel */
 [data-live='on'] [data-testid='viewer-side-panel'] {
-  background-color: rgba(6, 10, 22, 0.92) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(6, 10, 22, 0.58) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
 [data-live='on'] [data-testid='viewer-slot-switch'] {
-  background-color: rgba(7, 12, 24, 0.82) !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  background-color: rgba(7, 12, 24, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
 [data-live='on'] [data-testid='viewer-slot-switch'] button[aria-pressed='true'] {
-  background-color: rgba(0, 255, 157, 0.24) !important;
-  border-color: rgba(52, 211, 153, 0.84) !important;
+  background-color: rgba(0, 255, 157, 0.26) !important;
+  border-color: rgba(52, 211, 153, 0.86) !important;
   color: #ffffff !important;
 }
 
@@ -1031,8 +1053,8 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 [data-live='on']
   [data-testid='viewer-bottom-strip']
   [data-testid^='viewer-strip-day-sep-'] {
-  background-color: rgba(12, 19, 36, 0.72) !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  background-color: rgba(10, 18, 34, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
   color: #f8fafc !important;
 }
 
@@ -1052,37 +1074,43 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 
 [data-live='on'] [data-testid='viewer-stage-caption-pill'],
 [data-live='on'] [data-testid='viewer-copy-tv-link'] {
-  background-color: rgba(7, 12, 24, 0.92) !important;
-  border-color: rgba(52, 211, 153, 0.45) !important;
+  background-color: rgba(7, 12, 24, 0.78) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(52, 211, 153, 0.5) !important;
   color: #f8fafc !important;
 }
 
-/* Popovers, dropdowns & menus -> crisp obsidian-glass */
+/* Popovers, dropdowns & menus -> frosted obsidian glass */
 [data-live='on'] .overlay-popover-surface,
 [data-live='on'] [role='menu'],
 [data-live='on'] [role='listbox'] {
-  background-color: rgba(7, 12, 24, 0.96) !important;
-  border-color: rgba(52, 211, 153, 0.36) !important;
+  background-color: rgba(7, 12, 24, 0.78) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(52, 211, 153, 0.42) !important;
   color: #f8fafc !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65) !important;
 }
 
 /* Caret diamond on popovers */
 [data-live='on'] .overlay-popover-surface > div[aria-hidden='true'] {
-  background-color: #070c18 !important;
-  border-color: rgba(52, 211, 153, 0.36) !important;
+  background-color: rgba(7, 12, 24, 0.9) !important;
+  border-color: rgba(52, 211, 153, 0.42) !important;
 }
 
 /* Toast notifications */
 [data-live='on'] [data-testid='toast-pill'] {
-  background-color: rgba(7, 13, 26, 0.94) !important;
-  border-color: rgba(52, 211, 153, 0.52) !important;
+  background-color: rgba(7, 13, 26, 0.76) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(52, 211, 153, 0.56) !important;
   color: #f8fafc !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6) !important;
 }
 
 /* ==========================================================================
-   9. ALL CHARTS & DATA VISUALIZATIONS (Transparent Over Live Galaxy)
+   9. ALL CHARTS & DATA VISUALIZATIONS (Crystal-Clear Over Live Galaxy)
    ========================================================================== */
 
 [data-live='on'] .recharts-responsive-container {
@@ -1094,8 +1122,8 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 [data-live='on'] .live-galaxy-chart-plot-box {
-  background-color: rgba(5, 10, 20, 0.28) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
+  background-color: rgba(5, 10, 20, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 /* ==========================================================================
@@ -1695,5 +1723,7 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
     animation: none !important;
     transition: none !important;
     text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }

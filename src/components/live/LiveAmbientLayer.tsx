@@ -10,7 +10,7 @@ import { GalaxyBackground } from './GalaxyBackground';
 export const LiveAmbientLayer: React.FC = React.memo(() => {
   const { isLive, showStillAurora } = useLive();
   if (!isLive && !showStillAurora) return null;
-  return <GalaxyBackground starCount={260} auroraIntensity={0.95} speed={1} />;
+  return <GalaxyBackground starCount={300} auroraIntensity={1} speed={1.15} />;
 });
 
 LiveAmbientLayer.displayName = 'LiveAmbientLayer';
