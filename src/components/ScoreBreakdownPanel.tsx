@@ -200,7 +200,7 @@ export const ScoreBreakdownPanel: React.FC<ScoreBreakdownPanelProps> = ({
 
         <div className="rounded-[12px] overflow-hidden flex flex-col max-h-full">
           {/* Dark brown header bar for clear contrast */}
-          <div className="px-4 py-2.5 bg-[#5C3D2E] text-[#FFFBF2] flex items-center justify-between gap-2 shrink-0">
+          <div className="overlay-header-bar px-4 py-2.5 bg-[#5C3D2E] text-[#FFFBF2] flex items-center justify-between gap-2 shrink-0">
             <h3
               id="score-breakdown-title"
               className="font-heading text-[16px] sm:text-[17px] font-bold uppercase text-[#FFFBF2] m-0 leading-tight"

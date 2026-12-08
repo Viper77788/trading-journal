@@ -973,22 +973,22 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 
 /* Translucent cosmic scrim so moving stars & aurora remain visible around modals */
 [data-live='on'] [data-overlay-variant] {
-  background-color: rgba(2, 4, 10, 0.54) !important;
+  background-color: rgba(2, 4, 10, 0.58) !important;
 }
 
 [data-live='on'] [data-overlay-variant='viewer'] {
-  background-color: rgba(2, 3, 8, 0.68) !important;
+  background-color: rgba(2, 3, 8, 0.72) !important;
 }
 
 [data-live='on'] [data-overlay-nested='true'] {
-  background-color: rgba(2, 4, 10, 0.44) !important;
+  background-color: rgba(2, 4, 10, 0.48) !important;
 }
 
-/* Shared dialog surface: frosted dark cosmic glass with subtle aurora sheen */
+/* Shared dialog surface: frosted dark cosmic glass with aurora sheen & zero background text bleed */
 [data-live='on'] [role='dialog'] {
-  background-color: rgba(6, 11, 22, 0.6) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: rgba(6, 11, 22, 0.78) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   background-image:
     radial-gradient(
       ellipse 72% 48% at 14% 8%,
@@ -1009,22 +1009,30 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   color: #f8fafc !important;
   text-shadow: 0 1px 2px rgba(2, 4, 10, 0.72);
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.68),
-    0 0 0 1px rgba(52, 211, 153, 0.16) !important;
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(52, 211, 153, 0.18) !important;
 }
 
-/* Shared Modal Header & ChartViewerModal Top/Bottom Bars (translucent aurora glass) */
+/* Shared Modal Header, Score Breakdown Popover Header & ChartViewerModal Bars */
 [data-live='on'] .overlay-header-bar,
 [data-live='on'] [data-testid='viewer-top-bar'],
 [data-live='on'] [data-testid='viewer-bottom-strip'],
 [data-live='on'] [data-testid='viewer-mobile-sheet-handle-bar'] {
   background: linear-gradient(
     108deg,
-    rgba(6, 16, 28, 0.64) 0%,
-    rgba(7, 42, 44, 0.58) 50%,
-    rgba(28, 18, 56, 0.62) 100%
+    rgba(6, 16, 28, 0.76) 0%,
+    rgba(7, 42, 44, 0.7) 50%,
+    rgba(28, 18, 56, 0.74) 100%
   ) !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+}
+
+/* Floating chart slot pills (ENTRY / RESULT / Drag to move) that used solid brown */
+[data-live='on'] span[class*='bg-[#5C3D2E]']:not(.rounded-full),
+[data-live='on'] div[class*='bg-[#5C3D2E]'].pointer-events-none {
+  background-color: rgba(7, 13, 26, 0.84) !important;
+  border: 1px solid rgba(52, 211, 153, 0.42) !important;
   color: #f8fafc !important;
 }
 
@@ -1093,10 +1101,11 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* Caret diamond on popovers */
-[data-live='on'] .overlay-popover-surface > div[aria-hidden='true'] {
-  background-color: rgba(7, 12, 24, 0.9) !important;
-  border-color: rgba(52, 211, 153, 0.42) !important;
+/* Caret diamond on popovers (ChartViewerModal reason popover & ScoreBreakdownPanel) */
+[data-live='on'] .overlay-popover-surface > div[aria-hidden='true'],
+[data-live='on'] .overlay-popover-surface > span[aria-hidden='true'] {
+  background-color: #071923 !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
 }
 
 /* Toast notifications */
