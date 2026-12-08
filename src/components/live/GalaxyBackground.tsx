@@ -1,13 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 
 export interface GalaxyBackgroundProps {
-  /** Total star count rendered on the single full-screen canvas. Default: 260 */
+  /** Total star count rendered on the single full-screen canvas. Default: 210 */
   starCount?: number;
-  /** Aurora curtain intensity from 0 to 1. Default: 0.95 */
+  /** Aurora curtain intensity from 0 to 1. Default: 1 */
   auroraIntensity?: number;
   /** Primary emerald/teal aurora color (CSS color string). Default: '#00ff9d' */
   auroraColor?: string;
-  /** Global animation speed multiplier (1 = calm cinematic 16-27s loops). Default: 1 */
+  /** Global animation speed multiplier (1.15 = lively smooth motion). Default: 1.15 */
   speed?: number;
   className?: string;
 }
@@ -16,12 +16,13 @@ interface Star {
   x: number;
   y: number;
   radius: number;
+  size: number;
   layer: 0 | 1 | 2; // 0 = far/small, 1 = mid, 2 = near/large
   spriteIdx: number;
   color: string;
   hasGlow: boolean;
   baseAlpha: number;
-  twinklePeriod: number; // 2-6 seconds
+  twinkleFreq: number; // precomputed (2 * PI) / period
   twinklePhase: number;
   vx: number;
   vy: number;
@@ -39,15 +40,15 @@ interface ShootingStar {
 }
 
 const STAR_PALETTE = [
-  { color: '#ffffff', glow: 'rgba(255, 255, 255, 0.72)' },
-  { color: '#e6fff7', glow: 'rgba(167, 243, 208, 0.65)' },
-  { color: '#fff1a8', glow: 'rgba(255, 241, 168, 0.68)' },
-  { color: '#ffd84d', glow: 'rgba(255, 216, 77, 0.62)' },
+  { color: '#ffffff', glow: 'rgba(255, 255, 255, 0.74)' },
+  { color: '#e6fff7', glow: 'rgba(167, 243, 208, 0.68)' },
+  { color: '#fff1a8', glow: 'rgba(255, 241, 168, 0.7)' },
+  { color: '#ffd84d', glow: 'rgba(255, 216, 77, 0.64)' },
 ];
 
-/** Pre-render soft radial glow sprites ONCE so per-frame star rendering uses fast GPU drawImage stamps */
+/** Pre-render tiny 24x24 glow sprites ONCE so per-frame star drawing uses fast GPU drawImage stamps (zero arc() paths!) */
 function buildGlowSprites(): HTMLCanvasElement[] {
-  const size = 32;
+  const size = 24;
   const half = size / 2;
   return STAR_PALETTE.map(({ color, glow }) => {
     const off = document.createElement('canvas');
@@ -57,8 +58,8 @@ function buildGlowSprites(): HTMLCanvasElement[] {
     if (octx) {
       const grad = octx.createRadialGradient(half, half, 0, half, half, half);
       grad.addColorStop(0, color);
-      grad.addColorStop(0.22, glow);
-      grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)');
+      grad.addColorStop(0.24, glow);
+      grad.addColorStop(0.58, 'rgba(255, 255, 255, 0.08)');
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       octx.fillStyle = grad;
       octx.fillRect(0, 0, size, size);
@@ -71,17 +72,17 @@ function createStars(count: number, width: number, height: number): Star[] {
   const stars: Star[] = [];
   for (let i = 0; i < count; i++) {
     const r = Math.random();
-    const layer: 0 | 1 | 2 = r < 0.52 ? 0 : r < 0.85 ? 1 : 2;
+    const layer: 0 | 1 | 2 = r < 0.5 ? 0 : r < 0.84 ? 1 : 2;
 
     const pRoll = Math.random();
     const spriteIdx = pRoll < 0.56 ? 0 : pRoll < 0.74 ? 1 : pRoll < 0.89 ? 2 : 3;
 
     const radius =
       layer === 0
-        ? 0.55 + Math.random() * 0.55
+        ? 0.65 + Math.random() * 0.55
         : layer === 1
-          ? 1.0 + Math.random() * 0.65
-          : 1.55 + Math.random() * 0.95;
+          ? 1.05 + Math.random() * 0.65
+          : 1.55 + Math.random() * 0.9;
 
     const driftSpeed =
       layer === 0
@@ -91,23 +92,25 @@ function createStars(count: number, width: number, height: number): Star[] {
           : 42 + Math.random() * 26;
 
     const angleJitter = (Math.random() - 0.5) * 0.24;
-    const baseAngle = -0.96 + angleJitter; // smooth diagonal upward-right cosmic drift
+    const baseAngle = -0.96 + angleJitter;
+    const twinklePeriod = 1.4 + Math.random() * 2.4;
 
     stars.push({
       x: Math.random() * width,
       y: Math.random() * height,
       radius,
+      size: Math.max(1.2, radius * 1.85),
       layer,
       spriteIdx,
       color: STAR_PALETTE[spriteIdx].color,
-      hasGlow: layer === 2 || (layer === 1 && Math.random() < 0.46),
+      hasGlow: layer === 2 || (layer === 1 && Math.random() < 0.48),
       baseAlpha:
         layer === 0
-          ? 0.46 + Math.random() * 0.42
+          ? 0.48 + Math.random() * 0.42
           : layer === 1
-            ? 0.68 + Math.random() * 0.3
-            : 0.84 + Math.random() * 0.16,
-      twinklePeriod: 1.4 + Math.random() * 2.4,
+            ? 0.7 + Math.random() * 0.28
+            : 0.86 + Math.random() * 0.14,
+      twinkleFreq: (Math.PI * 2) / twinklePeriod,
       twinklePhase: Math.random() * Math.PI * 2,
       vx: Math.cos(baseAngle) * driftSpeed,
       vy: Math.sin(baseAngle) * driftSpeed,
@@ -138,18 +141,16 @@ function spawnShootingStar(width: number, height: number): ShootingStar {
 
 /**
  * Single Global 60fps+ Full-Screen Black Galaxy Aurora Background
- * - Mounted ONCE behind the entire app (fixed inset-0 z-0 pointer-events-none).
- * - Deep pitch-black / obsidian-indigo space base (#030408 -> #090d1a).
- * - 4 GPU-composited flowing Aurora Borealis curtains (emerald/teal, cyan,
- *   soft cosmic violet/indigo accents — pre-softened gradients, zero per-frame blur filter!).
- * - High-DPI <canvas> starfield using pre-rendered glow sprite stamps (<0.4ms/frame),
- *   3 parallax depth layers, random 2-6s twinkle, gentle anti-gravity drift,
- *   subtle mouse parallax, and occasional white-yellow shooting stars.
- * - Pauses automatically on hidden tab; freezes to a still starry cosmos under prefers-reduced-motion.
+ * - Mounted ONCE behind the entire app on its own isolated GPU compositor layer.
+ * - 1x CSS-pixel canvas backing store (cuts GPU texture upload bandwidth by 75% on HiDPI)
+ *   + pre-rendered 24x24 glow sprites & fast fillRect micro-stars (ZERO per-frame arc() paths!).
+ * - 3 pre-softened GPU-composited radial aurora curtains (ZERO filter: blur(), ZERO mix-blend-mode).
+ * - Animation state lives strictly outside React (zero re-renders on tabs, charts, or modals).
+ * - Automatically pauses when tab is hidden; freezes to a still cosmos under prefers-reduced-motion.
  */
 export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
   ({
-    starCount = 300,
+    starCount = 210,
     auroraIntensity = 1,
     auroraColor = '#00ff9d',
     speed = 1.15,
@@ -164,7 +165,10 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
       const canvas = canvasRef.current;
       if (!canvas) return;
 
-      const ctx = canvas.getContext('2d', { alpha: true });
+      const ctx = canvas.getContext('2d', {
+        alpha: true,
+        desynchronized: true,
+      });
       if (!ctx) return;
 
       const glowSprites = buildGlowSprites();
@@ -180,13 +184,12 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
       });
 
       let { w: width, h: height } = getViewportSize();
-      let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      // Gentle mobile density scaling so phones stay locked 60fps too
+      // Scale star density cleanly on phones for locked 60fps
       const resolvedCount =
-        width <= 640 ? Math.min(starCount, 160) : starCount;
+        width <= 640 ? Math.min(starCount, 110) : starCount;
 
-      let stars: Star[] = createStars(resolvedCount, width, height);
+      const stars: Star[] = createStars(resolvedCount, width, height);
       let shootingStar: ShootingStar | null = null;
       let nextShootIn = 1.8 + Math.random() * 2.2;
 
@@ -195,25 +198,23 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
       let curMouseX = 0;
       let curMouseY = 0;
 
+      // 1x CSS-pixel backing store keeps soft glowing stars crisp with 4x lower GPU upload cost
       const syncSize = () => {
         const next = getViewportSize();
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
         const scaleX = next.w / Math.max(1, width);
         const scaleY = next.h / Math.max(1, height);
         width = next.w;
         height = next.h;
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvas.width = width;
+        canvas.height = height;
         for (let i = 0; i < stars.length; i++) {
           stars[i].x = (stars[i].x * scaleX + width) % width;
           stars[i].y = (stars[i].y * scaleY + height) % height;
         }
       };
 
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = width;
+      canvas.height = height;
 
       let isTabHidden = document.visibilityState === 'hidden';
       let rafId: number | null = null;
@@ -224,18 +225,25 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
       const drawFrame = (dt: number, animate: boolean) => {
         ctx.clearRect(0, 0, width, height);
 
+        const step = dt * safeSpeed;
         if (animate) {
-          elapsed += dt * safeSpeed;
-          const lerp = Math.min(1, dt * 5.2);
-          curMouseX += (targetMouseX - curMouseX) * lerp;
-          curMouseY += (targetMouseY - curMouseY) * lerp;
+          elapsed += step;
+          if (
+            Math.abs(targetMouseX - curMouseX) > 0.0005 ||
+            Math.abs(targetMouseY - curMouseY) > 0.0005
+          ) {
+            const lerp = Math.min(1, dt * 5.2);
+            curMouseX += (targetMouseX - curMouseX) * lerp;
+            curMouseY += (targetMouseY - curMouseY) * lerp;
+          }
         }
 
+        let lastFill = '';
         for (let i = 0; i < stars.length; i++) {
           const s = stars[i];
           if (animate) {
-            s.x += s.vx * dt * safeSpeed;
-            s.y += s.vy * dt * safeSpeed;
+            s.x += s.vx * step;
+            s.y += s.vy * step;
             if (s.x > width + 8) s.x = -8;
             else if (s.x < -8) s.x = width + 8;
             if (s.y < -8) s.y = height + 8;
@@ -247,15 +255,13 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
           const drawY = s.y - curMouseY * pScale;
 
           const twinkle = animate
-            ? 0.42 +
-              0.58 *
-                Math.sin((elapsed * Math.PI * 2) / s.twinklePeriod + s.twinklePhase)
+            ? 0.44 + 0.56 * Math.sin(elapsed * s.twinkleFreq + s.twinklePhase)
             : 0.9;
-          const alpha = Math.min(1, s.baseAlpha * twinkle);
+          const alpha = s.baseAlpha * twinkle;
 
           if (s.hasGlow) {
             const stampR = s.radius * 4.8;
-            ctx.globalAlpha = alpha * 0.96;
+            ctx.globalAlpha = alpha > 1 ? 0.96 : alpha * 0.96;
             ctx.drawImage(
               glowSprites[s.spriteIdx],
               drawX - stampR,
@@ -264,26 +270,28 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
               stampR * 2
             );
           } else {
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = s.color;
-            ctx.beginPath();
-            ctx.arc(drawX, drawY, s.radius, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.globalAlpha = alpha > 1 ? 1 : alpha;
+            if (lastFill !== s.color) {
+              ctx.fillStyle = s.color;
+              lastFill = s.color;
+            }
+            const half = s.size * 0.5;
+            ctx.fillRect(drawX - half, drawY - half, s.size, s.size);
           }
         }
 
         // Lively shooting stars every 4.5-9.5s
         if (animate && !prefersReduced) {
-          nextShootIn -= dt * safeSpeed;
+          nextShootIn -= step;
           if (!shootingStar && nextShootIn <= 0) {
             shootingStar = spawnShootingStar(width, height);
             nextShootIn = 4.5 + Math.random() * 5;
           }
 
           if (shootingStar) {
-            shootingStar.life += dt * safeSpeed;
-            shootingStar.x += shootingStar.vx * dt * safeSpeed;
-            shootingStar.y += shootingStar.vy * dt * safeSpeed;
+            shootingStar.life += step;
+            shootingStar.x += shootingStar.vx * step;
+            shootingStar.y += shootingStar.vy * step;
 
             const progress = shootingStar.life / shootingStar.maxLife;
             if (progress >= 1) {
@@ -319,16 +327,13 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
               ctx.stroke();
 
               ctx.globalAlpha = fade;
-              ctx.fillStyle = '#fffef2';
-              ctx.beginPath();
-              ctx.arc(
-                shootingStar.x,
-                shootingStar.y,
-                shootingStar.width * 1.15,
-                0,
-                Math.PI * 2
+              ctx.drawImage(
+                glowSprites[2],
+                shootingStar.x - 7,
+                shootingStar.y - 7,
+                14,
+                14
               );
-              ctx.fill();
             }
           }
         }
@@ -374,7 +379,7 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
         resizeTimer = window.setTimeout(() => {
           syncSize();
           if (prefersReduced) drawFrame(0, false);
-        }, 120);
+        }, 140);
       };
 
       const onVisibilityChange = () => {
@@ -395,10 +400,8 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
 
       const onPointerMove = (e: PointerEvent) => {
         if (e.pointerType === 'touch' || prefersReduced) return;
-        const w = window.innerWidth || 1;
-        const h = window.innerHeight || 1;
-        targetMouseX = (e.clientX / w - 0.5) * 2;
-        targetMouseY = (e.clientY / h - 0.5) * 2;
+        targetMouseX = (e.clientX / (width || 1) - 0.5) * 2;
+        targetMouseY = (e.clientY / (height || 1) - 0.5) * 2;
       };
 
       window.addEventListener('resize', onResize, { passive: true });
@@ -429,19 +432,15 @@ export const GalaxyBackground: React.FC<GalaxyBackgroundProps> = React.memo(
         style={cssVars}
         className={`galaxy-bg-root galaxy-bg-fullscreen ${className}`}
       >
-        {/* 4 GPU-composited flowing northern-lights & cosmic nebula curtains (zero per-frame blur filter!) */}
+        {/* 3 GPU-composited radial aurora curtains (zero filter: blur(), zero mix-blend-mode) */}
         <div className="galaxy-aurora-stage">
           <div className="galaxy-aurora-curtain galaxy-aurora-curtain-1" />
           <div className="galaxy-aurora-curtain galaxy-aurora-curtain-2" />
           <div className="galaxy-aurora-curtain galaxy-aurora-curtain-3" />
-          <div className="galaxy-aurora-curtain galaxy-aurora-curtain-4" />
         </div>
 
-        {/* Single High-DPI Starfield & Shooting Stars Canvas */}
+        {/* Single 1x-DPR Sprite-Cached Starfield & Shooting Stars Canvas */}
         <canvas ref={canvasRef} className="galaxy-stars-canvas" />
-
-        {/* Subtle obsidian edge vignette */}
-        <div className="galaxy-edge-vignette" />
       </div>
     );
   }

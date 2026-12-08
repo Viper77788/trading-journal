@@ -22,11 +22,11 @@
 }
 
 /* ==========================================================================
-   1. SINGLE GLOBAL FULL-SCREEN GALAXY & GPU AURORA CURTAINS
-   - Deep pitch-black / obsidian-indigo space base (#020308 -> #080d1a).
-   - 4 velvety multi-stop radial Aurora Borealis curtains (emerald #00ff9d,
-     teal #14b8a6, cyan #22d3ee, soft cosmic violet/indigo #8b5cf6) with
-     ZERO per-frame filter: blur() so GPU compositing stays locked at 60fps+.
+   1. SINGLE GLOBAL FULL-SCREEN GALAXY & 3 GPU-ONLY AURORA CURTAINS
+   - Isolated on its own compositor layer (contain: strict, translateZ(0))
+     so 60fps star/aurora motion never invalidates React DOM, charts, or scrolls.
+   - ZERO filter: blur() and ZERO mix-blend-mode — pure hardware alpha
+     compositing of transform + opacity only.
    ========================================================================== */
 
 .galaxy-bg-root {
@@ -38,9 +38,9 @@
     #040711 54%,
     #020308 100%
   );
-  --gb-aurora-intensity: 0.95;
+  --gb-aurora-intensity: 1;
   --gb-aurora-color: #00ff9d;
-  --gb-speed: 1;
+  --gb-speed: 1.15;
 }
 
 .galaxy-bg-fullscreen {
@@ -48,6 +48,8 @@
   inset: 0;
   z-index: 0;
   contain: strict;
+  isolation: isolate;
+  transform: translateZ(0);
 }
 
 .galaxy-aurora-stage {
@@ -61,80 +63,61 @@
 .galaxy-aurora-curtain {
   position: absolute;
   pointer-events: none;
-  mix-blend-mode: screen;
   will-change: transform, opacity;
   border-radius: 50%;
 }
 
-/* Curtain 1: Emerald -> Teal northern lights sweep (upper-left across center) */
+/* Curtain 1: Emerald -> Teal northern lights sweep (upper-left to center) */
 .galaxy-aurora-curtain-1 {
-  width: 118vw;
-  height: 78vh;
-  left: -24vw;
-  top: -12vh;
+  width: 92vw;
+  height: 66vh;
+  left: -16vw;
+  top: -8vh;
   background: radial-gradient(
     ellipse 52% 46% at 46% 50%,
-    rgba(0, 255, 157, 0.42) 0%,
-    rgba(20, 184, 166, 0.3) 30%,
-    rgba(34, 211, 238, 0.14) 56%,
-    rgba(0, 255, 157, 0) 76%
+    rgba(0, 255, 157, 0.34) 0%,
+    rgba(20, 184, 166, 0.24) 32%,
+    rgba(34, 211, 238, 0.11) 58%,
+    rgba(0, 255, 157, 0) 78%
   );
   transform-origin: 42% 48%;
   animation: galaxyAuroraWave1 calc(15s / var(--gb-speed)) ease-in-out -3s
     infinite alternate;
 }
 
-/* Curtain 2: Teal -> Cyan -> Emerald flowing ribbon (upper-right to mid) */
+/* Curtain 2: Teal -> Cyan -> Emerald flowing ribbon (right to lower-mid) */
 .galaxy-aurora-curtain-2 {
-  width: 114vw;
-  height: 76vh;
-  right: -24vw;
-  top: 4vh;
+  width: 90vw;
+  height: 66vh;
+  right: -16vw;
+  top: 10vh;
   background: radial-gradient(
     ellipse 50% 44% at 54% 48%,
-    rgba(20, 184, 166, 0.42) 0%,
-    rgba(0, 255, 157, 0.28) 28%,
-    rgba(34, 211, 238, 0.17) 52%,
-    rgba(20, 184, 166, 0) 74%
+    rgba(20, 184, 166, 0.34) 0%,
+    rgba(0, 255, 157, 0.22) 30%,
+    rgba(34, 211, 238, 0.14) 55%,
+    rgba(20, 184, 166, 0) 76%
   );
   transform-origin: 60% 42%;
   animation: galaxyAuroraWave2 calc(18s / var(--gb-speed)) ease-in-out -8s
     infinite alternate;
 }
 
-/* Curtain 3: Cosmic Indigo / Soft Violet + Cyan atmospheric shimmer (right/center) */
+/* Curtain 3: Cosmic Indigo / Soft Violet + Cyan horizon glow (center-bottom & right) */
 .galaxy-aurora-curtain-3 {
-  width: 84vw;
-  height: 90vh;
-  right: -8vw;
-  top: -14vh;
+  width: 86vw;
+  height: 70vh;
+  left: 8vw;
+  bottom: -18vh;
   background: radial-gradient(
-    ellipse 44% 52% at 52% 50%,
-    rgba(139, 92, 246, 0.34) 0%,
-    rgba(99, 102, 241, 0.22) 30%,
-    rgba(34, 211, 238, 0.14) 54%,
-    rgba(139, 92, 246, 0) 75%
+    ellipse 48% 50% at 52% 50%,
+    rgba(139, 92, 246, 0.28) 0%,
+    rgba(99, 102, 241, 0.18) 32%,
+    rgba(34, 211, 238, 0.12) 56%,
+    rgba(139, 92, 246, 0) 76%
   );
-  transform-origin: 55% 50%;
-  animation: galaxyAuroraWave3 calc(14s / var(--gb-speed)) ease-in-out -5s
-    infinite alternate;
-}
-
-/* Curtain 4: Deep Teal + Cyan + Soft Violet mist (lower-left horizon glow) */
-.galaxy-aurora-curtain-4 {
-  width: 112vw;
-  height: 78vh;
-  left: -18vw;
-  bottom: -24vh;
-  background: radial-gradient(
-    ellipse 52% 46% at 48% 52%,
-    rgba(13, 148, 136, 0.38) 0%,
-    rgba(34, 211, 238, 0.22) 30%,
-    rgba(124, 58, 237, 0.18) 55%,
-    rgba(13, 148, 136, 0) 76%
-  );
-  transform-origin: 38% 60%;
-  animation: galaxyAuroraWave4 calc(21s / var(--gb-speed)) ease-in-out -12s
+  transform-origin: 50% 55%;
+  animation: galaxyAuroraWave3 calc(16s / var(--gb-speed)) ease-in-out -5s
     infinite alternate;
 }
 
@@ -148,30 +131,17 @@
   z-index: 1;
 }
 
-.galaxy-edge-vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  background: radial-gradient(
-    ellipse 94% 92% at 50% 48%,
-    rgba(2, 3, 8, 0) 54%,
-    rgba(2, 3, 8, 0.22) 82%,
-    rgba(2, 3, 8, 0.52) 100%
-  );
-}
-
 @keyframes galaxyAuroraWave1 {
   0% {
-    transform: translate3d(-6%, -3%, 0) rotate(-14deg) scale(1, 0.92);
-    opacity: 0.64;
+    transform: translate3d(-6%, -3%, 0) rotate(-13deg) scale(1, 0.92);
+    opacity: 0.66;
   }
   50% {
-    transform: translate3d(4%, 3%, 0) rotate(-8deg) scale(1.08, 1.06);
+    transform: translate3d(4%, 3%, 0) rotate(-7deg) scale(1.08, 1.06);
     opacity: 0.98;
   }
   100% {
-    transform: translate3d(9%, -2%, 0) rotate(-16deg) scale(0.96, 1.02);
+    transform: translate3d(9%, -2%, 0) rotate(-15deg) scale(0.96, 1.02);
     opacity: 0.74;
   }
 }
@@ -179,45 +149,30 @@
 @keyframes galaxyAuroraWave2 {
   0% {
     transform: translate3d(7%, 3%, 0) rotate(11deg) scale(1.05, 0.95);
-    opacity: 0.58;
+    opacity: 0.6;
   }
   50% {
     transform: translate3d(-4%, -3%, 0) rotate(5deg) scale(0.96, 1.1);
     opacity: 0.94;
   }
   100% {
-    transform: translate3d(-8%, 4%, 0) rotate(15deg) scale(1.08, 0.98);
+    transform: translate3d(-8%, 4%, 0) rotate(14deg) scale(1.08, 0.98);
     opacity: 0.68;
   }
 }
 
 @keyframes galaxyAuroraWave3 {
   0% {
-    transform: translate3d(-4%, -3%, 0) rotate(-6deg) scale(0.94, 1.02);
-    opacity: 0.54;
+    transform: translate3d(-5%, 3%, 0) rotate(-6deg) scale(0.95, 1.02);
+    opacity: 0.56;
   }
   50% {
-    transform: translate3d(4%, 2%, 0) rotate(5deg) scale(1.1, 1.06);
+    transform: translate3d(5%, -3%, 0) rotate(5deg) scale(1.09, 1.06);
     opacity: 0.9;
   }
   100% {
     transform: translate3d(-3%, 4%, 0) rotate(-4deg) scale(0.98, 0.95);
     opacity: 0.64;
-  }
-}
-
-@keyframes galaxyAuroraWave4 {
-  0% {
-    transform: translate3d(-5%, 4%, 0) rotate(-6deg) scale(1.04, 0.94);
-    opacity: 0.52;
-  }
-  50% {
-    transform: translate3d(6%, -3%, 0) rotate(4deg) scale(1.09, 1.07);
-    opacity: 0.86;
-  }
-  100% {
-    transform: translate3d(9%, 3%, 0) rotate(-3deg) scale(0.96, 1.02);
-    opacity: 0.6;
   }
 }
 
@@ -268,41 +223,33 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 }
 
 /* ==========================================================================
-   3. FULL-APP GLASS-TRANSPARENT SURFACE HIERARCHY
-   - Outer panels & inner cards use calibrated low-alpha smoked cosmic glass
-     so the moving starfield & flowing aurora stay clearly visible across the
-     entire viewport without heavy stacking opacity.
-   - Crisp thin borders + subtle text shadow keep every figure & label sharp.
+   3. FULL-APP GLASS-TRANSPARENT SURFACE HIERARCHY (ZERO backdrop-filter!)
+   - Pure alpha dark-glass fills + specular top hairline border let the live
+     stars & aurora show clearly through EVERY panel, card, calendar & chart
+     without forcing expensive per-frame GPU backdrop-blur readbacks.
    ========================================================================== */
 
 [data-live='on'] .paper-sheet {
-  background-color: rgba(5, 9, 18, 0.28) !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(5, 9, 18, 0.3) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
   color: #f8fafc !important;
-  text-shadow: 0 1px 2px rgba(2, 4, 10, 0.72);
   box-shadow:
-    0 12px 32px rgba(2, 4, 10, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+    0 10px 26px rgba(2, 4, 10, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
 }
 
-/* Keep calendar outer panels crystal-clear (zero blur) so every moving star stays pinpoint sharp */
+/* Calendar outer panels stay ultra-clear so every moving star is vivid */
 [data-live='on'] .history-calendar-panel,
 [data-live='on'] .bt-days-cal-panel {
   background-color: rgba(5, 9, 18, 0.18) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 
-/* Sticky bars use frosted glass so aurora glows through while scrolled content stays clean */
+/* Sticky bars use higher alpha dark glass (zero blur pass) so scrolled text stays crisp */
 [data-live='on'] .week-subtabs-sticky-row,
 [data-live='on'] .backtest-subtabs-sticky-row,
 [data-live='on'] .compare-sticky-bar,
 [data-live='on'] .future-sticky-summary {
-  background-color: rgba(5, 10, 22, 0.64) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(5, 10, 22, 0.86) !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
   color: #f8fafc !important;
 }
@@ -519,13 +466,11 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
    ========================================================================== */
 
 [data-live='on'] .app-header-bar {
-  background-color: rgba(5, 9, 18, 0.38) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background-color: rgba(5, 9, 18, 0.44) !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
   box-shadow:
-    0 8px 24px rgba(2, 4, 10, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+    0 6px 20px rgba(2, 4, 10, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
 }
 
 [data-live='on'] .app-header-bar .app-page-title {
@@ -984,11 +929,9 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   background-color: rgba(2, 4, 10, 0.48) !important;
 }
 
-/* Shared dialog surface: frosted dark cosmic glass with aurora sheen & zero background text bleed */
+/* Shared dialog surface: sleek dark cosmic glass with aurora sheen & zero GPU blur lag */
 [data-live='on'] [role='dialog'] {
-  background-color: rgba(6, 11, 22, 0.78) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: rgba(6, 11, 22, 0.88) !important;
   background-image:
     radial-gradient(
       ellipse 72% 48% at 14% 8%,
@@ -1007,7 +950,6 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
     );
   border-color: rgba(255, 255, 255, 0.2) !important;
   color: #f8fafc !important;
-  text-shadow: 0 1px 2px rgba(2, 4, 10, 0.72);
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.72),
     0 0 0 1px rgba(52, 211, 153, 0.18) !important;
@@ -1020,9 +962,9 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 [data-live='on'] [data-testid='viewer-mobile-sheet-handle-bar'] {
   background: linear-gradient(
     108deg,
-    rgba(6, 16, 28, 0.76) 0%,
-    rgba(7, 42, 44, 0.7) 50%,
-    rgba(28, 18, 56, 0.74) 100%
+    rgba(6, 16, 28, 0.84) 0%,
+    rgba(7, 42, 44, 0.78) 50%,
+    rgba(28, 18, 56, 0.82) 100%
   ) !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
   color: #f8fafc !important;
@@ -1036,11 +978,9 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   color: #f8fafc !important;
 }
 
-/* ChartViewerModal controls & frosted glass side panel */
+/* ChartViewerModal controls & side panel */
 [data-live='on'] [data-testid='viewer-side-panel'] {
-  background-color: rgba(6, 10, 22, 0.58) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(6, 10, 22, 0.84) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
@@ -1082,20 +1022,16 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 
 [data-live='on'] [data-testid='viewer-stage-caption-pill'],
 [data-live='on'] [data-testid='viewer-copy-tv-link'] {
-  background-color: rgba(7, 12, 24, 0.78) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background-color: rgba(7, 12, 24, 0.88) !important;
   border-color: rgba(52, 211, 153, 0.5) !important;
   color: #f8fafc !important;
 }
 
-/* Popovers, dropdowns & menus -> frosted obsidian glass */
+/* Popovers, dropdowns & menus -> crisp obsidian glass (zero blur pass) */
 [data-live='on'] .overlay-popover-surface,
 [data-live='on'] [role='menu'],
 [data-live='on'] [role='listbox'] {
-  background-color: rgba(7, 12, 24, 0.78) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: rgba(7, 12, 24, 0.92) !important;
   border-color: rgba(52, 211, 153, 0.42) !important;
   color: #f8fafc !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65) !important;
@@ -1110,9 +1046,7 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 
 /* Toast notifications */
 [data-live='on'] [data-testid='toast-pill'] {
-  background-color: rgba(7, 13, 26, 0.76) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: rgba(7, 13, 26, 0.9) !important;
   border-color: rgba(52, 211, 153, 0.56) !important;
   color: #f8fafc !important;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6) !important;
@@ -1255,47 +1189,21 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   animation-delay: 0ms;
 }
 
-/* Interactive button hover lift + anti-flicker bridge */
+/* Lightweight GPU button hover lift & press (zero extra ::before box-shadow layers!) */
 [data-live='on'] button:not(:disabled) {
-  position: relative;
   transition:
     translate var(--live-hover) var(--live-ease),
     scale var(--live-press) var(--live-ease),
     opacity var(--live-hover) var(--live-ease);
 }
 
-[data-live='on'] button:not(:disabled)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 6px 16px rgba(0, 255, 157, 0.12);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--live-hover) var(--live-ease);
-}
-
-[data-live='on'] button:not(:disabled):not(.overflow-hidden)::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -5px;
-  height: 6px;
-  pointer-events: auto;
-}
-
 @media (hover: hover) and (pointer: fine) {
   [data-live='on'] button:not(:disabled):not(.overflow-hidden):hover {
-    translate: 0 -2px;
-  }
-
-  [data-live='on'] button:not(:disabled):not(.overflow-hidden):hover::before {
-    opacity: 1;
+    translate: 0 -1.5px;
   }
 
   [data-live='on'] button.overflow-hidden:not(:disabled):hover {
-    scale: 1.012;
+    scale: 1.01;
   }
 }
 
@@ -1518,31 +1426,19 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   animation: liveEmptyFloat 4s ease-in-out infinite;
 }
 
-/* Icon micro-nudges */
-[data-live='on'] button:not(:disabled) svg,
-[data-live='on'] [data-testid='backtest-practice-chip'] svg {
-  transition:
-    translate var(--live-hover) var(--live-ease),
-    rotate 220ms var(--live-ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-live='on']
-    button:not(:disabled):hover
-    svg:not(.bt-sync-spin):not(.animate-spin) {
-    translate: 1px 0;
-  }
-
-  [data-live='on'] [data-testid='nav-tab-backtest']:hover svg,
-  [data-live='on'] [data-testid='backtest-practice-chip']:hover svg {
-    translate: 0 0;
-    rotate: 8deg;
-  }
-}
-
+/* Icon micro-nudges (only on targeted icons — never blanket every SVG inside every button!) */
+[data-live='on'] [data-testid='nav-tab-backtest'] svg,
+[data-live='on'] [data-testid='backtest-practice-chip'] svg,
 [data-live='on'] .live-swap-icon,
 [data-live='on'] .live-refresh-icon {
   transition: rotate 220ms var(--live-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-live='on'] [data-testid='nav-tab-backtest']:hover svg,
+  [data-live='on'] [data-testid='backtest-practice-chip']:hover svg {
+    rotate: 8deg;
+  }
 }
 
 /* Today ring, streak flame, calendar slide, checklist tick, Rules vs Results */

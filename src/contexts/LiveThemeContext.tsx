@@ -21,8 +21,6 @@ export interface LiveThemeContextValue {
   showStillAurora: boolean;
   /** Whether the user's device currently requests prefers-reduced-motion: reduce */
   prefersReducedMotion: boolean;
-  /** Whether the browser tab is currently hidden (pauses CSS loops) */
-  isTabHidden: boolean;
 }
 
 const DEFAULT_CONTEXT: LiveThemeContextValue = {
@@ -30,7 +28,6 @@ const DEFAULT_CONTEXT: LiveThemeContextValue = {
   livePreference: false,
   showStillAurora: false,
   prefersReducedMotion: false,
-  isTabHidden: false,
 };
 
 const LiveThemeContext = createContext<LiveThemeContextValue>(DEFAULT_CONTEXT);
@@ -59,9 +56,6 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
     getInitialReducedMotion
   );
-  const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
-    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
-  );
 
   // Server value ALWAYS wins once loaded; before load, use first-paint localStorage mirror
   const livePreference = hasLoadedFromServer
@@ -87,17 +81,22 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     return () => mq.removeListener(onChange);
   }, []);
 
-  // Pause CSS animations whenever the browser tab is hidden
+  // Pause CSS animations directly on <html> when tab is hidden — ZERO React re-renders!
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const onVisibilityChange = () => {
-      setIsTabHidden(document.visibilityState === 'hidden');
+    const syncPausedAttr = () => {
+      const root = document.documentElement;
+      if (isLive && document.visibilityState === 'hidden') {
+        root.dataset.livePaused = 'true';
+      } else {
+        delete root.dataset.livePaused;
+      }
     };
-    onVisibilityChange();
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    syncPausedAttr();
+    document.addEventListener('visibilitychange', syncPausedAttr);
     return () =>
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
+      document.removeEventListener('visibilitychange', syncPausedAttr);
+  }, [isLive]);
 
   // Reconcile localStorage mirror once server value is loaded
   useEffect(() => {
@@ -105,7 +104,7 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     writeLiveThemeMirror(Boolean(serverEnabled));
   }, [hasLoadedFromServer, serverEnabled]);
 
-  // Set data-live, data-live-paused & data-live-reduced on <html> (zero DOM observer thrashing!)
+  // Set data-live & data-live-reduced on <html>
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -118,13 +117,7 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
     } else {
       delete root.dataset.liveReduced;
     }
-
-    if (isLive && isTabHidden) {
-      root.dataset.livePaused = 'true';
-    } else {
-      delete root.dataset.livePaused;
-    }
-  }, [isLive, showStillAurora, isTabHidden]);
+  }, [isLive, showStillAurora]);
 
   const value = useMemo<LiveThemeContextValue>(
     () => ({
@@ -132,9 +125,8 @@ export const LiveThemeProvider: React.FC<LiveThemeProviderProps> = ({
       livePreference,
       showStillAurora,
       prefersReducedMotion,
-      isTabHidden,
     }),
-    [isLive, livePreference, showStillAurora, prefersReducedMotion, isTabHidden]
+    [isLive, livePreference, showStillAurora, prefersReducedMotion]
   );
 
   return (
