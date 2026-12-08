@@ -309,9 +309,17 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
 [data-live='on']
   [class*='bg-[#FAF3E3]']:not(button):not(input):not(textarea):not(select),
 [data-live='on']
+  [class*='bg-[#FAF4E8]']:not(button):not(input):not(textarea):not(select),
+[data-live='on']
   [class*='bg-[#F8F3E6]']:not(button):not(input):not(textarea):not(select),
 [data-live='on']
+  [class*='bg-[#F7F1E3]']:not(button):not(input):not(textarea):not(select),
+[data-live='on']
   [class*='bg-[#FAF6EE]']:not(button):not(input):not(textarea):not(select),
+[data-live='on']
+  [class*='bg-[#f1ece1]']:not(button):not(input):not(textarea):not(select),
+[data-live='on']
+  [class*='bg-[#e8e0cf]']:not(button):not(input):not(textarea):not(select),
 [data-live='on']
   [class*='bg-[#F3E7D6]']:not(button):not(input):not(textarea):not(select):not(
     img
@@ -615,9 +623,11 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   color: #ffffff !important;
 }
 
-/* Selected tabs (WEEK subtabs, WEEK Day Review day strip, BACKTEST subtabs) */
+/* Selected & inactive tabs (WEEK subtabs, WEEK Day Review day strip, BACKTEST subtabs) */
 [data-live='on'] button[role='tab'] {
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(12, 18, 34, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #cbd5e1 !important;
 }
 
 [data-live='on'] button[role='tab'][aria-selected='true'] {
@@ -625,6 +635,86 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   border-color: rgba(52, 211, 153, 0.86) !important;
   color: #ffffff !important;
   box-shadow: 0 0 12px rgba(0, 255, 157, 0.18);
+}
+
+/* TODAY: BEFORE YOU TRADE checklist bars & END-OF-DAY REVIEW question rows (override inline pastelBg) */
+[data-live='on'] .live-checkbox-bar,
+[data-live='on'] .audit-question-row {
+  background-color: rgba(10, 18, 34, 0.62) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f8fafc !important;
+}
+
+[data-live='on'] .live-checkbox-bar[data-live-tone='#DCEEF2'],
+[data-live='on'] .audit-question-row[data-live-tone='#DCEEF2'] {
+  background-color: rgba(12, 42, 62, 0.56) !important;
+  border-color: rgba(56, 189, 248, 0.34) !important;
+}
+
+[data-live='on'] .live-checkbox-bar[data-live-tone='#F2D29B'],
+[data-live='on'] .audit-question-row[data-live-tone='#F2D29B'] {
+  background-color: rgba(52, 36, 16, 0.58) !important;
+  border-color: rgba(251, 191, 36, 0.34) !important;
+}
+
+[data-live='on'] .live-checkbox-bar[data-live-tone='#E2DCEB'],
+[data-live='on'] .audit-question-row[data-live-tone='#E2DCEB'] {
+  background-color: rgba(44, 24, 72, 0.56) !important;
+  border-color: rgba(167, 139, 250, 0.38) !important;
+}
+
+[data-live='on'] .live-checkbox-row[data-checked='true'] .live-checkbox-bar {
+  background-color: rgba(6, 78, 59, 0.54) !important;
+  border-color: rgba(52, 211, 153, 0.65) !important;
+  color: #ecfdf5 !important;
+}
+
+/* TODAY: How did I feel today? emotion chips (override inline pastelBg & #FFFBF2) */
+[data-live='on'] button.emotion-chip-btn[data-selected='false'] {
+  background-color: rgba(12, 18, 34, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #cbd5e1 !important;
+}
+
+[data-live='on'] button.emotion-chip-btn[data-selected='true'] {
+  background-color: rgba(0, 255, 157, 0.22) !important;
+  border-color: rgba(52, 211, 153, 0.82) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.16);
+}
+
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#DCEEF2'] {
+  background-color: rgba(14, 74, 110, 0.68) !important;
+  border-color: rgba(56, 189, 248, 0.8) !important;
+}
+
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#E2DCEB'] {
+  background-color: rgba(76, 29, 149, 0.62) !important;
+  border-color: rgba(167, 139, 250, 0.82) !important;
+}
+
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#F2D29B'],
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#F7E2A0'] {
+  background-color: rgba(146, 64, 14, 0.6) !important;
+  border-color: rgba(251, 191, 36, 0.82) !important;
+}
+
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#F8D0CC'],
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#F5B8B0'] {
+  background-color: rgba(153, 27, 27, 0.6) !important;
+  border-color: rgba(248, 113, 113, 0.82) !important;
+}
+
+[data-live='on']
+  button.emotion-chip-btn[data-selected='true'][data-live-tone='#E8E0A9'] {
+  background-color: rgba(54, 83, 20, 0.62) !important;
+  border-color: rgba(163, 230, 53, 0.78) !important;
 }
 
 /* WEEK Equity Curve By trade | By day toggle */

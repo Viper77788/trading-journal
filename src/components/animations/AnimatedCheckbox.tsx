@@ -22,8 +22,9 @@ export const AnimatedCheckbox: React.FC<AnimatedCheckboxProps> = React.memo(
         <button
           type="button"
           onClick={() => onChange(!checked)}
+          data-live-tone={pastelBg}
           style={{ backgroundColor: checked ? '#CDE8CE' : pastelBg }}
-          className="touch-btn flex-1 min-h-[46px] px-3 py-1.5 rounded-xl border-2 border-[#8B5E3C] text-left flex items-center justify-between transition-colors cursor-pointer"
+          className="live-checkbox-bar touch-btn flex-1 min-h-[46px] px-3 py-1.5 rounded-xl border-2 border-[#8B5E3C] text-left flex items-center justify-between transition-colors cursor-pointer"
         >
           <span className="text-[15px] sm:text-[16px] font-bold text-[#5C3D2E] leading-snug">
             {label}

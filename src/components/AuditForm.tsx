@@ -96,8 +96,9 @@ export const AuditForm: React.FC<AuditFormProps> = React.memo(
           {questions.map((q, qIdx) => (
             <div
               key={q.key}
+              data-live-tone={q.pastelBg}
               style={{ backgroundColor: q.pastelBg }}
-              className="min-h-[48px] px-3 py-1.5 rounded-xl border-2 border-[#8B5E3C] flex items-center justify-between gap-2"
+              className="audit-question-row min-h-[48px] px-3 py-1.5 rounded-xl border-2 border-[#8B5E3C] flex items-center justify-between gap-2"
             >
               <span className="text-[15px] sm:text-[16px] font-bold text-[#5C3D2E] leading-snug">
                 {q.label}
@@ -169,11 +170,13 @@ export const FeelingsCard: React.FC<FeelingsCardProps> = React.memo(
               <button
                 key={item.id}
                 type="button"
+                data-live-tone={item.pastelBg}
+                data-selected={isSelected ? 'true' : 'false'}
                 onClick={() => toggleEmotion(item.id)}
                 style={{
                   backgroundColor: isSelected ? item.pastelBg : '#FFFBF2',
                 }}
-                className={`touch-btn px-2.5 py-1 rounded-xl text-[13.5px] sm:text-[14.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center whitespace-nowrap ${
+                className={`emotion-chip-btn touch-btn px-2.5 py-1 rounded-xl text-[13.5px] sm:text-[14.5px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center whitespace-nowrap ${
                   isSelected
                     ? 'border-2 border-[#8B5E3C] text-[#5C3D2E]'
                     : 'border border-[#8B5E3C]/60 text-[#8B5E3C]'
