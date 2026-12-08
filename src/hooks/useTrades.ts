@@ -612,6 +612,7 @@ export function useTrades(
     dirtySettingsRef.current = false;
     migrationCandidateRef.current = null;
     setMigrationPromptOpen(false);
+    setHasLoadedSettings(false);
     setDaysMap({});
     setSettings(DEFAULT_ACCOUNT_SETTINGS);
     setSyncStatus('saved');

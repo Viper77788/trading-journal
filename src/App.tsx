@@ -249,6 +249,10 @@ export default function App() {
   }, [userId, isLoadingCloud]);
 
   const handleLogout = useCallback(async () => {
+    // Switch to signed-out Login screen immediately in the same React batch so
+    // the empty TODAY page never flashes while awaiting Supabase signOut, and
+    // LiveThemeProvider keeps the user's persisted LIVE THEME state intact.
+    setSession(null);
     clearStateOnLogout();
     clearBacktestsOnLogout();
     resetCalcSettings();
@@ -258,10 +262,20 @@ export default function App() {
       // Ignore storage error
     }
     setActivePage('tracker');
-    if (isSupabaseConfigured) {
-      await supabase.auth.signOut();
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
     }
-    setSession(null);
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Local session state is already cleared
+      }
+    }
   }, [clearStateOnLogout, clearBacktestsOnLogout, resetCalcSettings]);
 
   // Auto-lock inactivity timer (Off / 15 / 30 / 60 minutes; default 30)
@@ -302,41 +316,10 @@ export default function App() {
     };
   }, [userId, settings.inactivityTimeoutMinutes, handleLogout]);
 
-  // Shared top-level Live Theme wrapper so auth check, Login screen, and main app all share ONE galaxy layer
-  const wrapWithLiveTheme = (content: React.ReactNode) => (
-    <LiveThemeProvider
-      serverEnabled={isLiveThemeEnabled(settings)}
-      hasLoadedFromServer={Boolean(userId) && hasLoadedSettings}
-    >
-      <LiveAmbientLayer />
-      {content}
-    </LiveThemeProvider>
-  );
-
-  // 1. Initial auth check skeleton
-  if (isCheckingAuth) {
-    return wrapWithLiveTheme(
-      <div className="auth-galaxy-shell min-h-[100dvh] w-full bg-[#FFFBF2] flex items-center justify-center p-4">
-        <div className="paper-sheet px-8 py-6 text-center space-y-2">
-          <div className="font-heading text-[22px] font-bold text-[#8B5E3C] uppercase">
-            DAILY TRADING TRACKER
-          </div>
-          <p className="text-[16px] font-bold text-[#5C3D2E] m-0">
-            Checking session...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // 2. Signed out: show ONLY the Login page (inherits saved LIVE THEME ON/OFF state)
-  if (!session || !userId) {
-    return wrapWithLiveTheme(<LoginPage />);
-  }
-
-  const currentDayRecord = getDayRecord(selectedDate);
+  const currentDayRecord = session && userId ? getDayRecord(selectedDate) : null;
 
   const handleExportJson = async () => {
+    if (!userId) return;
     let json = exportBackupJson();
     try {
       const parsed = JSON.parse(json);
@@ -381,8 +364,27 @@ export default function App() {
     addToast(`Opened ${dateIso}`, 'info');
   };
 
-  return wrapWithLiveTheme(
-    <div className="app-viewport-shell" data-layout={effectiveLayout}>
+  return (
+    <LiveThemeProvider
+      serverEnabled={isLiveThemeEnabled(settings)}
+      hasLoadedFromServer={Boolean(userId) && hasLoadedSettings}
+    >
+      <LiveAmbientLayer />
+      {isCheckingAuth ? (
+        <div className="auth-galaxy-shell min-h-[100dvh] w-full bg-[#FFFBF2] flex items-center justify-center p-4">
+          <div className="paper-sheet px-8 py-6 text-center space-y-2">
+            <div className="font-heading text-[22px] font-bold text-[#8B5E3C] uppercase">
+              DAILY TRADING TRACKER
+            </div>
+            <p className="text-[16px] font-bold text-[#5C3D2E] m-0">
+              Checking session...
+            </p>
+          </div>
+        </div>
+      ) : !session || !userId || !currentDayRecord ? (
+        <LoginPage />
+      ) : (
+        <div className="app-viewport-shell" data-layout={effectiveLayout}>
       {/* Soft Toast Notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
@@ -611,6 +613,8 @@ export default function App() {
           </div>
         </div>
       </Overlay>
-    </div>
+        </div>
+      )}
+    </LiveThemeProvider>
   );
 }
