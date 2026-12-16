@@ -730,6 +730,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                     <button
                                       key={pair}
                                       type="button"
+                                      aria-pressed={isSelectedPair}
                                       onClick={() => setAsset(pair)}
                                       className={`min-h-[36px] px-2.5 py-1 rounded-lg border border-[#8B5E3C] text-[14px] font-extrabold cursor-pointer ${
                                         isSelectedPair
@@ -751,6 +752,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                               <div className="grid grid-cols-2 gap-2">
                                 <button
                                   type="button"
+                                  aria-pressed={session === 'London'}
                                   onClick={() => setSession('London')}
                                   className={`touch-btn min-h-[52px] rounded-xl border-2 border-[#8B5E3C] text-[16px] font-bold cursor-pointer ${
                                     session === 'London'
@@ -762,6 +764,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                 </button>
                                 <button
                                   type="button"
+                                  aria-pressed={session === 'NY'}
                                   onClick={() => setSession('NY')}
                                   className={`touch-btn min-h-[52px] rounded-xl border-2 border-[#8B5E3C] text-[16px] font-bold cursor-pointer ${
                                     session === 'NY'
@@ -812,6 +815,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                               <div className="flex items-center gap-2">
                                 <button
                                   type="button"
+                                  aria-pressed={resultType === 'WIN'}
                                   onClick={() => setResultType('WIN')}
                                   className={`touch-btn min-h-[52px] px-3.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold cursor-pointer shrink-0 ${
                                     resultType === 'WIN'
@@ -823,6 +827,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                 </button>
                                 <button
                                   type="button"
+                                  aria-pressed={resultType === 'LOSS'}
                                   onClick={() => setResultType('LOSS')}
                                   className={`touch-btn min-h-[52px] px-3.5 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold cursor-pointer shrink-0 ${
                                     resultType === 'LOSS'
@@ -917,6 +922,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                         <button
                                           key={num}
                                           type="button"
+                                          aria-pressed={setupQuality >= num}
                                           onClick={() => setSetupQuality(num)}
                                           className={`touch-btn w-11 h-11 rounded-full border-2 border-[#8B5E3C] text-[16px] font-extrabold cursor-pointer ${
                                             setupQuality >= num
@@ -939,6 +945,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                         <button
                                           key={num}
                                           type="button"
+                                          aria-pressed={disciplineScore >= num}
                                           onClick={() =>
                                             setDisciplineScore(num)
                                           }
@@ -968,6 +975,7 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                         <button
                                           key={tag}
                                           type="button"
+                                          aria-pressed={selected}
                                           onClick={() =>
                                             toggleMistakeInModal(tag)
                                           }

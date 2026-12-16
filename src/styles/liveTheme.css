@@ -288,87 +288,158 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56);
 }
 
-/* Neutral cream containers -> ultra-clean translucent cosmic glass */
+/* Neutral cream containers -> ultra-clean translucent cosmic glass (exact base class only — never matches hover:bg-*) */
 [data-live='on']
-  [class*='bg-[#FFFDF7]']:not(button):not(input):not(textarea):not(select):not(
+  :is(
+    [class~='bg-[#FFFDF7]'],
+    [class*=' bg-[#FFFDF7]/'],
+    [class^='bg-[#FFFDF7]/']
+  ):not(button):not(input):not(textarea):not(select):not(
     .overlay-popover-surface
   ),
 [data-live='on']
-  [class*='bg-[#FFFBF2]']:not(button):not(input):not(textarea):not(select):not(
+  :is(
+    [class~='bg-[#FFFBF2]'],
+    [class*=' bg-[#FFFBF2]/'],
+    [class^='bg-[#FFFBF2]/']
+  ):not(button):not(input):not(textarea):not(select):not(
     .overlay-popover-surface
   ):not([role='dialog']):not(.auth-galaxy-shell),
 [data-live='on']
-  [class*='bg-[#FAF3E3]']:not(button):not(input):not(textarea):not(select),
+  :is(
+    [class~='bg-[#FAF3E3]'],
+    [class*=' bg-[#FAF3E3]/'],
+    [class^='bg-[#FAF3E3]/'],
+    [class~='bg-[#FAF4E8]'],
+    [class*=' bg-[#FAF4E8]/'],
+    [class^='bg-[#FAF4E8]/'],
+    [class~='bg-[#F8F3E6]'],
+    [class*=' bg-[#F8F3E6]/'],
+    [class^='bg-[#F8F3E6]/'],
+    [class~='bg-[#F7F1E3]'],
+    [class*=' bg-[#F7F1E3]/'],
+    [class^='bg-[#F7F1E3]/'],
+    [class~='bg-[#FAF6EE]'],
+    [class*=' bg-[#FAF6EE]/'],
+    [class^='bg-[#FAF6EE]/'],
+    [class~='bg-[#f1ece1]'],
+    [class*=' bg-[#f1ece1]/'],
+    [class^='bg-[#f1ece1]/'],
+    [class~='bg-[#e8e0cf]'],
+    [class*=' bg-[#e8e0cf]/'],
+    [class^='bg-[#e8e0cf]/']
+  ):not(button):not(input):not(textarea):not(select),
 [data-live='on']
-  [class*='bg-[#FAF4E8]']:not(button):not(input):not(textarea):not(select),
-[data-live='on']
-  [class*='bg-[#F8F3E6]']:not(button):not(input):not(textarea):not(select),
-[data-live='on']
-  [class*='bg-[#F7F1E3]']:not(button):not(input):not(textarea):not(select),
-[data-live='on']
-  [class*='bg-[#FAF6EE]']:not(button):not(input):not(textarea):not(select),
-[data-live='on']
-  [class*='bg-[#f1ece1]']:not(button):not(input):not(textarea):not(select),
-[data-live='on']
-  [class*='bg-[#e8e0cf]']:not(button):not(input):not(textarea):not(select),
-[data-live='on']
-  [class*='bg-[#F3E7D6]']:not(button):not(input):not(textarea):not(select):not(
-    img
-  ) {
+  :is(
+    [class~='bg-[#F3E7D6]'],
+    [class*=' bg-[#F3E7D6]/'],
+    [class^='bg-[#F3E7D6]/']
+  ):not(button):not(input):not(textarea):not(select):not(img) {
   background-color: rgba(8, 14, 28, 0.24) !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 /* TradingView screenshot thumbnail frames stay clean dark obsidian */
-[data-live='on'] img[class*='bg-[#F3E7D6]'] {
+[data-live='on'] img[class~='bg-[#F3E7D6]'] {
   background-color: #0b101b !important;
 }
 
-/* Color-coded cosmic glass surfaces (low-alpha glass + crisp glowing hairline borders) */
-[data-live='on'] [class*='bg-[#DCEEF2]']:not(button) {
+/* Color-coded cosmic glass surfaces (exact base class only — never hijacks hover:bg-*) */
+[data-live='on']
+  :is(
+    [class~='bg-[#DCEEF2]'],
+    [class*=' bg-[#DCEEF2]/'],
+    [class^='bg-[#DCEEF2]/']
+  ):not(button) {
   background-color: rgba(12, 48, 72, 0.3) !important;
   border-color: rgba(56, 189, 248, 0.4) !important;
 }
 
-[data-live='on'] [class*='bg-[#F2D29B]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#F2D29B]'],
+    [class*=' bg-[#F2D29B]/'],
+    [class^='bg-[#F2D29B]/']
+  ):not(button) {
   background-color: rgba(56, 38, 16, 0.32) !important;
   border-color: rgba(251, 191, 36, 0.38) !important;
 }
 
-[data-live='on'] [class*='bg-[#E2DCEB]']:not(button),
-[data-live='on'] [class*='bg-[#ece9f2]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#E2DCEB]'],
+    [class*=' bg-[#E2DCEB]/'],
+    [class^='bg-[#E2DCEB]/'],
+    [class~='bg-[#ece9f2]'],
+    [class*=' bg-[#ece9f2]/'],
+    [class^='bg-[#ece9f2]/']
+  ):not(button) {
   background-color: rgba(48, 26, 82, 0.32) !important;
   border-color: rgba(167, 139, 250, 0.42) !important;
 }
 
-[data-live='on'] [class*='bg-[#E8E0A9]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#E8E0A9]'],
+    [class*=' bg-[#E8E0A9]/'],
+    [class^='bg-[#E8E0A9]/']
+  ):not(button) {
   background-color: rgba(34, 52, 24, 0.3) !important;
   border-color: rgba(163, 230, 53, 0.34) !important;
 }
 
-[data-live='on'] [class*='bg-[#F8D0CC]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#F8D0CC]'],
+    [class*=' bg-[#F8D0CC]/'],
+    [class^='bg-[#F8D0CC]/']
+  ):not(button) {
   background-color: rgba(82, 20, 38, 0.32) !important;
   border-color: rgba(251, 113, 133, 0.42) !important;
 }
 
-[data-live='on'] [class*='bg-[#F0DED4]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#F0DED4]'],
+    [class*=' bg-[#F0DED4]/'],
+    [class^='bg-[#F0DED4]/']
+  ):not(button) {
   background-color: rgba(26, 22, 38, 0.3) !important;
   border-color: rgba(203, 213, 225, 0.22) !important;
 }
 
-[data-live='on'] [class*='bg-[#BFE3C0]']:not(button),
-[data-live='on'] [class*='bg-[#dcfce7]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#BFE3C0]'],
+    [class*=' bg-[#BFE3C0]/'],
+    [class^='bg-[#BFE3C0]/'],
+    [class~='bg-[#dcfce7]'],
+    [class*=' bg-[#dcfce7]/'],
+    [class^='bg-[#dcfce7]/']
+  ):not(button) {
   background-color: rgba(6, 95, 70, 0.3) !important;
   border-color: rgba(52, 211, 153, 0.6) !important;
 }
 
-[data-live='on'] [class*='bg-[#F5B8B0]']:not(button),
-[data-live='on'] [class*='bg-[#fee2e2]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#F5B8B0]'],
+    [class*=' bg-[#F5B8B0]/'],
+    [class^='bg-[#F5B8B0]/'],
+    [class~='bg-[#fee2e2]'],
+    [class*=' bg-[#fee2e2]/'],
+    [class^='bg-[#fee2e2]/']
+  ):not(button) {
   background-color: rgba(140, 28, 28, 0.32) !important;
   border-color: rgba(248, 113, 113, 0.62) !important;
 }
 
-[data-live='on'] [class*='bg-[#F7E2A0]']:not(button) {
+[data-live='on']
+  :is(
+    [class~='bg-[#F7E2A0]'],
+    [class*=' bg-[#F7E2A0]/'],
+    [class^='bg-[#F7E2A0]/']
+  ):not(button) {
   background-color: rgba(120, 53, 15, 0.32) !important;
   border-color: rgba(251, 191, 36, 0.58) !important;
 }
@@ -540,79 +611,292 @@ html[data-live='on'] ::-webkit-scrollbar-thumb:hover {
   color: inherit;
 }
 
-/* Neutral cream buttons -> translucent glass pills */
-[data-live='on'] button[class*='bg-[#FFFDF7]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#FFFBF2]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#FAF3E3]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#F8F3E6]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#FAF6EE]']:not(.live-galaxy-day-cell) {
+/* Neutral cream buttons -> translucent glass pills (exact base class only — never hijacked by hover:bg-*) */
+[data-live='on']
+  button:is(
+    [class~='bg-[#FFFDF7]'],
+    [class*=' bg-[#FFFDF7]/'],
+    [class^='bg-[#FFFDF7]/'],
+    [class~='bg-[#FFFBF2]'],
+    [class*=' bg-[#FFFBF2]/'],
+    [class^='bg-[#FFFBF2]/'],
+    [class~='bg-[#FAF3E3]'],
+    [class*=' bg-[#FAF3E3]/'],
+    [class^='bg-[#FAF3E3]/'],
+    [class~='bg-[#F8F3E6]'],
+    [class*=' bg-[#F8F3E6]/'],
+    [class^='bg-[#F8F3E6]/'],
+    [class~='bg-[#FAF6EE]'],
+    [class*=' bg-[#FAF6EE]/'],
+    [class^='bg-[#FAF6EE]/']
+  ):not(.live-galaxy-day-cell) {
   background-color: rgba(10, 16, 32, 0.42) !important;
   border-color: rgba(255, 255, 255, 0.2) !important;
-  color: #f8fafc !important;
+  color: #e2e8f0 !important;
 }
 
-/* Pastel action buttons -> subtle tinted cosmic glass pills */
-[data-live='on'] button[class*='bg-[#DCEEF2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(14, 56, 82, 0.42) !important;
-  border-color: rgba(56, 189, 248, 0.54) !important;
+/* Pastel action buttons -> subtle tinted cosmic glass pills (exact base class only!) */
+[data-live='on']
+  button:is(
+    [class~='bg-[#DCEEF2]'],
+    [class*=' bg-[#DCEEF2]/'],
+    [class^='bg-[#DCEEF2]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(14, 56, 82, 0.44) !important;
+  border-color: rgba(56, 189, 248, 0.56) !important;
   color: #e0f2fe !important;
 }
 
-[data-live='on'] button[class*='bg-[#F2D29B]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(74, 48, 18, 0.42) !important;
-  border-color: rgba(251, 191, 36, 0.54) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#F2D29B]'],
+    [class*=' bg-[#F2D29B]/'],
+    [class^='bg-[#F2D29B]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(74, 48, 18, 0.44) !important;
+  border-color: rgba(251, 191, 36, 0.56) !important;
   color: #fef3c7 !important;
 }
 
-[data-live='on'] button[class*='bg-[#E2DCEB]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#ece9f2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(58, 32, 94, 0.42) !important;
-  border-color: rgba(167, 139, 250, 0.54) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#E2DCEB]'],
+    [class*=' bg-[#E2DCEB]/'],
+    [class^='bg-[#E2DCEB]/'],
+    [class~='bg-[#ece9f2]'],
+    [class*=' bg-[#ece9f2]/'],
+    [class^='bg-[#ece9f2]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(58, 32, 94, 0.44) !important;
+  border-color: rgba(167, 139, 250, 0.56) !important;
   color: #ede9fe !important;
 }
 
-[data-live='on'] button[class*='bg-[#E8E0A9]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(44, 60, 26, 0.42) !important;
-  border-color: rgba(163, 230, 53, 0.48) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#E8E0A9]'],
+    [class*=' bg-[#E8E0A9]/'],
+    [class^='bg-[#E8E0A9]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(44, 60, 26, 0.44) !important;
+  border-color: rgba(163, 230, 53, 0.5) !important;
   color: #ecfccb !important;
 }
 
-[data-live='on'] button[class*='bg-[#F0DED4]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(30, 26, 44, 0.44) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#F0DED4]'],
+    [class*=' bg-[#F0DED4]/'],
+    [class^='bg-[#F0DED4]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(30, 26, 44, 0.46) !important;
   border-color: rgba(203, 213, 225, 0.3) !important;
   color: #f1f5f9 !important;
 }
 
 /* Green / Win / ON / YES buttons */
-[data-live='on'] button[class*='bg-[#BFE3C0]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#dcfce7]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(16, 185, 129, 0.28) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#BFE3C0]'],
+    [class*=' bg-[#BFE3C0]/'],
+    [class^='bg-[#BFE3C0]/'],
+    [class~='bg-[#dcfce7]'],
+    [class*=' bg-[#dcfce7]/'],
+    [class^='bg-[#dcfce7]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(16, 185, 129, 0.3) !important;
   border-color: rgba(52, 211, 153, 0.84) !important;
   color: #ecfdf5 !important;
 }
 
 /* Red / Loss / Delete / NO buttons */
-[data-live='on'] button[class*='bg-[#F5B8B0]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#F8D0CC]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#fee2e2]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(153, 27, 27, 0.42) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#F5B8B0]'],
+    [class*=' bg-[#F5B8B0]/'],
+    [class^='bg-[#F5B8B0]/'],
+    [class~='bg-[#F8D0CC]'],
+    [class*=' bg-[#F8D0CC]/'],
+    [class^='bg-[#F8D0CC]/'],
+    [class~='bg-[#fee2e2]'],
+    [class*=' bg-[#fee2e2]/'],
+    [class^='bg-[#fee2e2]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(153, 27, 27, 0.44) !important;
   border-color: rgba(248, 113, 113, 0.82) !important;
   color: #fecaca !important;
 }
 
+[data-live='on'] button[class~='bg-[#9B2C20]']:not(.live-galaxy-day-cell) {
+  background-color: rgba(185, 28, 28, 0.84) !important;
+  border-color: rgba(248, 113, 113, 0.9) !important;
+  color: #ffffff !important;
+}
+
 /* Amber / Caution buttons */
-[data-live='on'] button[class*='bg-[#F7E2A0]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(146, 64, 14, 0.42) !important;
-  border-color: rgba(251, 191, 36, 0.8) !important;
+[data-live='on']
+  button:is(
+    [class~='bg-[#F7E2A0]'],
+    [class*=' bg-[#F7E2A0]/'],
+    [class^='bg-[#F7E2A0]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(146, 64, 14, 0.44) !important;
+  border-color: rgba(251, 191, 36, 0.82) !important;
   color: #fef3c7 !important;
 }
 
-/* Active brown buttons (e.g. Rules vs Results period active, Backtest/Week active pills) */
-[data-live='on'] button[class*='bg-[#8B5E3C]']:not(.live-galaxy-day-cell),
-[data-live='on'] button[class*='bg-[#5C3D2E]']:not(.live-galaxy-day-cell) {
-  background-color: rgba(16, 185, 129, 0.28) !important;
-  border-color: rgba(52, 211, 153, 0.86) !important;
+/* Active brown buttons (e.g. Rules vs Results period active, Future time period, Week Charts only active) */
+[data-live='on']
+  button:is(
+    [class~='bg-[#8B5E3C]'],
+    [class*=' bg-[#8B5E3C]/'],
+    [class^='bg-[#8B5E3C]/'],
+    [class~='bg-[#5C3D2E]'],
+    [class*=' bg-[#5C3D2E]/'],
+    [class^='bg-[#5C3D2E]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(16, 185, 129, 0.32) !important;
+  border-color: rgba(52, 211, 153, 0.9) !important;
   color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(0, 255, 157, 0.22);
+}
+
+/* ==========================================================================
+   6B. UNMISTAKABLE SELECTED / ACTIVE HIGHLIGHTS FOR ALL TOGGLE BUTTONS
+   - Guarantees EVERY pressed/selected button across all pages & modals
+     (Management chips, Session, Direction, Unit, Plan, Mistakes, Compare
+     controls, Account presets, Settings switches, View toggles) clearly
+     lights up with a luminous fill, crisp bright border, and subtle ring.
+   ========================================================================== */
+
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):not(
+    .live-galaxy-day-cell
+  ):not([data-testid^='viewer-strip-thumb-']) {
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(52, 211, 153, 0.42),
+    0 0 12px rgba(0, 255, 157, 0.22);
+}
+
+/* Cyan-blue active (e.g. BACKTEST Management chips, Session London in Add Trade) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#DCEEF2]'],
+    [class*=' bg-[#DCEEF2]/'],
+    [class^='bg-[#DCEEF2]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(14, 116, 144, 0.58) !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.5),
+    0 0 12px rgba(56, 189, 248, 0.28);
+}
+
+/* Cosmic violet active (e.g. Backtest Session, R/$, Compare DAY/WEEK/MONTH, R/$/SCALED, Calendar/List, Stats range, Practice presets) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#E2DCEB]'],
+    [class*=' bg-[#E2DCEB]/'],
+    [class^='bg-[#E2DCEB]/'],
+    [class~='bg-[#ece9f2]'],
+    [class*=' bg-[#ece9f2]/'],
+    [class^='bg-[#ece9f2]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(109, 40, 217, 0.54) !important;
+  border-color: #a78bfa !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(167, 139, 250, 0.5),
+    0 0 12px rgba(139, 92, 246, 0.28);
+}
+
+/* Warm gold/amber active (e.g. Custom account, Minor mistakes, Add Trade pair/session/quality, No-trade reason, Chart slot) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#F2D29B]'],
+    [class*=' bg-[#F2D29B]/'],
+    [class^='bg-[#F2D29B]/'],
+    [class~='bg-[#F7E2A0]'],
+    [class*=' bg-[#F7E2A0]/'],
+    [class^='bg-[#F7E2A0]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(180, 83, 9, 0.54) !important;
+  border-color: #fbbf24 !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(251, 191, 36, 0.5),
+    0 0 12px rgba(251, 191, 36, 0.26);
+}
+
+/* Emerald active (e.g. Long, WIN, Followed plan Yes, LIVE THEME ON, Audit YES, Account presets, Layout pills, Discipline rating) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#BFE3C0]'],
+    [class*=' bg-[#BFE3C0]/'],
+    [class^='bg-[#BFE3C0]/'],
+    [class~='bg-[#dcfce7]'],
+    [class*=' bg-[#dcfce7]/'],
+    [class^='bg-[#dcfce7]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(16, 185, 129, 0.38) !important;
+  border-color: #34d399 !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(52, 211, 153, 0.52),
+    0 0 12px rgba(0, 255, 157, 0.24);
+}
+
+/* Crimson active (e.g. Short, LOSS, Followed plan No, Major mistakes, LIVE THEME OFF, Audit NO) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#F5B8B0]'],
+    [class*=' bg-[#F5B8B0]/'],
+    [class^='bg-[#F5B8B0]/'],
+    [class~='bg-[#F8D0CC]'],
+    [class*=' bg-[#F8D0CC]/'],
+    [class^='bg-[#F8D0CC]/'],
+    [class~='bg-[#fee2e2]'],
+    [class*=' bg-[#fee2e2]/'],
+    [class^='bg-[#fee2e2]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(185, 28, 28, 0.56) !important;
+  border-color: #f87171 !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(248, 113, 113, 0.52),
+    0 0 12px rgba(248, 113, 113, 0.24);
+}
+
+/* Olive active (e.g. Compare NUMBERS section pill) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#E8E0A9]'],
+    [class*=' bg-[#E8E0A9]/'],
+    [class^='bg-[#E8E0A9]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(77, 124, 15, 0.54) !important;
+  border-color: #a3e635 !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(163, 230, 53, 0.48),
+    0 0 12px rgba(163, 230, 53, 0.22);
+}
+
+/* Beige/Neutral active (e.g. Compare density Comfortable/Compact, Unpaired pair nav active) */
+[data-live='on']
+  button:is([aria-pressed='true'], [aria-current='true']):is(
+    [class~='bg-[#F0DED4]'],
+    [class*=' bg-[#F0DED4]/'],
+    [class^='bg-[#F0DED4]/']
+  ):not(.live-galaxy-day-cell) {
+  background-color: rgba(16, 185, 129, 0.26) !important;
+  border-color: #34d399 !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 0 1px rgba(52, 211, 153, 0.48),
+    0 0 12px rgba(0, 255, 157, 0.2);
 }
 
 /* Selected & inactive tabs (WEEK subtabs, WEEK Day Review day strip, BACKTEST subtabs) */
