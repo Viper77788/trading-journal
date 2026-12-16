@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Eye,
 } from 'lucide-react';
-import { TradeChartAttachment, MistakeTag } from '../types/trade';
+import { TradeChartAttachment } from '../types/trade';
 import { parseTradingViewSnapshotLink } from '../utils/tradingView';
 import {
   getCachedSignedUrl,
@@ -643,43 +643,5 @@ export const ChartThumb: React.FC<ChartThumbProps> = React.memo(
 );
 
 ChartThumb.displayName = 'ChartThumb';
-
-// Legacy re-export compatibility if needed elsewhere
-export interface WeekChartThumbnailProps {
-  chart: TradeChartAttachment;
-  pair: string;
-  tradeNumber?: number;
-  outcome: number;
-  mistakeTags?: MistakeTag[];
-  compactHeight?: boolean;
-  onClick: () => void;
-  testId?: string;
-}
-
-export const WeekChartThumbnail: React.FC<WeekChartThumbnailProps> = React.memo(
-  ({ chart, pair, tradeNumber, onClick, testId }) => {
-    const slotUpper =
-      chart.slot === 'entry'
-        ? 'ENTRY'
-        : chart.slot === 'result'
-          ? 'RESULT'
-          : 'EXTRA';
-    return (
-      <ChartThumb
-        chart={chart}
-        alt={`${tradeNumber ? `#${tradeNumber} ` : ''}${pair} ${slotUpper} chart`}
-        title={
-          chart.label
-            ? `${slotUpper} - ${tradeNumber ? `#${tradeNumber} ` : ''}${pair} — ${chart.label}`
-            : `${slotUpper} - ${tradeNumber ? `#${tradeNumber} ` : ''}${pair}`
-        }
-        onClick={onClick}
-        testId={testId}
-      />
-    );
-  }
-);
-
-WeekChartThumbnail.displayName = 'WeekChartThumbnail';
 
 export { isMinorMistake };

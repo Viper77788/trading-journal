@@ -29,7 +29,7 @@ import {
   makeBacktestKey,
   normalizeBacktestSymbol,
 } from '../../types/backtest';
-import { shiftDateISO } from '../../utils/formatters';
+import { formatShortMonthDay, shiftDateISO } from '../../utils/formatters';
 import { MoveBacktestTradeResult } from '../../hooks/useBacktests';
 import {
   AccountSettings,
@@ -71,15 +71,6 @@ const SLOT_LABELS: Record<TradeChartSlot, string> = {
   result: 'Result',
   extra: 'Extra',
 };
-
-function formatShortMonthDay(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  if (!y || !m || !d) return iso;
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 export interface BacktestQuickAddModalProps {
   isOpen: boolean;
@@ -510,7 +501,7 @@ export const BacktestQuickAddModal: React.FC<BacktestQuickAddModalProps> = ({
     }
     setConfirmDiscardOpen(false);
     onClose();
-  }, [editingTrade, onClose]);
+  }, [editingTrade, initialChartAttachment?.imagePath, onClose]);
 
   // Next available chart slot (or explicit replacement slot)
   const resolveChartSlot = useCallback(

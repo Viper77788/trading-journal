@@ -1699,7 +1699,7 @@ export function useBacktests(
       }
 
       const baseTarget = fetchedTarget.record || mapRef.current[tgtKey];
-      let targetAttempts: BacktestAttempt[] = baseTarget?.data?.attempts
+      const targetAttempts: BacktestAttempt[] = baseTarget?.data?.attempts
         ? baseTarget.data.attempts.map((a) => ({
             ...a,
             trades: [...(a.trades || [])],

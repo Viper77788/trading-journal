@@ -35,7 +35,11 @@ import {
   resolveCompareDensity,
   writeStoredCompareDensity,
 } from '../../utils/compareEngine';
-import { formatReadableDate } from '../../utils/formatters';
+import {
+  formatReadableDate,
+  formatShortMonthDay,
+  shiftDateISO,
+} from '../../utils/formatters';
 import { Z_INDEX } from '../Overlay';
 import { BacktestConfirmDialog } from './BacktestConfirmDialog';
 import { CompareVerdictStrip } from './CompareVerdictStrip';
@@ -87,12 +91,6 @@ function toIsoUtc(dt: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function shiftIsoDays(dateIso: string, deltaDays: number): string {
-  const dt = parseIsoUtc(dateIso);
-  dt.setUTCDate(dt.getUTCDate() + deltaDays);
-  return toIsoUtc(dt);
-}
-
 function shiftIsoMonths(dateIso: string, deltaMonths: number): string {
   const dt = parseIsoUtc(dateIso);
   const shifted = new Date(
@@ -118,12 +116,6 @@ function getWeekPeriodRange(dateIso: string): {
   const endDate = toIsoUtc(sun);
   const label = `${MONTH_SHORT[mon.getUTCMonth()]} ${mon.getUTCDate()} – ${MONTH_SHORT[sun.getUTCMonth()]} ${sun.getUTCDate()}, ${sun.getUTCFullYear()}`;
   return { startDate, endDate, label };
-}
-
-function formatShortMonthDay(dateIso?: string): string {
-  if (!dateIso) return '';
-  const dt = parseIsoUtc(dateIso);
-  return `${MONTH_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
 }
 
 function getMonthPeriodRange(dateIso: string): {
@@ -603,7 +595,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
 
     const handlePrevPeriod = useCallback(() => {
       if (periodMode === 'week') {
-        setPeriodAnchorDate((d) => shiftIsoDays(d, -7));
+        setPeriodAnchorDate((d) => shiftDateISO(d, -7));
       } else if (periodMode === 'month') {
         setPeriodAnchorDate((d) => shiftIsoMonths(d, -1));
       }
@@ -611,7 +603,7 @@ export const BacktestCompareTab: React.FC<BacktestCompareTabProps> = React.memo(
 
     const handleNextPeriod = useCallback(() => {
       if (periodMode === 'week') {
-        setPeriodAnchorDate((d) => shiftIsoDays(d, 7));
+        setPeriodAnchorDate((d) => shiftDateISO(d, 7));
       } else if (periodMode === 'month') {
         setPeriodAnchorDate((d) => shiftIsoMonths(d, 1));
       }

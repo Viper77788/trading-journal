@@ -46,5 +46,8 @@ export interface DayRecord {
   maxTradesSnapshot?: number;
   checklistSnapshotAtFirstTrade?: number;
   accountSnapshot?: AccountSnapshot;
+  deletedTradeIds?: Record<string, string>; // tradeId -> deletedAt ISO timestamp
+  checklistUpdatedAt?: string;
+  auditUpdatedAt?: string;
   updatedAt: string;
 }

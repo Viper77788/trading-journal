@@ -938,6 +938,7 @@ export const BacktestLogTab: React.FC<BacktestLogTabProps> = React.memo(({
       onMarkAttemptNoTrade,
       onSelectAttemptId,
       onSelectDate,
+      settings,
     ]
   );
 

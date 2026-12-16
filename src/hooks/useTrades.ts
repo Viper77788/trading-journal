@@ -16,6 +16,7 @@ import {
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { mergeAccountSettingsForWrite } from '../utils/backtestMerge';
+import { mergeDayRecords } from '../utils/dayMerge';
 
 export type SyncStatus = 'saved' | 'saving' | 'offline';
 
@@ -263,35 +264,86 @@ export function useTrades(
 
     if (datesToSave.length > 0) {
       const currentDays = daysMapRef.current;
-      const rows = datesToSave
-        .map((dateIso) => {
-          const record = currentDays[dateIso];
-          if (!record) return null;
-          return {
-            user_id: userId,
-            date: dateIso,
-            data: record,
-            updated_at: new Date().toISOString(),
-          };
-        })
-        .filter(
-          (
-            r
-          ): r is {
-            user_id: string;
-            date: string;
-            data: DayRecord;
-            updated_at: string;
-          } => r !== null
-        );
+      const validDates = datesToSave.filter((dateIso) =>
+        Boolean(currentDays[dateIso])
+      );
 
-      if (rows.length > 0) {
-        const { error } = await supabase
-          .from('days')
-          .upsert(rows, { onConflict: 'user_id,date' });
+      if (validDates.length > 0) {
+        try {
+          // Merge-before-write on public.days so two devices editing the same day
+          // never silently overwrite each other's trades, checklist, or audit.
+          const { data: serverRows, error: fetchDaysErr } = await supabase
+            .from('days')
+            .select('date, data')
+            .eq('user_id', userId)
+            .in('date', validDates);
 
-        if (error) {
-          datesToSave.forEach((d) => dirtyDaysRef.current.add(d));
+          if (fetchDaysErr) {
+            validDates.forEach((d) => dirtyDaysRef.current.add(d));
+            hadError = true;
+          } else {
+            const serverDayMap: Record<string, DayRecord> = {};
+            for (const row of serverRows || []) {
+              if (row?.date && row?.data) {
+                serverDayMap[row.date as string] = row.data as DayRecord;
+              }
+            }
+
+            const nowIso = new Date().toISOString();
+            const mergedByDate: Record<string, DayRecord> = {};
+            const rows: Array<{
+              user_id: string;
+              date: string;
+              data: DayRecord;
+              updated_at: string;
+            }> = [];
+
+            for (const dateIso of validDates) {
+              // Re-read latest local record in case edits arrived while fetching
+              const localRecord =
+                daysMapRef.current[dateIso] || currentDays[dateIso];
+              if (!localRecord) continue;
+              const serverRecord = serverDayMap[dateIso];
+              const merged = mergeDayRecords(localRecord, serverRecord);
+              mergedByDate[dateIso] = merged;
+              rows.push({
+                user_id: userId,
+                date: dateIso,
+                data: merged,
+                updated_at: nowIso,
+              });
+            }
+
+            if (rows.length > 0) {
+              const { error } = await supabase
+                .from('days')
+                .upsert(rows, { onConflict: 'user_id,date' });
+
+              if (error) {
+                validDates.forEach((d) => dirtyDaysRef.current.add(d));
+                hadError = true;
+              } else {
+                setDaysMap((prev) => {
+                  let changed = false;
+                  const nextMap = { ...prev };
+                  for (const [dateIso, merged] of Object.entries(
+                    mergedByDate
+                  )) {
+                    // Don't clobber local state if new edits arrived while saving
+                    if (!dirtyDaysRef.current.has(dateIso)) {
+                      nextMap[dateIso] = merged;
+                      changed = true;
+                    }
+                  }
+                  if (!changed) return prev;
+                  daysMapRef.current = nextMap;
+                  return nextMap;
+                });
+              }
+            }
+          }
+        } catch {
+          validDates.forEach((d) => dirtyDaysRef.current.add(d));
           hadError = true;
         }
       }
@@ -485,7 +537,7 @@ export function useTrades(
             const rawLocalSettings =
               window.localStorage.getItem(SETTINGS_STORAGE_KEY);
 
-            let parsedDays: Record<string, DayRecord> = {};
+            const parsedDays: Record<string, DayRecord> = {};
             if (rawLocalDays) {
               const cleaned = cleanSeededDemoDays(
                 JSON.parse(rawLocalDays) as Record<string, DayRecord>
@@ -628,12 +680,14 @@ export function useTrades(
 
   const updateChecklist = useCallback(
     (dateIso: string, patch: Partial<SessionChecklistState>) => {
+      const nowIso = new Date().toISOString();
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
         const nextRecord: DayRecord = {
           ...current,
           checklist: { ...current.checklist, ...patch },
-          updatedAt: new Date().toISOString(),
+          checklistUpdatedAt: nowIso,
+          updatedAt: nowIso,
         };
         const nextMap = { ...prev, [dateIso]: nextRecord };
         daysMapRef.current = nextMap;
@@ -667,6 +721,7 @@ export function useTrades(
         (m) => m !== 'Over Trading'
       );
 
+      const nowIso = new Date().toISOString();
       const newTrade: TradeEntry = {
         id:
           customPayload?.id ||
@@ -684,7 +739,8 @@ export function useTrades(
         notes: customPayload?.notes || '',
         charts: customPayload?.charts || [],
         reviewNote: customPayload?.reviewNote || '',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
 
       setDaysMap((prev) => {
@@ -726,7 +782,7 @@ export function useTrades(
             checklistSnapshotAtFirstTrade: checklistSnapshot,
             accountSnapshot,
             trades: [...existing.trades, nextTradeWithNum],
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowIso,
           },
         };
         daysMapRef.current = nextMap;
@@ -743,6 +799,7 @@ export function useTrades(
 
   const updateTrade = useCallback(
     (dateIso: string, tradeId: string, patch: Partial<TradeEntry>) => {
+      const nowIso = new Date().toISOString();
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
         const dayAcc = getAccountForDay(current, settings);
@@ -762,7 +819,11 @@ export function useTrades(
                   })(),
                 }
               : patch;
-          const updated = { ...t, ...sanitizedPatch };
+          const updated: TradeEntry = {
+            ...t,
+            ...sanitizedPatch,
+            updatedAt: nowIso,
+          };
 
           if (
             patch.riskPercent !== undefined &&
@@ -792,7 +853,7 @@ export function useTrades(
           [dateIso]: {
             ...current,
             trades: nextTrades,
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowIso,
           },
         };
         daysMapRef.current = nextMap;
@@ -818,6 +879,7 @@ export function useTrades(
         }
       }
 
+      const nowIso = new Date().toISOString();
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
         const filtered = current.trades
@@ -832,7 +894,11 @@ export function useTrades(
             accountSnapshot:
               filtered.length === 0 ? undefined : current.accountSnapshot,
             trades: filtered,
-            updatedAt: new Date().toISOString(),
+            deletedTradeIds: {
+              ...(current.deletedTradeIds || {}),
+              [tradeId]: nowIso,
+            },
+            updatedAt: nowIso,
           },
         };
         daysMapRef.current = nextMap;
@@ -883,6 +949,7 @@ export function useTrades(
 
   const updateAudit = useCallback(
     (dateIso: string, patch: Partial<DailyAuditState>) => {
+      const nowIso = new Date().toISOString();
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
         const nextMap = {
@@ -890,7 +957,8 @@ export function useTrades(
           [dateIso]: {
             ...current,
             audit: { ...current.audit, ...patch },
-            updatedAt: new Date().toISOString(),
+            auditUpdatedAt: nowIso,
+            updatedAt: nowIso,
           },
         };
         daysMapRef.current = nextMap;

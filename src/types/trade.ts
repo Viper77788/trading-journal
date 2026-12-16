@@ -74,4 +74,5 @@ export interface TradeEntry {
   charts?: TradeChartAttachment[];
   reviewNote?: string;
   createdAt: string;
+  updatedAt?: string;
 }
