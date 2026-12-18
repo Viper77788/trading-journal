@@ -5,7 +5,6 @@ import {
   TrendingUp,
   Lightbulb,
   Lock,
-  Clock,
 } from 'lucide-react';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
@@ -26,7 +25,6 @@ import {
 interface PatternsTabProps {
   daysMap: Record<string, DayRecord>;
   settings: AccountSettings;
-  onJumpToTimeDay?: () => void;
   onOpenSettings?: () => void;
 }
 
@@ -71,7 +69,7 @@ function getSeverityStyle(severity: DetectedPattern['severity']): {
 }
 
 export const PatternsTab: React.FC<PatternsTabProps> = React.memo(
-  ({ daysMap, settings, onJumpToTimeDay, onOpenSettings }) => {
+  ({ daysMap, settings, onOpenSettings }) => {
     const result = useMemo(
       () => findTradingPatterns(daysMap, settings),
       [daysMap, settings]
@@ -176,8 +174,7 @@ export const PatternsTab: React.FC<PatternsTabProps> = React.memo(
             <p className="text-[16px] font-semibold text-[#5C3D2E] max-w-[460px] m-0">
               Your results are fairly balanced across buckets so far, or
               individual buckets still have fewer than 5 trades each. Keep
-              logging entry times, mistakes, and feelings to reveal deeper
-              habits.
+              logging sessions, mistakes, and feelings to reveal deeper habits.
             </p>
           </div>
         ) : (
@@ -243,21 +240,11 @@ export const PatternsTab: React.FC<PatternsTabProps> = React.memo(
                       </div>
                     </div>
 
-                    {/* Suggestion + Optional Time & Day Jump */}
-                    <div className="pt-2 border-t border-dotted border-[#8B5E3C]/50 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[14.5px] font-bold text-[#8B5E3C] m-0 flex-1 min-w-[180px]">
+                    {/* Suggestion */}
+                    <div className="pt-2 border-t border-dotted border-[#8B5E3C]/50">
+                      <p className="text-[14.5px] font-bold text-[#8B5E3C] m-0">
                         Tip: {pattern.suggestion}
                       </p>
-                      {pattern.isTimeBased && onJumpToTimeDay && (
-                        <button
-                          type="button"
-                          onClick={onJumpToTimeDay}
-                          className="touch-btn h-[34px] px-3 rounded-lg bg-[#F2D29B] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] inline-flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>View in TIME &amp; DAY</span>
-                        </button>
-                      )}
                     </div>
                   </div>
                 </article>

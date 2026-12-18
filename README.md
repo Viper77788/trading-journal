@@ -11,15 +11,14 @@ A modern, dark-mode-first fintech trading risk, psychology, and compounding proj
    - **Daily Review & Discipline Audit:** Auto-suggested Q1–Q3 Yes/No toggles with manual override, Primary Emotion/Mindset chips, Key Lesson textarea with gradient focus border, and morphing Save button.
    - **Circular Daily Discipline Score Gauge (0–100):** Color-coded ring (`Red 0–49`, `Amber 50–79`, `Emerald 80–100`) with 90+ sparkle indicator.
 
-2. **📊 History & Analytics Dashboard (`OVERVIEW` · `TIME & DAY` · `PATTERNS`)**
+2. **📊 History & Analytics Dashboard (`OVERVIEW` · `PATTERNS`)**
    - **Overview:** Monthly Calendar Heatmap, Cumulative Equity Curve, Most Frequent Mistakes bar chart, Primary Emotions donut chart, Rules vs Results comparison, and Discipline Streak counter.
-   - **Time & Day Heatmap:** Weekday (Mon–Sun) × Hour (from optional `HH:MM` trade Entry time) and Weekday × Session fallback grid with `Net R`, `Net $`, `Win rate`, and `Trades` views, Best 3 / Worst 3 time slots (3+ trades), low-sample markers, and tap-to-inspect date popovers.
-   - **Pattern Finder (Rules-Based, Offline):** Auto-detects habits across weekdays, hours/sessions, trade order, same-day after-loss/after-win behavior, mistake costs, feelings, instruments, risk sizing, over-trading days, and losing streaks. Stays locked below 30 trades and requires at least 5 trades per compared bucket with explicit confidence labels (`low`, `medium`, `good`).
+   - **Pattern Finder (Rules-Based, Offline):** Auto-detects habits across weekdays, sessions, trade order, same-day after-loss/after-win behavior, mistake costs, feelings, instruments, risk sizing, over-trading days, and losing streaks. Stays locked below 30 trades and requires at least 5 trades per compared bucket with explicit confidence labels (`low`, `medium`, `good`).
 
 3. **🎯 Demo Mode & Analytics View Filtering (Settings → `TRADING MODE`)**
    - Switch between **LIVE** and **DEMO** active modes while keeping old traded days immutable.
    - Manage separate **Demo Account** profiles (`$10k` / `1%` default in memory) independently of Live and Backtest accounts.
-   - Filter **HISTORY**, **WEEK**, **FUTURE**, **TIME & DAY**, **PATTERNS**, and **BACKTEST COMPARE** via **Analytics view** (`Follow active mode`, `Live only`, `Demo only`, or `Live + Demo`).
+   - Filter **HISTORY**, **WEEK**, **FUTURE**, **PATTERNS**, and **BACKTEST COMPARE** via **Analytics view** (`Follow active mode`, `Live only`, `Demo only`, or `Live + Demo`).
    - Built-in **Reclassify existing days** tool in Settings to move a date range between Live and Demo without altering trades, charts, scores, or snapshots.
 
 4. **🧮 Future Account Growth Calculator & Monte Carlo Simulator**
@@ -29,7 +28,7 @@ A modern, dark-mode-first fintech trading risk, psychology, and compounding proj
 
 ## Supabase Setup Note
 
-- **No new SQL, tables, or RLS policies are required** for Demo Mode, Trade Entry Time, Time & Day Heatmap, or Pattern Finder — all new fields are stored inside the existing `public.settings.data` and `public.days.data` JSONB columns and remain backward-compatible with older saved rows (missing `day.mode` defaults to `"live"`).
+- **No new SQL, tables, or RLS policies are required** for Demo Mode or Pattern Finder — all new fields are stored inside the existing `public.settings.data` and `public.days.data` JSONB columns and remain backward-compatible with older saved rows (missing `day.mode` defaults to `"live"`).
 
 ## Setup Instructions
 

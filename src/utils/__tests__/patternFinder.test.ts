@@ -24,7 +24,6 @@ function makeTrade(partial: Partial<TradeEntry> = {}): TradeEntry {
     mistakes: partial.mistakes || ['None'],
     notes: '',
     charts: [],
-    ...(partial.entryTime !== undefined ? { entryTime: partial.entryTime } : {}),
     createdAt: '2026-12-01T14:00:00.000Z',
   };
 }

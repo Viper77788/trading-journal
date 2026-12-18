@@ -366,8 +366,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(
                       Analytics view
                     </div>
                     <p className="text-[14px] text-[#5C3D2E] m-0">
-                      Controls HISTORY, WEEK, FUTURE stats, and the TIME &amp;
-                      DAY and PATTERNS tabs.
+                      Controls HISTORY, WEEK, FUTURE stats, and the PATTERNS
+                      tab.
                     </p>
                   </div>
                   <div

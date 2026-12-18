@@ -73,7 +73,6 @@ export interface TradeEntry {
   notes: string;
   charts?: TradeChartAttachment[];
   reviewNote?: string;
-  entryTime?: string; // optional "HH:MM" 24h local time, as entered
   createdAt: string;
   updatedAt?: string;
 }

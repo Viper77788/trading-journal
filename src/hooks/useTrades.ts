@@ -764,9 +764,6 @@ export function useTrades(
         notes: customPayload?.notes || '',
         charts: customPayload?.charts || [],
         reviewNote: customPayload?.reviewNote || '',
-        ...(customPayload?.entryTime
-          ? { entryTime: customPayload.entryTime }
-          : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };

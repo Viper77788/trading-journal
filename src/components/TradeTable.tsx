@@ -32,10 +32,6 @@ import {
 } from '../utils/calculations';
 import { getAccountForDay } from '../utils/accountProfiles';
 import { formatCurrency, formatRMultiple } from '../utils/formatters';
-import {
-  getCurrentLocalHHMM,
-  isValidEntryTime,
-} from '../utils/timeDayAnalytics';
 import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { AnimatedNumber } from './animations/AnimatedNumber';
 import { TradeChartsFormSection } from './TradeChartsFormSection';
@@ -145,10 +141,8 @@ const TradeRowCard: React.FC<TradeRowCardProps> = React.memo(
             <span className="text-[17px] sm:text-[18px] font-extrabold text-[#5C3D2E] shrink-0">
               {trade.asset}
             </span>
-            <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] sm:text-[16px] font-bold text-[#5C3D2E] shrink-0 tabular-nums">
-              {trade.entryTime
-                ? `${sessionName} · ${trade.entryTime}`
-                : sessionName}
+            <span className="px-2 py-0.5 rounded-lg bg-[#F0DED4] border border-[#8B5E3C] text-[15px] sm:text-[16px] font-bold text-[#5C3D2E] shrink-0">
+              {sessionName}
             </span>
             <span className="text-[15px] sm:text-[16px] font-semibold text-[#5C3D2E] whitespace-nowrap">
               Risk: <strong>{formatCurrency(trade.riskAmount)}</strong> (
@@ -329,10 +323,9 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
     );
     const [showMoreDetails, setShowMoreDetails] = useState(false);
 
-    // 5 Simple Fields for the Pop-up Form (+ optional Entry time)
+    // 5 Simple Fields for the Pop-up Form
     const [asset, setAsset] = useState('XAUUSD');
     const [session, setSession] = useState<TradingSession>('NY');
-    const [entryTime, setEntryTime] = useState<string>('');
     const [riskDollar, setRiskDollar] = useState<string>('250');
     const [resultType, setResultType] = useState<'WIN' | 'LOSS'>('WIN');
     const [resultDollar, setResultDollar] = useState<string>('500');
@@ -422,7 +415,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       setDraftTradeId(newId);
       setAsset(recentPairs[0] || 'XAUUSD');
       setSession('NY');
-      setEntryTime(getCurrentLocalHHMM());
       setRiskDollar(String(maxRiskDollar));
       setResultType('WIN');
       setResultDollar(String(maxRiskDollar * 2));
@@ -464,7 +456,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       setDraftTradeId(t.id);
       setAsset(t.asset || 'XAUUSD');
       setSession(t.session === 'London' ? 'London' : 'NY');
-      setEntryTime(t.entryTime || '');
       setRiskDollar(String(t.riskAmount || maxRiskDollar));
       setResultType(t.outcome >= 0 ? 'WIN' : 'LOSS');
       setResultDollar(String(Math.abs(t.outcome || 0)));
@@ -559,16 +550,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
       e.preventDefault();
       if (isChartUploading) return;
 
-      const trimmedEntryTime = entryTime.trim();
-      if (trimmedEntryTime && !isValidEntryTime(trimmedEntryTime)) {
-        onNotify(
-          'Entry time must be in 24-hour HH:MM format (e.g. 09:30).',
-          'warning'
-        );
-        return;
-      }
-      const normalizedEntryTime = trimmedEntryTime || undefined;
-
       const numericRisk = Math.max(0, Number(riskDollar) || 0);
       const numericResultAbs = Math.max(0, Number(resultDollar) || 0);
       const signedOutcome =
@@ -579,7 +560,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
         onUpdateTrade(editingTradeId, {
           asset: normalizedAsset,
           session,
-          entryTime: normalizedEntryTime,
           riskAmount: numericRisk,
           outcome: signedOutcome,
           notes: notes.trim(),
@@ -595,7 +575,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
           id: createdTradeId,
           asset: normalizedAsset,
           session,
-          entryTime: normalizedEntryTime,
           riskAmount: numericRisk,
           outcome: signedOutcome,
           notes: notes.trim(),
@@ -795,36 +774,6 @@ export const TradeTable: React.FC<TradeTableProps> = React.memo(
                                 >
                                   New York
                                 </button>
-                              </div>
-
-                              {/* Optional Entry time (HH:MM, 24h local) */}
-                              <div className="mt-2 flex items-center gap-2">
-                                <label
-                                  htmlFor="trade-entry-time-input"
-                                  className="text-[14px] font-bold text-[#8B5E3C] whitespace-nowrap shrink-0"
-                                >
-                                  Entry time (optional)
-                                </label>
-                                <input
-                                  id="trade-entry-time-input"
-                                  type="time"
-                                  data-testid="trade-entry-time-input"
-                                  value={entryTime}
-                                  onFocus={handleFieldFocus}
-                                  onChange={(e) => setEntryTime(e.target.value)}
-                                  className="touch-input flex-1 min-w-0 h-[38px] px-2.5 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] tabular-nums outline-none"
-                                />
-                                {entryTime && (
-                                  <button
-                                    type="button"
-                                    data-testid="trade-entry-time-clear-btn"
-                                    onClick={() => setEntryTime('')}
-                                    aria-label="Clear entry time"
-                                    className="no-scale-active h-[38px] px-2.5 rounded-xl bg-[#FFFDF7] border border-[#8B5E3C] text-[13.5px] font-bold text-[#8B5E3C] hover:text-[#5C3D2E] cursor-pointer shrink-0"
-                                  >
-                                    Clear
-                                  </button>
-                                )}
                               </div>
                             </div>
                           </div>

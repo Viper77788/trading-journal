@@ -6,12 +6,16 @@ import {
   getDayMaxTradesLimit,
   getEffectiveTradeMistakes,
 } from './calculations';
-import {
-  WEEKDAY_LABELS,
-  formatHourLabel,
-  getWeekdayIndexMonSun,
-  parseEntryHour,
-} from './timeDayAnalytics';
+
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+function getWeekdayIndexMonSun(dateIso: string): number {
+  const [y, m, d] = (dateIso || '').split('-').map(Number);
+  if (!y || !m || !d) return 0;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const utcDay = dt.getUTCDay(); // 0=Sun, 1=Mon, ...
+  return utcDay === 0 ? 6 : utcDay - 1;
+}
 
 export const PATTERN_UNLOCK_MIN_TRADES = 30;
 export const PATTERN_MIN_BUCKET_TRADES = 5;
@@ -36,7 +40,6 @@ export interface DetectedPattern {
   confidence: PatternConfidence;
   severity: PatternSeverity;
   suggestion: string;
-  isTimeBased?: boolean;
 }
 
 export interface PatternFinderResult {
@@ -57,7 +60,6 @@ interface FlatTrade {
   mistakes: MistakeTag[];
   brokeRule: boolean;
   weekdayIndex: number;
-  hour: number | null;
   isOverTradingDay: boolean;
 }
 
@@ -211,7 +213,6 @@ export function findTradingPatterns(
         mistakes,
         brokeRule: mistakes.length > 0,
         weekdayIndex,
-        hour: parseEntryHour(trade.entryTime),
         isOverTradingDay,
       };
       flatTrades.push(entry);
@@ -272,7 +273,6 @@ export function findTradingPatterns(
             ),
             severity: 'leak',
             suggestion: `Consider half size or stricter A+ filtering on ${worst.label} until results stabilize.`,
-            isTimeBased: true,
           });
         }
       }
@@ -288,31 +288,28 @@ export function findTradingPatterns(
           ),
           severity: 'strength',
           suggestion: `Protect your routine on ${best.label} — review what keeps your execution calm on these days.`,
-          isTimeBased: true,
         });
       }
     }
   }
 
-  // 2. TIME OF DAY: best & worst hour (if enough timed trades), else session comparison
+  // 2. SESSION: best & worst trading session (London / NY / Outside)
   {
-    const byHour = new Map<number, FlatTrade[]>();
+    const bySess = new Map<string, FlatTrade[]>();
     for (const ft of flatTrades) {
-      if (ft.hour === null) continue;
-      const list = byHour.get(ft.hour) || [];
+      const s = ft.trade.session || 'Outside';
+      const list = bySess.get(s) || [];
       list.push(ft);
-      byHour.set(ft.hour, list);
+      bySess.set(s, list);
     }
-    const eligibleHours = Array.from(byHour.entries())
+    const eligibleSess = Array.from(bySess.entries())
       .filter(([, list]) => list.length >= PATTERN_MIN_BUCKET_TRADES)
-      .map(([hr, list]) => ({
-        hr,
-        label: formatHourLabel(hr),
+      .map(([sess, list]) => ({
+        sess,
         stats: computeBucketStats(list),
       }));
-
-    if (eligibleHours.length >= 2) {
-      const sorted = [...eligibleHours].sort(
+    if (eligibleSess.length >= 2) {
+      const sorted = [...eligibleSess].sort(
         (a, b) => b.stats.avgR - a.stats.avgR
       );
       const best = sorted[0];
@@ -320,82 +317,28 @@ export function findTradingPatterns(
       if (round2(best.stats.avgR - worst.stats.avgR) >= 0.25) {
         if (worst.stats.avgR < 0) {
           detected.push({
-            id: `hour-worst-${worst.hr}`,
-            title: `${worst.label} hour tends to drag results down`,
-            summary: `So far, trades entered around ${worst.label} average ${fmtSignedR(worst.stats.avgR)} across ${worst.stats.trades} trades (vs ${fmtSignedR(best.stats.avgR)} at ${best.label}).`,
+            id: `session-worst-${worst.sess}`,
+            title: `${worst.sess} session tends to underperform`,
+            summary: `So far, ${worst.sess} trades average ${fmtSignedR(worst.stats.avgR)} across ${worst.stats.trades} trades, compared to ${fmtSignedR(best.stats.avgR)} in ${best.sess}.`,
             evidence: toEvidence(worst.stats),
             confidence: getConfidenceFromSample(
               Math.min(worst.stats.trades, best.stats.trades)
             ),
             severity: 'leak',
-            suggestion: `Review your ${worst.label} entries in TIME & DAY and check whether price action is choppy then.`,
-            isTimeBased: true,
+            suggestion: `Review your ${worst.sess} entries carefully or focus more selectively on ${best.sess}.`,
           });
-        }
-        if (best.stats.avgR > 0.15) {
+        } else if (best.stats.avgR > 0.15) {
           detected.push({
-            id: `hour-best-${best.hr}`,
-            title: `${best.label} hour tends to produce your best R`,
-            summary: `So far, trades entered around ${best.label} average ${fmtSignedR(best.stats.avgR)} (${Math.round(best.stats.winRate)}% win rate across ${best.stats.trades} trades).`,
+            id: `session-best-${best.sess}`,
+            title: `${best.sess} session tends to be your strongest window`,
+            summary: `So far, ${best.sess} trades average ${fmtSignedR(best.stats.avgR)} across ${best.stats.trades} trades (vs ${fmtSignedR(worst.stats.avgR)} in ${worst.sess}).`,
             evidence: toEvidence(best.stats),
             confidence: getConfidenceFromSample(
               Math.min(best.stats.trades, worst.stats.trades)
             ),
             severity: 'strength',
-            suggestion: `Focus your sharpest prep and checklist attention ahead of the ${best.label} window.`,
-            isTimeBased: true,
+            suggestion: `Prioritize your main setups during ${best.sess}.`,
           });
-        }
-      }
-    } else {
-      // Fallback to session comparison when timed trades are sparse
-      const bySess = new Map<string, FlatTrade[]>();
-      for (const ft of flatTrades) {
-        const s = ft.trade.session || 'Outside';
-        const list = bySess.get(s) || [];
-        list.push(ft);
-        bySess.set(s, list);
-      }
-      const eligibleSess = Array.from(bySess.entries())
-        .filter(([, list]) => list.length >= PATTERN_MIN_BUCKET_TRADES)
-        .map(([sess, list]) => ({
-          sess,
-          stats: computeBucketStats(list),
-        }));
-      if (eligibleSess.length >= 2) {
-        const sorted = [...eligibleSess].sort(
-          (a, b) => b.stats.avgR - a.stats.avgR
-        );
-        const best = sorted[0];
-        const worst = sorted[sorted.length - 1];
-        if (round2(best.stats.avgR - worst.stats.avgR) >= 0.25) {
-          if (worst.stats.avgR < 0) {
-            detected.push({
-              id: `session-worst-${worst.sess}`,
-              title: `${worst.sess} session tends to underperform`,
-              summary: `So far, ${worst.sess} trades average ${fmtSignedR(worst.stats.avgR)} across ${worst.stats.trades} trades, compared to ${fmtSignedR(best.stats.avgR)} in ${best.sess}.`,
-              evidence: toEvidence(worst.stats),
-              confidence: getConfidenceFromSample(
-                Math.min(worst.stats.trades, best.stats.trades)
-              ),
-              severity: 'leak',
-              suggestion: `Add Entry times to narrow down which hour inside ${worst.sess} is causing the drag.`,
-              isTimeBased: true,
-            });
-          } else if (best.stats.avgR > 0.15) {
-            detected.push({
-              id: `session-best-${best.sess}`,
-              title: `${best.sess} session tends to be your strongest window`,
-              summary: `So far, ${best.sess} trades average ${fmtSignedR(best.stats.avgR)} across ${best.stats.trades} trades (vs ${fmtSignedR(worst.stats.avgR)} in ${worst.sess}).`,
-              evidence: toEvidence(best.stats),
-              confidence: getConfidenceFromSample(
-                Math.min(best.stats.trades, worst.stats.trades)
-              ),
-              severity: 'strength',
-              suggestion: `Prioritize your main setups during ${best.sess}.`,
-              isTimeBased: true,
-            });
-          }
         }
       }
     }

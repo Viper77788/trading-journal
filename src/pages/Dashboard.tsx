@@ -23,10 +23,9 @@ import { RulesVsResultsCard } from '../components/RulesVsResultsCard';
 const LazyChartViewerModal = React.lazy(
   () => import('../components/ChartViewerModal')
 );
-const LazyTimeDayTab = React.lazy(() => import('../components/TimeDayTab'));
 const LazyPatternsTab = React.lazy(() => import('../components/PatternsTab'));
 
-export type HistorySubTabId = 'overview' | 'time-day' | 'patterns';
+export type HistorySubTabId = 'overview' | 'patterns';
 
 // Remember the last chosen HISTORY sub-tab while the app is open (same pattern as WeeklyReview)
 let rememberedHistorySubTab: HistorySubTabId = 'overview';
@@ -37,7 +36,6 @@ const HISTORY_SUB_TABS: Array<{
   pastelBg: string;
 }> = [
   { id: 'overview', label: 'OVERVIEW', pastelBg: '#DCEEF2' },
-  { id: 'time-day', label: 'TIME & DAY', pastelBg: '#F2D29B' },
   { id: 'patterns', label: 'PATTERNS', pastelBg: '#E2DCEB' },
 ];
 
@@ -464,19 +462,10 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
                   </div>
                 }
               >
-                {activeSubTab === 'time-day' && (
-                  <LazyTimeDayTab
-                    daysMap={daysMap}
-                    settings={settings}
-                    onSelectDayToEdit={onSelectDayToEdit}
-                    onOpenSettings={onOpenSettings}
-                  />
-                )}
                 {activeSubTab === 'patterns' && (
                   <LazyPatternsTab
                     daysMap={daysMap}
                     settings={settings}
-                    onJumpToTimeDay={() => handleSelectSubTab('time-day')}
                     onOpenSettings={onOpenSettings}
                   />
                 )}
