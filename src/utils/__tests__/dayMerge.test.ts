@@ -364,3 +364,35 @@ test('checklist and audit merge independently by field-group timestamp', () => {
   assert.equal(merged.audit.stuckToMaxTrades, true);
   assert.equal(merged.audit.keyLesson, 'Server newer lesson');
 });
+
+test('day.mode stays immutable on traded days during normal merges, and updates on explicit reclassification', () => {
+  // Server has a demo traded day; stale local device tries to save with live or missing mode
+  const serverDemoDay = makeDay('2026-12-05', [makeTrade({ id: 't-1' })], {
+    mode: 'demo',
+    updatedAt: '2026-12-05T14:00:00.000Z',
+  });
+  const staleLocalLive = makeDay('2026-12-05', [makeTrade({ id: 't-2' })], {
+    mode: 'live',
+    updatedAt: '2026-12-05T15:00:00.000Z',
+  });
+
+  const mergedImmutable = mergeDayRecords(staleLocalLive, serverDemoDay);
+  assert.equal(mergedImmutable.mode, 'demo');
+
+  // Legacy traded day on server (missing mode = live) must not be overwritten by demo without modeUpdatedAt
+  const legacyServerLive = makeDay('2026-12-06', [makeTrade({ id: 't-1' })]);
+  const localAccidentalDemo = makeDay('2026-12-06', [makeTrade({ id: 't-2' })], {
+    mode: 'demo',
+  });
+  const mergedLegacy = mergeDayRecords(localAccidentalDemo, legacyServerLive);
+  assert.equal(mergedLegacy.mode, undefined);
+
+  // Explicit reclassification (with modeUpdatedAt) updates mode cleanly
+  const reclassifiedLocal = makeDay('2026-12-06', [makeTrade({ id: 't-1' })], {
+    mode: 'demo',
+    modeUpdatedAt: '2026-12-18T10:00:00.000Z',
+  });
+  const mergedReclassified = mergeDayRecords(reclassifiedLocal, legacyServerLive);
+  assert.equal(mergedReclassified.mode, 'demo');
+  assert.equal(mergedReclassified.modeUpdatedAt, '2026-12-18T10:00:00.000Z');
+});

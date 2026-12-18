@@ -4,8 +4,12 @@ import {
   EmotionTag,
   SessionChecklistState,
 } from '../types/day';
-import { AccountSnapshot } from '../types/settings';
+import { AccountSnapshot, TradingMode } from '../types/settings';
 import { TradeChartAttachment, TradeEntry } from '../types/trade';
+
+function isValidMode(v: unknown): v is TradingMode {
+  return v === 'live' || v === 'demo';
+}
 
 function timestampMs(iso?: unknown): number {
   if (typeof iso !== 'string' || !iso.trim()) return 0;
@@ -390,6 +394,33 @@ export function mergeDayRecords(
       ? safeLocal.accountSnapshot
       : undefined;
 
+  // 6. Preserve day.mode immutably once a day has trades (unless explicitly reclassified via modeUpdatedAt)
+  const localModeTs = timestampMs(safeLocal.modeUpdatedAt);
+  const serverModeTs = timestampMs(safeServer.modeUpdatedAt);
+  const serverHasTrades = extractValidTrades(safeServer.trades).length > 0;
+  let mergedMode: TradingMode | undefined;
+  let mergedModeUpdatedAt: string | undefined;
+
+  if (localModeTs > 0 || serverModeTs > 0) {
+    if (localModeTs >= serverModeTs && isValidMode(safeLocal.mode)) {
+      mergedMode = safeLocal.mode;
+      mergedModeUpdatedAt = safeLocal.modeUpdatedAt;
+    } else if (isValidMode(safeServer.mode)) {
+      mergedMode = safeServer.mode;
+      mergedModeUpdatedAt = safeServer.modeUpdatedAt;
+    } else if (isValidMode(safeLocal.mode)) {
+      mergedMode = safeLocal.mode;
+      mergedModeUpdatedAt = safeLocal.modeUpdatedAt;
+    }
+  } else if (isValidMode(safeServer.mode)) {
+    mergedMode = safeServer.mode;
+  } else if (serverHasTrades) {
+    // Legacy traded day on server without mode field is implicitly 'live'; never overwrite with 'demo'
+    mergedMode = undefined;
+  } else if (isValidMode(safeLocal.mode)) {
+    mergedMode = safeLocal.mode;
+  }
+
   const mergedUpdatedAt = new Date(
     Math.max(localDayTs, serverDayTs, Date.now())
   ).toISOString();
@@ -402,6 +433,12 @@ export function mergeDayRecords(
     updatedAt: mergedUpdatedAt,
   };
 
+  if (mergedMode !== undefined) {
+    result.mode = mergedMode;
+  }
+  if (mergedModeUpdatedAt) {
+    result.modeUpdatedAt = mergedModeUpdatedAt;
+  }
   if (mergedMaxTradesSnapshot !== undefined) {
     result.maxTradesSnapshot = mergedMaxTradesSnapshot;
   }

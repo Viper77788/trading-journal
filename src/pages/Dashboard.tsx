@@ -1,11 +1,16 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { DayRecord } from '../types/day';
 import { AccountSettings } from '../types/settings';
 import { TradeEntry } from '../types/trade';
 import { DashboardAnalytics } from '../utils/calculations';
 import { prefetchDaySignedUrls } from '../utils/chartStorage';
+import {
+  getAnalyticsViewLabel,
+  resolveAnalyticsMode,
+} from '../utils/tradingMode';
 import { EffectiveLayout } from '../hooks/useLayoutMode';
 import { AnimatedNumber } from '../components/animations/AnimatedNumber';
+import { SlidingTabMarker } from '../components/live/SlidingTabMarker';
 import {
   CalendarHeatmap,
   EquityCurveChart,
@@ -18,6 +23,23 @@ import { RulesVsResultsCard } from '../components/RulesVsResultsCard';
 const LazyChartViewerModal = React.lazy(
   () => import('../components/ChartViewerModal')
 );
+const LazyTimeDayTab = React.lazy(() => import('../components/TimeDayTab'));
+const LazyPatternsTab = React.lazy(() => import('../components/PatternsTab'));
+
+export type HistorySubTabId = 'overview' | 'time-day' | 'patterns';
+
+// Remember the last chosen HISTORY sub-tab while the app is open (same pattern as WeeklyReview)
+let rememberedHistorySubTab: HistorySubTabId = 'overview';
+
+const HISTORY_SUB_TABS: Array<{
+  id: HistorySubTabId;
+  label: string;
+  pastelBg: string;
+}> = [
+  { id: 'overview', label: 'OVERVIEW', pastelBg: '#DCEEF2' },
+  { id: 'time-day', label: 'TIME & DAY', pastelBg: '#F2D29B' },
+  { id: 'patterns', label: 'PATTERNS', pastelBg: '#E2DCEB' },
+];
 
 interface DashboardProps {
   effectiveLayout?: EffectiveLayout;
@@ -25,6 +47,7 @@ interface DashboardProps {
   settings: AccountSettings;
   analytics: DashboardAnalytics;
   onSelectDayToEdit: (dateIso: string) => void;
+  onOpenSettings?: () => void;
   onUpdateTradeForDate?: (
     dateIso: string,
     tradeId: string,
@@ -39,14 +62,27 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
     settings,
     analytics,
     onSelectDayToEdit,
+    onOpenSettings,
     onUpdateTradeForDate,
   }) => {
+    const [activeSubTab, setActiveSubTab] = useState<HistorySubTabId>(
+      () => rememberedHistorySubTab
+    );
+    const historySubTabsRef = useRef<HTMLDivElement | null>(null);
     const [viewerDateIso, setViewerDateIso] = useState<string | null>(null);
     const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
       () =>
         typeof window !== 'undefined' &&
         Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
     );
+
+    const handleSelectSubTab = (next: HistorySubTabId) => {
+      rememberedHistorySubTab = next;
+      setActiveSubTab(next);
+    };
+
+    const analyticsMode = resolveAnalyticsMode(settings);
+    const analyticsViewLabel = getAnalyticsViewLabel(analyticsMode);
 
     useEffect(() => {
       if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -76,9 +112,68 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
       <>
         <div
           data-testid="history-page-shell"
-          className="history-page-shell"
+          className="history-page-shell flex flex-col gap-2"
         >
-          <div className="history-grid h-full min-h-0">
+          {/* HISTORY Sub-Tab Bar (same SlidingTabMarker & pastel style as WEEK / BACKTEST) */}
+          <div className="paper-sheet px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div
+              ref={historySubTabsRef}
+              role="tablist"
+              aria-label="History sub-tabs"
+              data-testid="history-subtabs-bar"
+              className="relative flex flex-wrap items-center gap-1.5"
+            >
+              {HISTORY_SUB_TABS.map((tab) => {
+                const isActive = activeSubTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    data-testid={`history-subtab-${tab.id}`}
+                    aria-selected={isActive}
+                    onClick={() => handleSelectSubTab(tab.id)}
+                    style={{
+                      backgroundColor: isActive ? tab.pastelBg : '#FFFBF2',
+                    }}
+                    className={`touch-btn h-[38px] px-3.5 rounded-xl font-heading text-[15px] sm:text-[16px] font-bold tracking-wide cursor-pointer transition-colors ${
+                      isActive
+                        ? 'border-2 border-[#8B5E3C] text-[#5C3D2E]'
+                        : 'border border-[#8B5E3C]/60 text-[#8B5E3C]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+              <SlidingTabMarker
+                containerRef={historySubTabsRef}
+                activeSelector={`[data-testid="history-subtab-${activeSubTab}"]`}
+                activeKey={activeSubTab}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 text-[13.5px] font-bold text-[#5C3D2E]">
+              <span
+                data-testid="history-analytics-view-chip"
+                className="px-2.5 py-0.5 rounded-full bg-[#F0DED4] border border-[#8B5E3C] font-extrabold"
+              >
+                {analyticsViewLabel}
+              </span>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="no-scale-active underline text-[13px] font-extrabold text-[#8B5E3C] hover:text-[#5C3D2E] cursor-pointer"
+                >
+                  Settings
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeSubTab === 'overview' && (
+          <div className="history-grid flex-1 min-h-0">
           {/* LEFT / TOP: Summary Bar + 6-Row Monthly Calendar with Selected-Day Strip & Fixed Legend Below */}
           <div className="history-calendar-panel paper-sheet p-3 sm:p-3.5 flex flex-col min-h-0 h-full gap-2 overflow-hidden">
             <div
@@ -356,6 +451,38 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(
             />
           </div>
           </div>
+          )}
+
+          {activeSubTab !== 'overview' && (
+            <div className="flex-1 min-h-0">
+              <Suspense
+                fallback={
+                  <div className="h-full w-full paper-sheet flex items-center justify-center p-6">
+                    <span className="font-heading text-[18px] font-bold text-[#8B5E3C] uppercase">
+                      Loading...
+                    </span>
+                  </div>
+                }
+              >
+                {activeSubTab === 'time-day' && (
+                  <LazyTimeDayTab
+                    daysMap={daysMap}
+                    settings={settings}
+                    onSelectDayToEdit={onSelectDayToEdit}
+                    onOpenSettings={onOpenSettings}
+                  />
+                )}
+                {activeSubTab === 'patterns' && (
+                  <LazyPatternsTab
+                    daysMap={daysMap}
+                    settings={settings}
+                    onJumpToTimeDay={() => handleSelectSubTab('time-day')}
+                    onOpenSettings={onOpenSettings}
+                  />
+                )}
+              </Suspense>
+            </div>
+          )}
         </div>
 
         {/* In-App Chart Viewer opened from History Selected-Day Strip */}

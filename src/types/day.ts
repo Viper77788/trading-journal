@@ -1,5 +1,5 @@
 import { TradeEntry } from './trade';
-import { AccountSnapshot } from './settings';
+import { AccountSnapshot, TradingMode } from './settings';
 
 export type EmotionTag =
   | 'Patient'
@@ -40,6 +40,8 @@ export interface DailyAuditState {
 
 export interface DayRecord {
   date: string; // YYYY-MM-DD
+  mode?: TradingMode; // missing means 'live' (backward compatible)
+  modeUpdatedAt?: string; // set only on explicit reclassification in Settings
   checklist: SessionChecklistState;
   trades: TradeEntry[];
   audit: DailyAuditState;

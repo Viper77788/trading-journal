@@ -305,21 +305,51 @@ export function mergeAccountSettingsForWrite(
     weeklyReviews: _wr,
     backtestSettings: _bt,
     accounts: _acc,
+    tradingMode: _tm,
     ui: _ui,
     ...scalarPatch
   } = dirtyPatch;
   void _wr;
   void _bt;
   void _acc;
+  void _tm;
   void _ui;
 
-  // Preserve server baseline ONCE it exists (baseline is immutable once saved)
+  // Preserve server baseline per bucket ONCE it exists (baseline is immutable once saved)
   const mergedAccounts = dirtyPatch.accounts
     ? {
+        ...base.accounts,
         ...dirtyPatch.accounts,
-        baseline: base.accounts?.baseline || dirtyPatch.accounts.baseline,
+        demo: dirtyPatch.accounts.demo || base.accounts?.demo,
+        baseline: {
+          live:
+            base.accounts?.baseline?.live ||
+            dirtyPatch.accounts.baseline.live,
+          backtest:
+            base.accounts?.baseline?.backtest ||
+            dirtyPatch.accounts.baseline.backtest,
+          ...(base.accounts?.baseline?.demo ||
+          dirtyPatch.accounts.baseline.demo
+            ? {
+                demo:
+                  base.accounts?.baseline?.demo ||
+                  dirtyPatch.accounts.baseline.demo,
+              }
+            : {}),
+        },
       }
     : base.accounts;
+
+  const mergedTradingMode = dirtyPatch.tradingMode
+    ? {
+        active:
+          dirtyPatch.tradingMode.active ?? base.tradingMode?.active ?? 'live',
+        analyticsView:
+          dirtyPatch.tradingMode.analyticsView ??
+          base.tradingMode?.analyticsView ??
+          'active',
+      }
+    : base.tradingMode;
 
   const mergedUi = dirtyPatch.ui
     ? {
@@ -337,6 +367,7 @@ export function mergeAccountSettingsForWrite(
     weeklyReviews: mergedWeeklyReviews,
     backtestSettings: mergedBacktestSettings,
     accounts: mergedAccounts,
+    ...(mergedTradingMode ? { tradingMode: mergedTradingMode } : {}),
     ui: mergedUi,
   };
 }

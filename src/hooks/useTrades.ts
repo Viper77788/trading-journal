@@ -4,6 +4,7 @@ import {
   AccountSettings,
   AccountSnapshot,
   DEFAULT_ACCOUNT_SETTINGS,
+  TradingMode,
   WeeklyReflectionEntry,
 } from '../types/settings';
 import { TradeEntry } from '../types/trade';
@@ -17,6 +18,11 @@ import { removeChartFilesFromStorage } from '../utils/chartStorage';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { mergeAccountSettingsForWrite } from '../utils/backtestMerge';
 import { mergeDayRecords } from '../utils/dayMerge';
+import {
+  getActiveMode,
+  getDayMode,
+  selectDaysForView,
+} from '../utils/tradingMode';
 
 export type SyncStatus = 'saved' | 'saving' | 'offline';
 
@@ -255,6 +261,20 @@ export function useTrades(
                   ...DEFAULT_ACCOUNT_SETTINGS.backtestSettings!,
                   ...(pendingPatch.backtestSettings || {}),
                   ...(dirtySettingsPatchRef.current.backtestSettings || {}),
+                }
+              : undefined,
+          tradingMode:
+            pendingPatch.tradingMode ||
+            dirtySettingsPatchRef.current.tradingMode
+              ? {
+                  active:
+                    dirtySettingsPatchRef.current.tradingMode?.active ??
+                    pendingPatch.tradingMode?.active ??
+                    'live',
+                  analyticsView:
+                    dirtySettingsPatchRef.current.tradingMode?.analyticsView ??
+                    pendingPatch.tradingMode?.analyticsView ??
+                    'active',
                 }
               : undefined,
         };
@@ -683,8 +703,13 @@ export function useTrades(
       const nowIso = new Date().toISOString();
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
+        const shouldSetMode =
+          !current.mode &&
+          current.trades.length === 0 &&
+          !hasMeaningfulDayContent(current);
         const nextRecord: DayRecord = {
           ...current,
+          ...(shouldSetMode ? { mode: getActiveMode(settingsRef.current) } : {}),
           checklist: { ...current.checklist, ...patch },
           checklistUpdatedAt: nowIso,
           updatedAt: nowIso,
@@ -739,6 +764,9 @@ export function useTrades(
         notes: customPayload?.notes || '',
         charts: customPayload?.charts || [],
         reviewNote: customPayload?.reviewNote || '',
+        ...(customPayload?.entryTime
+          ? { entryTime: customPayload.entryTime }
+          : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -749,15 +777,25 @@ export function useTrades(
           ...newTrade,
           tradeNumber: existing.trades.length + 1,
         };
+        const isFirstTrade = existing.trades.length === 0;
+        // Lock mode on first trade (existing traded days keep their own mode forever)
+        const lockedMode: TradingMode | undefined = isFirstTrade
+          ? existing.mode || getActiveMode(settings)
+          : existing.mode;
+        const profileMode: TradingMode = isFirstTrade
+          ? lockedMode || getActiveMode(settings)
+          : getDayMode(existing);
         const snapshot =
-          existing.trades.length === 0 || existing.maxTradesSnapshot === undefined
+          isFirstTrade || existing.maxTradesSnapshot === undefined
             ? settings.maxTradesPerDay
             : existing.maxTradesSnapshot;
         const accountSnapshot: AccountSnapshot =
           existing.accountSnapshot && existing.accountSnapshot.size > 0
             ? existing.accountSnapshot
-            : existing.trades.length === 0
-              ? makeSnapshotFromProfile(getActiveAccountProfile(settings, 'live'))
+            : isFirstTrade
+              ? makeSnapshotFromProfile(
+                  getActiveAccountProfile(settings, profileMode)
+                )
               : {
                   label: dayAcc.label,
                   size: dayAcc.size,
@@ -769,7 +807,7 @@ export function useTrades(
           existing.checklist?.mentalStateCalm,
         ].filter(Boolean).length;
         const checklistSnapshot =
-          existing.trades.length === 0 ||
+          isFirstTrade ||
           existing.checklistSnapshotAtFirstTrade === undefined
             ? currentChecksCount
             : existing.checklistSnapshotAtFirstTrade;
@@ -778,6 +816,7 @@ export function useTrades(
           ...prev,
           [dateIso]: {
             ...existing,
+            ...(lockedMode ? { mode: lockedMode } : {}),
             maxTradesSnapshot: snapshot,
             checklistSnapshotAtFirstTrade: checklistSnapshot,
             accountSnapshot,
@@ -952,10 +991,15 @@ export function useTrades(
       const nowIso = new Date().toISOString();
       setDaysMap((prev) => {
         const current = prev[dateIso] || createEmptyDay(dateIso);
+        const shouldSetMode =
+          !current.mode &&
+          current.trades.length === 0 &&
+          !hasMeaningfulDayContent(current);
         const nextMap = {
           ...prev,
           [dateIso]: {
             ...current,
+            ...(shouldSetMode ? { mode: getActiveMode(settingsRef.current) } : {}),
             audit: { ...current.audit, ...patch },
             auditUpdatedAt: nowIso,
             updatedAt: nowIso,
@@ -967,6 +1011,48 @@ export function useTrades(
 
       dirtyDaysRef.current.add(dateIso);
       scheduleSave();
+    },
+    [scheduleSave]
+  );
+
+  const reclassifyDaysMode = useCallback(
+    (fromDateIso: string, toDateIso: string, targetMode: TradingMode): number => {
+      if (!fromDateIso || !toDateIso || fromDateIso > toDateIso) return 0;
+      const nowIso = new Date().toISOString();
+      const changedDates: string[] = [];
+
+      const currentMap = daysMapRef.current;
+      for (const [dateIso, day] of Object.entries(currentMap)) {
+        if (!day) continue;
+        if (dateIso < fromDateIso || dateIso > toDateIso) continue;
+        if (getDayMode(day) !== targetMode) {
+          changedDates.push(dateIso);
+        }
+      }
+
+      if (changedDates.length === 0) return 0;
+
+      setDaysMap((prev) => {
+        const nextMap = { ...prev };
+        for (const dateIso of changedDates) {
+          const existing = prev[dateIso];
+          if (!existing) continue;
+          nextMap[dateIso] = {
+            ...existing,
+            mode: targetMode,
+            modeUpdatedAt: nowIso,
+            updatedAt: nowIso,
+          };
+        }
+        daysMapRef.current = nextMap;
+        return nextMap;
+      });
+
+      for (const dateIso of changedDates) {
+        dirtyDaysRef.current.add(dateIso);
+      }
+      scheduleSave();
+      return changedDates.length;
     },
     [scheduleSave]
   );
@@ -984,6 +1070,16 @@ export function useTrades(
                 ...patch.backtestSettings,
               }
             : prev.backtestSettings,
+          tradingMode: patch.tradingMode
+            ? {
+                active:
+                  patch.tradingMode.active ?? prev.tradingMode?.active ?? 'live',
+                analyticsView:
+                  patch.tradingMode.analyticsView ??
+                  prev.tradingMode?.analyticsView ??
+                  'active',
+              }
+            : prev.tradingMode,
           ui: patch.ui
             ? {
                 ...(prev.ui || { liveTheme: false }),
@@ -1003,6 +1099,18 @@ export function useTrades(
               ...patch.backtestSettings,
             } as AccountSettings['backtestSettings']
           : dirtySettingsPatchRef.current.backtestSettings,
+        tradingMode: patch.tradingMode
+          ? {
+              active:
+                patch.tradingMode.active ??
+                dirtySettingsPatchRef.current.tradingMode?.active ??
+                'live',
+              analyticsView:
+                patch.tradingMode.analyticsView ??
+                dirtySettingsPatchRef.current.tradingMode?.analyticsView ??
+                'active',
+            }
+          : dirtySettingsPatchRef.current.tradingMode,
         ui: patch.ui
           ? {
               ...(dirtySettingsPatchRef.current.ui || {}),
@@ -1135,13 +1243,19 @@ export function useTrades(
     );
   }, [settings, daysMap]);
 
-  const dashboardAnalytics = useMemo(
-    () => computeDashboardAnalytics(daysMap, settings),
+  const filteredDaysMap = useMemo(
+    () => selectDaysForView(daysMap, settings),
     [daysMap, settings]
+  );
+
+  const dashboardAnalytics = useMemo(
+    () => computeDashboardAnalytics(filteredDaysMap, settings),
+    [filteredDaysMap, settings]
   );
 
   return {
     daysMap,
+    filteredDaysMap,
     settings,
     hasLoadedSettings,
     dashboardAnalytics,
@@ -1159,6 +1273,7 @@ export function useTrades(
     deleteTrade,
     updateDayAccountSnapshot,
     updateAudit,
+    reclassifyDaysMode,
     updateAccountSettings,
     updateWeeklyReview,
     ensureDateRangeLoaded,

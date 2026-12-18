@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { SyncStatus } from '../hooks/useTrades';
+import { TradingMode } from '../types/settings';
 import { SlidingTabMarker } from './live/SlidingTabMarker';
 
 export type NavPageId =
@@ -26,12 +27,20 @@ interface SidebarProps {
   activePage: NavPageId;
   onSelectPage: (page: NavPageId) => void;
   syncStatus: SyncStatus;
+  activeMode?: TradingMode;
   userEmail?: string | null;
   onLogout: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = React.memo(
-  ({ activePage, onSelectPage, syncStatus, userEmail, onLogout }) => {
+  ({
+    activePage,
+    onSelectPage,
+    syncStatus,
+    activeMode = 'live',
+    userEmail,
+    onLogout,
+  }) => {
     const tabs: Array<{
       id: NavPageId;
       label: string;
@@ -115,9 +124,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     return (
       <header className="no-print app-header-shell w-full px-3 pt-2 pb-0 shrink-0">
-        <div className="app-header-bar w-full px-2.5 sm:px-3.5 py-1.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-1 sm:gap-2">
-          {/* Left: Page Title + Cloud Sync Status (compact on tablet portrait so all 6 tabs + Log out fit cleanly inside 744px) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+        <div className="app-header-bar w-full px-2 sm:px-3 py-1.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#8B5E3C] flex items-center justify-between gap-1 sm:gap-1.5">
+          {/* Left: Page Title + Cloud Sync Status + Compact DEMO Chip (only in Demo mode) */}
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 shrink-0">
             <h1 className="app-page-title font-heading text-[14.5px] md:text-[17px] lg:text-[20px] xl:text-[23px] font-bold uppercase text-[#8B5E3C] leading-none m-0 whitespace-nowrap">
               <span className="hidden 2xl:inline">
                 {activeTabMeta.pageTitle}
@@ -164,6 +173,20 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   </>
                 )}
               </span>
+            )}
+
+            {/* Compact DEMO mode chip — shown ONLY when active mode is demo; clicking opens Settings */}
+            {activeMode === 'demo' && (
+              <button
+                type="button"
+                data-testid="topbar-demo-mode-chip"
+                onClick={() => onSelectPage('settings')}
+                title="Demo Mode active — click to open Settings"
+                aria-label="Demo mode active, go to settings"
+                className="no-scale-active inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full bg-[#F2D29B] hover:bg-[#ebc47f] border border-[#8B5E3C] font-heading text-[11px] sm:text-[12.5px] font-bold uppercase tracking-wide text-[#5C3D2E] cursor-pointer shrink-0 whitespace-nowrap transition-colors"
+              >
+                DEMO
+              </button>
             )}
           </div>
 
@@ -213,7 +236,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
               <span
                 title={userEmail}
                 data-testid="nav-user-email"
-                className="hidden 2xl:inline-block max-w-[175px] truncate text-[13.5px] font-bold text-[#5C3D2E] px-2.5 py-1 rounded-lg bg-[#FFFBF2] border border-[#8B5E3C]/40"
+                className="hidden 2xl:inline-block max-w-[150px] truncate text-[13.5px] font-bold text-[#5C3D2E] px-2.5 py-1 rounded-lg bg-[#FFFBF2] border border-[#8B5E3C]/40"
               >
                 {userEmail}
               </span>

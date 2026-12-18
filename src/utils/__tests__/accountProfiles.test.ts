@@ -272,3 +272,62 @@ test('backtest account resolution: snapshot > baseline > active', () => {
   assert.equal(getAccountForBacktest(emptyAttempt, switchedBt).oneR, 500);
   assert.equal(getAccountForBacktest(emptyAttempt, switchedBt).source, 'active');
 });
+
+test('demo profiles: default $10k/1% in memory, custom demo profile, and live/demo isolation', () => {
+  const legacySettings: AccountSettings = {
+    ...DEFAULT_ACCOUNT_SETTINGS,
+    accountSize: 25000,
+    maxRiskPercent: 1,
+    tradingMode: { active: 'demo', analyticsView: 'active' },
+  };
+
+  // In-memory default demo profile without mutating settings
+  const cfg = ensureAccountsConfig(legacySettings);
+  assert.equal(cfg.demo.profiles.length, 1);
+  assert.equal(cfg.demo.profiles[0].size, 10000);
+  assert.equal(cfg.demo.profiles[0].riskPct, 1);
+  assert.equal(cfg.baseline.demo.size, 10000);
+
+  // Switch active demo profile to $50,000 / 0.5%
+  const updatedDemoSettings: AccountSettings = {
+    ...legacySettings,
+    ...buildSettingsPatchWithAccounts(legacySettings, {
+      ...cfg,
+      demo: {
+        profiles: [
+          ...cfg.demo.profiles,
+          { id: 'demo-50k', label: 'Broker 50k', size: 50000, riskPct: 0.5 },
+        ],
+        activeId: 'demo-50k',
+      },
+    }),
+  };
+
+  // Live scalar settings must stay untouched ($25,000 / 1%)
+  assert.equal(updatedDemoSettings.accountSize, 25000);
+  assert.equal(updatedDemoSettings.maxRiskPercent, 1);
+
+  // Empty demo day resolves active demo profile ($50,000 / 0.5% = $250 cap)
+  const emptyDemoDay = makeDay('2026-12-18', [], { mode: 'demo' });
+  const resolvedEmptyDemo = getAccountForDay(emptyDemoDay, updatedDemoSettings);
+  assert.equal(resolvedEmptyDemo.size, 50000);
+  assert.equal(resolvedEmptyDemo.riskPct, 0.5);
+  assert.equal(resolvedEmptyDemo.capDollars, 250);
+  assert.equal(resolvedEmptyDemo.source, 'active');
+
+  // Old traded demo day without snapshot uses immutable demo baseline ($10,000 / 1%)
+  const tradedDemoDay = makeDay('2026-12-10', [makeTrade({ id: 'dt-1' })], {
+    mode: 'demo',
+  });
+  const resolvedTradedDemo = getAccountForDay(tradedDemoDay, updatedDemoSettings);
+  assert.equal(resolvedTradedDemo.size, 10000);
+  assert.equal(resolvedTradedDemo.capDollars, 100);
+  assert.equal(resolvedTradedDemo.source, 'baseline');
+
+  // Traded live day stays on live baseline ($25,000 / 1%) even while active mode is demo
+  const tradedLiveDay = makeDay('2026-11-23', [makeTrade({ id: 'lt-1' })]);
+  const resolvedTradedLive = getAccountForDay(tradedLiveDay, updatedDemoSettings);
+  assert.equal(resolvedTradedLive.size, 25000);
+  assert.equal(resolvedTradedLive.capDollars, 250);
+  assert.equal(resolvedTradedLive.source, 'baseline');
+});

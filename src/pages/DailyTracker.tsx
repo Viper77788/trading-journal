@@ -34,6 +34,7 @@ import {
   formatAccountSizeShort,
   getAccountForDay,
 } from '../utils/accountProfiles';
+import { getEffectiveDayMode } from '../utils/tradingMode';
 import { Z_INDEX } from '../components/Overlay';
 import {
   formatReadableDate,
@@ -67,6 +68,7 @@ interface DailyTrackerProps {
   onSelectDate: (dateIso: string) => void;
   day: DayRecord;
   daysMap: Record<string, DayRecord>;
+  viewDaysMap?: Record<string, DayRecord>;
   settings: AccountSettings;
   onUpdateChecklist: (patch: Partial<SessionChecklistState>) => void;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
@@ -111,6 +113,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
     onSelectDate,
     day,
     daysMap,
+    viewDaysMap,
     settings,
     onUpdateChecklist,
     onUpdateSettings,
@@ -236,8 +239,13 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
     }, [addChartModalState.open, viewerState.open]);
 
     const todayIso = getTodayDateISO();
+    const effectiveDayMode = getEffectiveDayMode(day, settings);
     const dayAccount = getAccountForDay(day, settings);
-    const liveProfiles = ensureAccountsConfig(settings).live.profiles;
+    const modeProfiles =
+      effectiveDayMode === 'demo'
+        ? ensureAccountsConfig(settings).demo.profiles
+        : ensureAccountsConfig(settings).live.profiles;
+    const habitDaysMap = viewDaysMap ?? daysMap;
 
     const [isAccountPopoverOpen, setIsAccountPopoverOpen] = useState(false);
     const [draftAccSize, setDraftAccSize] = useState<string>(
@@ -320,7 +328,10 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
 
     const dayEval = evaluateDayDiscipline(day, settings);
     const { totalPnl, totalR } = calculateDayTotals(day);
-    const latestEarlierLesson = getLatestEarlierLesson(daysMap, selectedDate);
+    const latestEarlierLesson = getLatestEarlierLesson(
+      habitDaysMap,
+      selectedDate
+    );
     const thisWeeksFocus = getThisWeeksFocusFromPrevWeek(
       settings,
       selectedDate
@@ -485,12 +496,22 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
             title={
               dayAccount.isLocked
                 ? 'Locked to this day (tap to change for this day only)'
-                : 'Follows your active live account (tap to override for this day)'
+                : effectiveDayMode === 'demo'
+                  ? 'Follows your active demo account (tap to override for this day)'
+                  : 'Follows your active live account (tap to override for this day)'
             }
             className="no-scale-active touch-btn w-full min-h-[38px] px-3 py-1 rounded-xl bg-[#DCEEF2]/80 hover:bg-[#DCEEF2] border-2 border-[#8B5E3C] flex items-center justify-between gap-2 text-[14px] font-extrabold text-[#5C3D2E] cursor-pointer transition-colors"
           >
             <span className="inline-flex items-center gap-1.5 min-w-0 truncate tabular-nums">
               <Wallet className="w-4 h-4 text-[#5C3D2E] shrink-0" />
+              {effectiveDayMode === 'demo' && (
+                <span
+                  data-testid="today-account-demo-badge"
+                  className="px-1.5 py-0.2 rounded-full bg-[#F2D29B] border border-[#8B5E3C] font-heading text-[11px] font-bold uppercase text-[#5C3D2E] shrink-0"
+                >
+                  DEMO
+                </span>
+              )}
               <span className="truncate">
                 {formatAccountChipLabel(dayAccount)}
               </span>
@@ -530,7 +551,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
 
                 {/* Quick saved profile buttons */}
                 <div className="flex flex-wrap gap-1.5">
-                  {liveProfiles.map((prof) => {
+                  {modeProfiles.map((prof) => {
                     const isPicked =
                       Number(draftAccSize) === prof.size &&
                       Number(draftAccRiskPct) === prof.riskPct &&
@@ -656,10 +677,9 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
 
           <div className="grid grid-cols-7 gap-2">
             {weekDays.map((wd) => {
-              const evalRes = evaluateDayDiscipline(
-                daysMap[wd.dateIso],
-                settings
-              );
+              const targetHabitDay =
+                wd.dateIso === selectedDate ? day : habitDaysMap[wd.dateIso];
+              const evalRes = evaluateDayDiscipline(targetHabitDay, settings);
               const status: DayDisciplineStatus = evalRes.status;
               const isSelected = wd.dateIso === selectedDate;
               const isTodayHabit = wd.dateIso === getTodayDateISO();
@@ -805,14 +825,31 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
       </>
     );
 
+    const demoBannerStrip =
+      effectiveDayMode === 'demo' ? (
+        <div
+          data-testid="today-demo-mode-banner"
+          role="status"
+          className="no-print shrink-0 px-3 py-1 rounded-xl bg-[#F2D29B] border-2 border-[#8B5E3C] text-[13.5px] font-extrabold text-[#5C3D2E] flex items-center justify-between gap-2"
+        >
+          <span className="font-heading uppercase tracking-wide">
+            DEMO MODE - practice account
+          </span>
+          <span className="hidden sm:inline text-[12.5px] font-bold opacity-90">
+            Kept separate from live stats
+          </span>
+        </div>
+      ) : null;
+
     // ========================================================================
     // TABLET LAYOUT (§2: Tablet Landscape places Charts of the Day in the RIGHT column below End-of-Day Review;
     // Tablet Portrait places Charts of the Day in its own card below My Trades Today in the grid)
     // ========================================================================
     if (effectiveLayout === 'tablet') {
       return (
-        <>
-          <div className="today-tablet-grid h-full min-h-0">
+        <div className="h-full min-h-0 flex flex-col gap-1.5">
+          {demoBannerStrip}
+          <div className="today-tablet-grid flex-1 min-h-0">
             {/* AREA 1: OVERVIEW (Date row, weekly habit row, 3 stat cards) */}
             <div className="today-area-overview paper-sheet p-2.5 sm:p-3 flex flex-col min-h-0 panel-scroll">
               {topLeftStatsBlock}
@@ -899,7 +936,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
           </div>
 
           {modalsOverlay}
-        </>
+        </div>
       );
     }
 
@@ -911,8 +948,9 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
     // ========================================================================
     if (isWide3Col) {
       return (
-        <>
-          <div className="today-grid h-full">
+        <div className="h-full min-h-0 flex flex-col gap-1.5">
+          {demoBannerStrip}
+          <div className="today-grid flex-1 min-h-0">
             {/* LEFT COLUMN (27%): Date + Weekly row + 3 stat cards + Feelings + Lesson + Pinned SAVE TODAY */}
             <div
               data-testid="desktop-left-column"
@@ -958,14 +996,15 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
           </div>
 
           {modalsOverlay}
-        </>
+        </div>
       );
     }
 
     // Desktop narrower 2-column (< 1300px): Left column has overview/checklist/feelings; Right column has Trades + End-of-Day Review + Charts of the Day
     return (
-      <>
-        <div className="today-grid h-full">
+      <div className="h-full min-h-0 flex flex-col gap-1.5">
+        {demoBannerStrip}
+        <div className="today-grid flex-1 min-h-0">
           <div className="paper-sheet p-3.5 panel-scroll flex flex-col gap-3 min-h-0 h-full">
             {topLeftStatsBlock}
             <ChecklistCard
@@ -1001,7 +1040,7 @@ export const DailyTracker: React.FC<DailyTrackerProps> = React.memo(
         </div>
 
         {modalsOverlay}
-      </>
+      </div>
     );
   }
 );

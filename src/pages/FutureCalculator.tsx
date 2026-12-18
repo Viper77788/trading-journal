@@ -41,6 +41,7 @@ interface FutureCalculatorProps {
     probabilityOfMilestone: number;
   };
   realStats: {
+    tradesCount?: number;
     winRate: number;
     rewardToRisk: number;
     currentBalance: number;
@@ -80,6 +81,13 @@ export const FutureCalculator: React.FC<FutureCalculatorProps> = React.memo(
     const chartAnimActive = !isTablet;
 
     const handleUseRealStats = () => {
+      if (realStats.tradesCount === 0) {
+        onNotify(
+          'No trades in the current analytics view yet. Log trades or change Analytics view in Settings.',
+          'info'
+        );
+        return;
+      }
       onUpdateCalc({
         startingBalance: Math.max(100, Math.round(realStats.currentBalance)),
         winRate: Math.max(

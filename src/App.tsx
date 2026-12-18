@@ -6,6 +6,8 @@ import { useBacktests } from './hooks/useBacktests';
 import { useCalculator } from './hooks/useCalculator';
 import { useLayoutMode } from './hooks/useLayoutMode';
 import { getTodayDateISO } from './utils/formatters';
+import { getActiveAccountProfile } from './utils/accountProfiles';
+import { getActiveMode, resolveAnalyticsMode } from './utils/tradingMode';
 import { computeBacktestFutureStats } from './utils/backtestCalculations';
 import { collectDeviceAndServerBacktests } from './utils/backtestBackup';
 import { Sidebar, NavPageId } from './components/Sidebar';
@@ -153,6 +155,7 @@ export default function App() {
 
   const {
     daysMap,
+    filteredDaysMap,
     settings,
     hasLoadedSettings,
     dashboardAnalytics,
@@ -170,6 +173,7 @@ export default function App() {
     deleteTrade,
     updateDayAccountSnapshot,
     updateAudit,
+    reclassifyDaysMode,
     updateAccountSettings,
     updateWeeklyReview,
     ensureDateRangeLoaded,
@@ -393,6 +397,7 @@ export default function App() {
         activePage={activePage}
         onSelectPage={handleSelectPage}
         syncStatus={syncStatus}
+        activeMode={getActiveMode(settings)}
         userEmail={userEmail}
         onLogout={handleLogout}
       />
@@ -428,6 +433,7 @@ export default function App() {
                 onSelectDate={setSelectedDate}
                 day={currentDayRecord}
                 daysMap={daysMap}
+                viewDaysMap={filteredDaysMap}
                 settings={settings}
                 onUpdateChecklist={(patch) =>
                   updateChecklist(selectedDate, patch)
@@ -461,10 +467,11 @@ export default function App() {
                 {activePage === 'dashboard' && (
                   <LazyDashboard
                     effectiveLayout={effectiveLayout}
-                    daysMap={daysMap}
+                    daysMap={filteredDaysMap}
                     settings={settings}
                     analytics={dashboardAnalytics}
                     onSelectDayToEdit={handleSelectDayFromDashboard}
+                    onOpenSettings={() => handleSelectPage('settings')}
                     onUpdateTradeForDate={(dateIso, tradeId, patch) =>
                       updateTrade(dateIso, tradeId, patch)
                     }
@@ -474,7 +481,7 @@ export default function App() {
                 {activePage === 'week' && (
                   <LazyWeeklyReview
                     effectiveLayout={effectiveLayout}
-                    daysMap={daysMap}
+                    daysMap={filteredDaysMap}
                     settings={settings}
                     onSelectDayToEdit={handleSelectDayFromDashboard}
                     onNavigateToHistory={() => handleSelectPage('dashboard')}
@@ -510,7 +517,7 @@ export default function App() {
                     onFlushQueue={flushBacktestPendingQueue}
                     onImportBacktests={importMergedBacktestRecords}
                     onDraftNotesDirtyChange={setBacktestDraftNotesDirty}
-                    daysMap={daysMap}
+                    daysMap={filteredDaysMap}
                     settings={settings}
                     onUpdateSettings={updateAccountSettings}
                     onCreateAttempt={createAttempt}
@@ -539,10 +546,18 @@ export default function App() {
                     projection={projection}
                     monteCarlo={monteCarlo}
                     realStats={{
+                      tradesCount: dashboardAnalytics.totalTrades,
                       winRate: dashboardAnalytics.winRate,
                       rewardToRisk: dashboardAnalytics.avgRealRewardToRisk,
                       currentBalance:
-                        settings.accountSize + dashboardAnalytics.netPnl,
+                        getActiveAccountProfile(
+                          settings,
+                          resolveAnalyticsMode(settings) === 'demo'
+                            ? 'demo'
+                            : resolveAnalyticsMode(settings) === 'live'
+                              ? 'live'
+                              : getActiveMode(settings)
+                        ).size + dashboardAnalytics.netPnl,
                     }}
                     backtestStats={backtestFutureStats}
                     onNotify={addToast}
@@ -563,6 +578,7 @@ export default function App() {
                     onImportBacktests={importMergedBacktestRecords}
                     onFlushBacktestQueue={flushBacktestPendingQueue}
                     onUpdateSettings={updateAccountSettings}
+                    onReclassifyDaysMode={reclassifyDaysMode}
                     onExportJson={() => void handleExportJson()}
                     onNotify={addToast}
                   />

@@ -23,15 +23,17 @@ import {
 import { Z_INDEX } from './Overlay';
 
 interface AccountProfileCardProps {
-  kind: 'live' | 'backtest';
+  kind: 'live' | 'demo' | 'backtest';
   settings: AccountSettings;
   onUpdateSettings: (patch: Partial<AccountSettings>) => void;
+  showMaxTradesPerDay?: boolean;
 }
 
 export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
   kind,
   settings,
   onUpdateSettings,
+  showMaxTradesPerDay = false,
 }) => {
   const accountsCfg = ensureAccountsConfig(settings);
   const bucket = accountsCfg[kind];
@@ -45,7 +47,7 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
   const [isManageOpen, setIsManageOpen] = useState<boolean>(false);
   const [newLabel, setNewLabel] = useState<string>('');
   const [newSize, setNewSize] = useState<string>(
-    kind === 'live' ? '50000' : '25000'
+    kind === 'live' ? '50000' : kind === 'demo' ? '10000' : '25000'
   );
   const [newRiskPct, setNewRiskPct] = useState<string>('1');
   const manageWrapRef = useRef<HTMLDivElement | null>(null);
@@ -136,6 +138,18 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
 
   const oneR = computeOneR(activeProfile.size, activeProfile.riskPct);
   const isLive = kind === 'live';
+  const isDemo = kind === 'demo';
+  const headerBgClass = isLive
+    ? 'bg-[#DCEEF2]'
+    : isDemo
+      ? 'bg-[#F2D29B]'
+      : 'bg-[#E2DCEB]';
+  const cardTitle = isLive
+    ? 'LIVE ACCOUNT'
+    : isDemo
+      ? 'DEMO ACCOUNT'
+      : 'PRACTICE ACCOUNT';
+  const kindDisplay = isLive ? 'Live' : isDemo ? 'Demo' : 'Practice';
 
   return (
     <div
@@ -144,18 +158,16 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
     >
       {/* Header Bar */}
       <div
-        className={`px-3.5 py-2 rounded-t-[10px] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 ${
-          isLive ? 'bg-[#DCEEF2]' : 'bg-[#E2DCEB]'
-        }`}
+        className={`px-3.5 py-2 rounded-t-[10px] border-b-2 border-[#8B5E3C] flex flex-wrap items-center justify-between gap-2 ${headerBgClass}`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          {isLive ? (
+          {isLive || isDemo ? (
             <Wallet className="w-4 h-4 text-[#5C3D2E] shrink-0" />
           ) : (
             <FlaskConical className="w-4 h-4 text-[#5C3D2E] shrink-0" />
           )}
           <h3 className="font-heading text-[17px] sm:text-[18px] font-bold uppercase text-[#5C3D2E] m-0">
-            {isLive ? 'LIVE ACCOUNT' : 'PRACTICE ACCOUNT'}
+            {cardTitle}
           </h3>
           {activeProfile.label && (
             <span className="px-2 py-0.5 rounded-full bg-[#FFFDF7] border border-[#8B5E3C] text-[13px] font-extrabold text-[#5C3D2E] truncate max-w-[160px]">
@@ -188,7 +200,7 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-heading text-[15.5px] font-bold uppercase text-[#5C3D2E]">
-                  {isLive ? 'Live Accounts' : 'Practice Accounts'}
+                  {kindDisplay} Accounts
                 </span>
                 <button
                   type="button"
@@ -280,7 +292,7 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
                 className="pt-2 border-t border-[#8B5E3C]/40 space-y-2"
               >
                 <div className="text-[12.5px] font-extrabold uppercase text-[#8B5E3C]">
-                  Add new {isLive ? 'live' : 'practice'} account
+                  Add new {kindDisplay.toLowerCase()} account
                 </div>
                 <div className="grid grid-cols-12 gap-1.5">
                   <input
@@ -345,7 +357,7 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
                 }}
                 className={`no-scale-active touch-btn h-[38px] px-3 rounded-xl border-2 text-[14.5px] font-extrabold tabular-nums cursor-pointer transition-colors ${
                   selected
-                    ? isLive
+                    ? isLive || isDemo
                       ? 'bg-[#BFE3C0] border-[#2F6B3A] text-[#14532d]'
                       : 'bg-[#E2DCEB] border-[#5C3D2E] text-[#5C3D2E]'
                     : 'bg-[#FFFBF2] hover:bg-[#F2D29B]/40 border-[#8B5E3C] text-[#5C3D2E]'
@@ -380,18 +392,23 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
                 ref={customInputRef}
                 type="number"
                 inputMode="decimal"
-                aria-label={`${isLive ? 'Live' : 'Backtest'} Custom Account Size`}
+                aria-label={`${kindDisplay} Custom Account Size`}
                 data-testid={
                   isLive
                     ? 'input-live-account-size'
-                    : 'input-backtest-account-size'
+                    : isDemo
+                      ? 'input-demo-account-size'
+                      : 'input-backtest-account-size'
                 }
                 min={100}
                 step={500}
                 value={activeProfile.size}
                 onChange={(e) =>
                   updateActiveProfile({
-                    size: Math.max(100, Number(e.target.value) || 25000),
+                    size: Math.max(
+                      100,
+                      Number(e.target.value) || (isDemo ? 10000 : 25000)
+                    ),
                   })
                 }
                 className="touch-input w-[112px] h-[38px] px-2.5 rounded-xl bg-[#FFFDF7] border-2 border-[#8B5E3C] text-[15px] font-extrabold text-[#5C3D2E] tabular-nums outline-none"
@@ -400,35 +417,49 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
           )}
         </div>
 
-        {/* Row 2: Optional Label + Risk % + Auto Max Risk $ */}
+        {/* Row 2: Optional Label + Risk % + Auto Max Risk $ (+ optional Max Trades / Day) */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-          <div className="sm:col-span-5">
+          <div className={showMaxTradesPerDay ? 'sm:col-span-4' : 'sm:col-span-5'}>
             <label className="block text-[12px] font-extrabold uppercase text-[#8B5E3C] mb-0.5">
               Account Label (optional)
             </label>
             <input
               type="text"
-              aria-label={`${isLive ? 'Live' : 'Backtest'} Account Label`}
+              aria-label={`${kindDisplay} Account Label`}
               data-testid={`input-${kind}-account-label`}
               value={activeProfile.label}
               onChange={(e) => updateActiveProfile({ label: e.target.value })}
-              placeholder={isLive ? 'e.g. Prop 100k' : 'e.g. Replay 10k'}
+              placeholder={
+                isLive
+                  ? 'e.g. Prop 100k'
+                  : isDemo
+                    ? 'e.g. Broker Demo 10k'
+                    : 'e.g. Replay 10k'
+              }
               className="touch-input w-full h-[40px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15px] font-bold text-[#5C3D2E] placeholder-[#8B5E3C]/60 outline-none"
             />
           </div>
 
-          <div className="sm:col-span-3">
+          <div className={showMaxTradesPerDay ? 'sm:col-span-2' : 'sm:col-span-3'}>
             <label className="block text-[12px] font-extrabold uppercase text-[#8B5E3C] mb-0.5">
-              {isLive ? 'Max Risk %' : 'Default Risk %'}
+              {isLive || isDemo ? 'Max Risk %' : 'Default Risk %'}
             </label>
             <input
               type="number"
               inputMode="decimal"
               aria-label={
-                isLive ? 'Max Risk Percent' : 'Backtest Default Risk Percent'
+                isLive
+                  ? 'Max Risk Percent'
+                  : isDemo
+                    ? 'Demo Max Risk Percent'
+                    : 'Backtest Default Risk Percent'
               }
               data-testid={
-                isLive ? 'input-live-risk-pct' : 'input-backtest-default-risk'
+                isLive
+                  ? 'input-live-risk-pct'
+                  : isDemo
+                    ? 'input-demo-risk-pct'
+                    : 'input-backtest-default-risk'
               }
               step={0.1}
               min={0.1}
@@ -443,14 +474,40 @@ export const AccountProfileCard: React.FC<AccountProfileCardProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-4">
+          {showMaxTradesPerDay && (
+            <div className="sm:col-span-3">
+              <label className="block text-[12px] font-extrabold uppercase text-[#8B5E3C] mb-0.5">
+                Max Trades / Day
+              </label>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label={`${kindDisplay} Max Trades Per Day`}
+                data-testid={`input-${kind}-max-trades-per-day`}
+                min={1}
+                max={15}
+                value={settings.maxTradesPerDay}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    maxTradesPerDay: Math.max(
+                      1,
+                      Math.min(15, Number(e.target.value) || 3)
+                    ),
+                  })
+                }
+                className="touch-input w-full h-[40px] px-3 rounded-xl bg-[#FFFBF2] border-2 border-[#8B5E3C] text-[15.5px] font-extrabold text-[#5C3D2E] tabular-nums outline-none"
+              />
+            </div>
+          )}
+
+          <div className={showMaxTradesPerDay ? 'sm:col-span-3' : 'sm:col-span-4'}>
             <div className="text-[12px] font-extrabold uppercase text-[#8B5E3C] mb-0.5">
-              {isLive ? 'Max Risk $ (Auto)' : '1R Risk $ (Auto)'}
+              {isLive || isDemo ? 'Max Risk $ (Auto)' : '1R Risk $ (Auto)'}
             </div>
             <div
               data-testid={`${kind}-auto-max-risk`}
               className={`h-[40px] px-3 rounded-xl border-2 border-[#8B5E3C] text-[16px] font-extrabold tabular-nums flex items-center justify-center ${
-                isLive
+                isLive || isDemo
                   ? 'bg-[#BFE3C0] text-[#2F6B3A]'
                   : 'bg-[#E2DCEB]/70 text-[#5C3D2E]'
               }`}

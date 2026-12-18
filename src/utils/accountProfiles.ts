@@ -2,14 +2,27 @@ import { DayRecord } from '../types/day';
 import { BacktestAttempt, BacktestRecord } from '../types/backtest';
 import {
   AccountProfile,
+  AccountProfilesBucket,
   AccountSettings,
   AccountSnapshot,
   AccountsConfig,
   DEFAULT_ACCOUNT_SETTINGS,
   DEFAULT_BACKTEST_SETTINGS,
 } from '../types/settings';
+import { getActiveMode, getDayMode } from './tradingMode';
 
 export const ACCOUNT_PRESET_SIZES = [10000, 25000, 50000, 100000] as const;
+export const DEFAULT_DEMO_ACCOUNT_SIZE = 10000;
+export const DEFAULT_DEMO_RISK_PCT = 1.0;
+
+export interface NormalizedAccountsConfig extends AccountsConfig {
+  demo: AccountProfilesBucket;
+  baseline: {
+    live: { size: number; riskPct: number };
+    demo: { size: number; riskPct: number };
+    backtest: { size: number; riskPct: number };
+  };
+}
 
 export interface ResolvedAccount {
   profileId?: string;
@@ -66,7 +79,7 @@ export function formatAccountDollarsCompact(dollars: number): string {
  */
 export function ensureAccountsConfig(
   settings: AccountSettings | null | undefined
-): AccountsConfig {
+): NormalizedAccountsConfig {
   const s = settings || DEFAULT_ACCOUNT_SETTINGS;
   const bt = {
     ...DEFAULT_BACKTEST_SETTINGS,
@@ -84,6 +97,16 @@ export function ensureAccountsConfig(
     live: {
       size: sanitizeSize(existing?.baseline?.live?.size, scalarLiveSize),
       riskPct: sanitizeRiskPct(existing?.baseline?.live?.riskPct, scalarLiveRisk),
+    },
+    demo: {
+      size: sanitizeSize(
+        existing?.baseline?.demo?.size,
+        DEFAULT_DEMO_ACCOUNT_SIZE
+      ),
+      riskPct: sanitizeRiskPct(
+        existing?.baseline?.demo?.riskPct,
+        DEFAULT_DEMO_RISK_PCT
+      ),
     },
     backtest: {
       size: sanitizeSize(existing?.baseline?.backtest?.size, scalarBtSize),
@@ -123,6 +146,35 @@ export function ensureAccountsConfig(
       ? existing.live.activeId
       : liveProfiles[0].id;
 
+  const rawDemoProfiles = Array.isArray(existing?.demo?.profiles)
+    ? existing!.demo!.profiles
+        .filter((p) => p && typeof p.id === 'string' && p.id.trim().length > 0)
+        .map((p) => ({
+          id: p.id,
+          label: typeof p.label === 'string' ? p.label : '',
+          size: sanitizeSize(p.size, DEFAULT_DEMO_ACCOUNT_SIZE),
+          riskPct: sanitizeRiskPct(p.riskPct, DEFAULT_DEMO_RISK_PCT),
+        }))
+    : [];
+
+  const demoProfiles: AccountProfile[] =
+    rawDemoProfiles.length > 0
+      ? rawDemoProfiles
+      : [
+          {
+            id: 'demo-default',
+            label: 'Demo',
+            size: DEFAULT_DEMO_ACCOUNT_SIZE,
+            riskPct: DEFAULT_DEMO_RISK_PCT,
+          },
+        ];
+
+  const demoActiveId =
+    existing?.demo?.activeId &&
+    demoProfiles.some((p) => p.id === existing.demo!.activeId)
+      ? existing.demo!.activeId
+      : demoProfiles[0].id;
+
   const rawBtProfiles = Array.isArray(existing?.backtest?.profiles)
     ? existing!.backtest.profiles
         .filter((p) => p && typeof p.id === 'string' && p.id.trim().length > 0)
@@ -157,6 +209,10 @@ export function ensureAccountsConfig(
       profiles: liveProfiles,
       activeId: liveActiveId,
     },
+    demo: {
+      profiles: demoProfiles,
+      activeId: demoActiveId,
+    },
     backtest: {
       profiles: btProfiles,
       activeId: btActiveId,
@@ -167,7 +223,7 @@ export function ensureAccountsConfig(
 
 export function getActiveAccountProfile(
   settings: AccountSettings | null | undefined,
-  kind: 'live' | 'backtest'
+  kind: 'live' | 'demo' | 'backtest'
 ): AccountProfile {
   const cfg = ensureAccountsConfig(settings);
   const bucket = cfg[kind];
@@ -186,10 +242,10 @@ export function makeSnapshotFromProfile(profile: AccountProfile): AccountSnapsho
 }
 
 /**
- * SINGLE SOURCE OF TRUTH for resolving which live account a DayRecord uses:
+ * SINGLE SOURCE OF TRUTH for resolving which account a DayRecord uses:
  * 1. Explicit `day.accountSnapshot` (locked on first trade or changed for this day only)
- * 2. Old traded days without a snapshot -> `settings.accounts.baseline.live` (never shifts when active account changes!)
- * 3. Empty days with 0 trades -> currently active live profile
+ * 2. Old traded days without a snapshot -> `settings.accounts.baseline[dayMode]` (never shifts when active account or mode changes!)
+ * 3. Empty days with 0 trades -> currently active profile for the day's mode (or active trading mode if unset)
  */
 export function getAccountForDay(
   day: DayRecord | undefined | null,
@@ -197,16 +253,22 @@ export function getAccountForDay(
 ): ResolvedAccount {
   const cfg = ensureAccountsConfig(settings);
   const hasTrades = Boolean(day && (day.trades?.length || 0) > 0);
+  const dayMode: 'live' | 'demo' = hasTrades
+    ? getDayMode(day)
+    : day?.mode === 'demo' || day?.mode === 'live'
+      ? day.mode
+      : getActiveMode(settings);
+  const modeBaseline = cfg.baseline[dayMode];
 
   if (
     day?.accountSnapshot &&
     Number.isFinite(day.accountSnapshot.size) &&
     day.accountSnapshot.size > 0
   ) {
-    const size = sanitizeSize(day.accountSnapshot.size, cfg.baseline.live.size);
+    const size = sanitizeSize(day.accountSnapshot.size, modeBaseline.size);
     const riskPct = sanitizeRiskPct(
       day.accountSnapshot.riskPct,
-      cfg.baseline.live.riskPct
+      modeBaseline.riskPct
     );
     const oneR = computeOneR(size, riskPct);
     return {
@@ -222,8 +284,8 @@ export function getAccountForDay(
   }
 
   if (hasTrades) {
-    const size = cfg.baseline.live.size;
-    const riskPct = cfg.baseline.live.riskPct;
+    const size = modeBaseline.size;
+    const riskPct = modeBaseline.riskPct;
     const oneR = computeOneR(size, riskPct);
     return {
       label: '',
@@ -236,7 +298,7 @@ export function getAccountForDay(
     };
   }
 
-  const active = getActiveAccountProfile(settings, 'live');
+  const active = getActiveAccountProfile(settings, dayMode);
   const oneR = computeOneR(active.size, active.riskPct);
   return {
     profileId: active.id,

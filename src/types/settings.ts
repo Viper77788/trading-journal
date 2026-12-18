@@ -55,11 +55,21 @@ export interface AccountProfilesBucket {
   activeId: string;
 }
 
+export type TradingMode = 'live' | 'demo';
+export type AnalyticsModeView = 'active' | 'live' | 'demo' | 'all';
+
+export interface TradingModeSettings {
+  active: TradingMode;
+  analyticsView: AnalyticsModeView;
+}
+
 export interface AccountsConfig {
   live: AccountProfilesBucket;
+  demo?: AccountProfilesBucket;
   backtest: AccountProfilesBucket;
   baseline: {
     live: { size: number; riskPct: number };
+    demo?: { size: number; riskPct: number };
     backtest: { size: number; riskPct: number };
   };
 }
@@ -83,6 +93,7 @@ export interface AccountSettings {
   weeklyReviews?: Record<string, WeeklyReflectionEntry>;
   backtestSettings?: BacktestSettings;
   accounts?: AccountsConfig;
+  tradingMode?: TradingModeSettings;
   ui?: UiSettings;
 }
 
@@ -95,6 +106,10 @@ export const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
   inactivityTimeoutMinutes: 30,
   weeklyReviews: {},
   backtestSettings: DEFAULT_BACKTEST_SETTINGS,
+  tradingMode: {
+    active: 'live',
+    analyticsView: 'active',
+  },
   ui: {
     liveTheme: false,
     liveStyle: 'aurora',
