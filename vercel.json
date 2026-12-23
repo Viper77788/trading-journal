@@ -1,21 +1,11 @@
 {
-  "env": {
-    "VITE_SUPABASE_URL": "https://mmohmuksokqreujzluik.supabase.co",
-    "VITE_SUPABASE_ANON_KEY": "sb_publishable_nZ2JvfzlJTVFC2yadHDOKQ_7ytMXX1k"
-  },
-  "build": {
-    "env": {
-      "VITE_SUPABASE_URL": "https://mmohmuksokqreujzluik.supabase.co",
-      "VITE_SUPABASE_ANON_KEY": "sb_publishable_nZ2JvfzlJTVFC2yadHDOKQ_7ytMXX1k"
-    }
-  },
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https://s3.tradingview.com https://*.supabase.co https://mmohmuksokqreujzluik.supabase.co data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https://s3.tradingview.com https://*.supabase.co https://utiyzxsnhflgrgzfffsb.supabase.co data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
         },
         {
           "key": "X-Frame-Options",
